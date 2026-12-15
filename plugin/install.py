@@ -27,7 +27,7 @@ SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
 import shortcut  # noqa: E402
-import tailnet  # noqa: E402
+import remote  # noqa: E402
 from flowhome import HOME  # noqa: E402
 DEST = flowhome.PLUGIN
 LABEL = "ai.flow3.board"
@@ -250,10 +250,9 @@ def board_https(install=True):
     sys.path.insert(0, str(DEST / "board"))
     from server import PORT  # noqa: E402
     if not install:
-        done, _ = tailnet.serve(443, on=False)
-        return "board https: " + ("removed" if done else "nothing to remove")
-    done, said = tailnet.serve(443, target=PORT)
-    return "board https: " + said
+        return "board https: " + ("removed" if remote.close_board(PORT) else "nothing to remove")
+    remote.network(fresh=True)
+    return "board https: " + (remote.address(PORT, make=True) or "not yet (the board's 「在手机上用」 sets it up)")
 
 
 def desktop_icon():
@@ -298,12 +297,10 @@ def open_board():
 def url():
     token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
     sys.path.insert(0, str(DEST / "board"))
-    from server import PORT, addresses  # noqa: E402
-    name = tailnet.https_name(fresh=True)
-    r = name and tailnet.tailscale("serve", "status")
-    if r and f"127.0.0.1:{PORT}" in r[1]:
-        print(f"https://{name}/?token={token}")
-    for a in addresses():
+    from server import PORT  # noqa: E402
+    if remote.address(PORT):
+        print(f"{remote.address(PORT)}?token={token}")
+    for a in remote.addresses():
         print(f"http://{a}:{PORT}/?token={token}")
 
 

@@ -3,6 +3,7 @@ import {$, HC, MSTATE, S, WIDE, api, ask, bar, effortName, esc, healthKv, hpill,
 import {OPEN, adoptChat, canTable} from "./overview.js";
 import {dropFull, linkText, openPaid, workList} from "./structure.js";
 import {setTab} from "./events.js";
+import {sayTo, sayWhy} from "./say.js";
 import {loadHome, loadProject, removeProject, render} from "./page.js";
 
 /* ---------- sheets: a stack of pages in one sheet, as in iOS ----------
@@ -175,13 +176,12 @@ export function openAdd(){
 export function openSettings(replace){
   const lang=S.home?.settings?.language||myLang();
   const opts=LANGS;
-  sheet(tr("看板设置"),`<div class="sec">${tr("AI 和看板对你说话用的语言")}</div><div class="group">`+opts.map(o=>`<button class="row" data-lang="${o}"><div class="main"><div class="t">${o}</div></div>${o===lang?'<span style="color:var(--blue)">✓</span>':""}</button>`).join("")+`</div>
+  sheet(tr("看板设置"),`<div class="sec">${tr("在手机上用")}</div><button class="btn plain" data-act="remote" style="margin-top:0">${tr("连上手机，或看二维码")}</button><div class="sec">${tr("AI 和看板对你说话用的语言")}</div><div class="group">`+opts.map(o=>`<button class="row" data-lang="${o}"><div class="main"><div class="t">${o}</div></div>${o===lang?'<span style="color:var(--blue)">✓</span>':""}</button>`).join("")+`</div>
   <div class="group" style="margin-top:12px"><div class="row"><input class="field" id="langother" placeholder="${tr("其他语言，直接写名字")}"></div></div><button class="btn plain" id="langsave">${tr("用这个语言")}</button>
   <button class="btn plain" id="langfill">${tr("翻译还没翻的")}</button>
   <div class="explain">${tr("看板上的字、项目的文档、任务和卡片、AI 对你说的话都跟着换。换之前看板先告诉你还有多少没翻；翻译由每个项目自己的对话来做，翻好存下来；换回来时只翻这期间改过的。")}</div>
   <div class="sec">${tr("API 密钥（按量付费）")}</div><div class="explain" style="margin-top:0">${tr("不用订阅额度、直接按用量付钱的 AI。哪一家都在这里填；填好的每一条，在项目设置里都能选来开发或做代码审查。用它时只花这家接口的钱，不动你的订阅额度。")}</div>
-  <div class="group">${(S.home?.paid||[]).map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="chev">›</span></button>`).join("")}<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div>
-  <div class="sec">${tr("加到手机主屏幕")}</div><div class="explain" style="margin-top:0">${tr("iPhone：在 Safari 里点底部的「分享」→「添加到主屏幕」。之后从主屏幕打开，就像一个独立的 App。")}</div>`,sh=>{
+  <div class="group">${(S.home?.paid||[]).map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="chev">›</span></button>`).join("")}<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div>`,sh=>{
     const set=v=>switchLanguage(v);
     $("#paidadd",sh).onclick=()=>openPaid();
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
@@ -246,8 +246,10 @@ export async function openPSettings(replace){
         toast(r.s==="ok"?tr("{m} 可用（{s} 秒）",{m,s:(r.ms/1000).toFixed(1)}):r.s==="busy"?tr("{m} 服务繁忙，过一会儿再试",{m}):tr("{m} 不可用",{m}))}catch(e){toast(e.message);openPSettings(true)}});
     sh.querySelectorAll("[data-pk]").forEach(c=>c.onchange=async()=>{const on=c.checked,e=(P.keys||[]).find(x=>x.id===c.dataset.pk)||{};
       try{await api("/api/projectkey",{p:S.pid,id:c.dataset.pk,on});await loadProject();toast(on?tr("这个项目的程序能用 {n} 了",{n:e.name}):tr("这个项目的程序不再拿到 {n}",{n:e.name}))}catch(err){c.checked=!on;toast(err.message)}});
-    $("#websave",sh).onclick=async()=>{const b=$("#websave",sh);b.disabled=true;
+    $("#websave",sh).onclick=async()=>{const b=$("#websave",sh),was=b.textContent;b.disabled=true;b.textContent=tr("打开，再从手机的地址试一次…");
       try{const r=await api("/api/web",{p:S.pid,port:Number($("#webport",sh).value||0)});await loadProject();
-        toast(r.result==="ok"?(r.url?tr("已打开：{u}",{u:r.url}):tr("已关掉")):tr("没打开：{w}",{w:r.why}))}catch(e){toast(e.message)}b.disabled=false};
+        if(r.said){  /* handed on, but his phone would not see the page: said now, with the way out, not when he stands there with the phone */
+          if(await ask(said(r.said)+"\n"+tr("要让 AI 去查、去修吗？"),tr("让 AI 去修"))){const x=await sayTo(tr("产品网页从手机打不开：{u}。flow 试出来的原因：{w} 请查清楚、修好，再用这个网址自己打开一次。",{u:r.url,w:said(r.said)}));toast(x==="ok"||x==="queued"?tr("已交给 AI，去「对话」里看。"):x==="declined"?tr("没发"):sayWhy(x))}}
+        else toast(r.result==="ok"?(r.url?tr("已打开，从手机的地址试过了：{u}",{u:r.url}):tr("已关掉")):tr("没打开：{w}",{w:r.why}))}catch(e){toast(e.message)}b.disabled=false;b.textContent=was};
     $("#pkadd",sh).onclick=()=>openPaid("",async()=>{await loadProject();openPSettings(true)});
     $("#premove",sh).onclick=async()=>{const id=S.pid;closeSheet();await removeProject(id)}},{replace:true})}

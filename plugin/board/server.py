@@ -15,7 +15,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -33,7 +32,7 @@ import flowfiles  # noqa: E402
 import quota  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
-import tailnet  # noqa: E402
+import remote  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -60,6 +59,7 @@ STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifes
           # what the viewer draws files with, loaded only when such a file is opened (viewer.js)
           "/pdf.js": ("vendor/pdf.min.mjs", "text/javascript"), "/pdf.worker.js": ("vendor/pdf.worker.min.mjs", "text/javascript"),
           "/xlsx.js": ("vendor/xlsx.full.min.js", "text/javascript"), "/jszip.js": ("vendor/jszip.min.js", "text/javascript"),
+          "/qrcode.js": ("vendor/qrcode.mjs", "text/javascript"),
           "/docx.js": ("vendor/docx-preview.min.js", "text/javascript")}
 
 
@@ -98,7 +98,7 @@ def drop_web(port):
     """A port no project's 产品网页 uses any more is no longer handed on to his devices; one another project still
     uses stays (two projects may name the same web product)."""
     if port and not any(x.get("web_port") == port for x in projects()):
-        tailnet.serve(port, on=False)
+        remote.serve(port, on=False)
 
 
 def refused(m):
@@ -233,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"chats": chatlist.chats(pid, limit=200)})  # the page groups them by AI, 5 shown each
         if url.path == "/api/ais":  # each AI: can it be used here now, its version, its models for his account, last probes
             return self.send(200, {"ais": ai_states()})
+        if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
+            return self.send(200, remote.status(PORT))
         if url.path == "/api/language/preview":
             return self.send(200, language_preview(q.get("lang", [""])[0][:40] or language.language()))
         if url.path == "/api/words":
@@ -390,6 +392,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, refusal("这条 API 密钥已经不在了"))
             project_key(pid, eid, bool(body.get("on")))
             return self.send(200, {"result": "ok"})
+        if url.path == "/api/remote":  # one step of 「在手机上用」 done for him, or the address his phone scans
+            do = body.get("do")
+            if do == "address":
+                return self.send(200, {"url": f"{remote.address(PORT)}?token={token()}"}) if remote.address(PORT) else self.send(400, refusal("还没有手机能用的地址"))
+            if do == "install":
+                return self.send(200, {"said": remote.install()})
+            if do in ("login", "https"):
+                remote.login() if do == "login" else remote.allow_https(PORT)
+                return self.send(200, {"said": None})
+            return self.send(400, {"error": "unknown"})
         if url.path == "/api/web":  # 产品网页: this project's own web product handed on to his devices (Tailscale serve), or stopped
             p = project(pid)
             try:
@@ -403,13 +415,13 @@ class Handler(BaseHTTPRequestHandler):
                 set_web(pid, 0)
                 drop_web(old)
                 return self.send(200, {"result": "ok", "url": ""})
-            done, said = tailnet.serve(port)
+            done, said = remote.serve(port)
             if not done:
                 return self.send(200, {"result": "failed", "why": said})
             set_web(pid, port)
             if old != port:
                 drop_web(old)
-            return self.send(200, {"result": "ok", "url": said})
+            return self.send(200, {"result": "ok", "url": said, "said": remote.try_it(said)})
         if url.path == "/api/language":
             lang = str(body.get("language") or language.DEFAULT_LANGUAGE)[:40]
             if "/" in lang or lang.startswith("."):
@@ -432,17 +444,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
-def addresses():
-    out = ["127.0.0.1"]
-    for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
-        try:
-            ip = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=5).stdout.split()
-            if ip:
-                out.append(ip[0])
-                break
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return out
+def listen(addr):
+    """One more address the board answers on."""
+    try:
+        s = ThreadingHTTPServer((addr, PORT), Handler)
+    except OSError as e:
+        print(f"cannot listen on {addr}:{PORT}: {e}", file=sys.stderr, flush=True)
+        return False
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    print(f"board on http://{addr}:{PORT}/", flush=True)
+    return True
 
 
 def serve():
@@ -450,21 +461,16 @@ def serve():
     turns.resume_all()
     threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-home)
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module board-conversation)
-    servers = []
-    for addr in addresses():
-        try:
-            s = ThreadingHTTPServer((addr, PORT), Handler)
-        except OSError as e:
-            print(f"cannot listen on {addr}:{PORT}: {e}", file=sys.stderr)
-            continue
-        servers.append(s)
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-        print(f"board on http://{addr}:{PORT}/", flush=True)
-    if not servers:
+    on, awake = set(), False
+    if not listen("127.0.0.1"):
         return 1
     try:
-        while True:
-            time.sleep(3600)
+        while True:  # his network may come later than the board (he sets up his phone, the computer just started)
+            on |= {a for a in remote.addresses()[1:] if a not in on and listen(a)}
+            if not awake and remote.address(PORT):
+                awake = True
+                threading.Thread(target=remote.stay_awake, daemon=True).start()
+            time.sleep(60)
     except KeyboardInterrupt:
         return 0
 

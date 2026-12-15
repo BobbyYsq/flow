@@ -1,0 +1,256 @@
+"""The board on his phone, wherever he is (module remote): the one place that knows how this computer is reached from
+outside it. Everything else of flow asks here for an address and never names the tool behind it.
+
+The door is Tailscale, in his own account: a private network of his own devices. Its own `serve` hands a local web page
+on to those devices with a certificate (never Funnel: nothing is opened to the internet). status() says which step he is
+at; the steps it can do for him are install(), login(), allow_https() and open_board(). Signing in, allowing the VPN on
+the phone and agreeing to https are his alone: no program may click those. Tailscale he already has is used as it is,
+none of its settings changed."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from msg import msg
+
+_SEEN = {"t": 0, "v": None}
+_WAITING = {}  # commands of Tailscale that wait for his click on a web page: what → (process, its output file)
+FILES = "https://pkgs.tailscale.com/stable/"
+MAKER = "Tailscale Inc."  # who must have signed what is installed
+
+
+def program():
+    """Tailscale's own command, wherever this system puts it, or None without Tailscale."""
+    for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tailscale", "tailscale.exe")):
+        found = shutil.which(exe)
+        if found:
+            return found
+    return None
+
+
+def tailscale(*args):
+    """Run Tailscale's command; (exit code, output), or None without Tailscale."""
+    exe = program()
+    if not exe:
+        return None
+    try:
+        r = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def network(fresh=False):
+    """What Tailscale says about itself and his devices, {} without it. Asked at most once a minute (the board reads it
+    with every project page)."""
+    if fresh or _SEEN["v"] is None or time.time() - _SEEN["t"] > 60:
+        r = tailscale("status", "--json")
+        try:
+            _SEEN["v"] = json.loads(r[1][r[1].index("{"):]) if r else {}
+        except ValueError:
+            _SEEN["v"] = {}
+        _SEEN["t"] = time.time()
+    return _SEEN["v"]
+
+
+def https_name(fresh=False):
+    """This computer's https name in his network (mac.….ts.net), once he agreed to https there; "" without."""
+    return (network(fresh).get("CertDomains") or [""])[0]
+
+
+def addresses():
+    """Where the board listens: this computer, and its address in his network. On Windows only this computer: listening
+    on another address makes the firewall ask for an administrator, and serve() reaches the board without it."""
+    ips = [] if os.name == "nt" else [a for a in network(fresh=True).get("TailscaleIPs") or [] if "." in a]
+    return ["127.0.0.1"] + ips[:1]
+
+
+def serve(port, on=True, target=None):
+    """Hand http://127.0.0.1:<target or port> on at https://<name>:<port>/ (on), or stop it: (True, address or "") or
+    (False, why in Tailscale's words). port 443 means the address without a number."""
+    if not on:
+        r = tailscale("serve", f"--https={port}", "off")
+        return (True, "") if r and r[0] == 0 else (False, (r[1] if r else "Tailscale not found")[-300:])
+    name = https_name(fresh=True)
+    if not name:
+        return False, "no https name: Tailscale missing, or its HTTPS certificates are off (login.tailscale.com/admin/dns)"
+    r = tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{target or port}")
+    if not r or r[0] != 0:
+        return False, (r[1] if r else "Tailscale not found")[-300:]
+    return True, f"https://{name}/" if port == 443 else f"https://{name}:{port}/"
+
+
+def _handed_on():
+    """What his network hands on now: {https port: the local port behind its first page}."""
+    r = tailscale("serve", "status", "--json")
+    try:
+        web = json.loads(r[1]).get("Web") or {} if r and r[0] == 0 else {}
+    except ValueError:
+        return {}
+    out = {}
+    for place, page in web.items():
+        behind = str(((page.get("Handlers") or {}).get("/") or {}).get("Proxy", ""))
+        out[int(place.rsplit(":", 1)[1])] = int(behind.rsplit(":", 1)[1]) if behind.rsplit(":", 1)[-1].isdigit() else 0
+    return out
+
+
+def address(port, make=False):
+    """The board's address for his phone ("" while there is none). make: hand it on if it is not yet, at the address
+    without a number when that is free; what something else of his is served at is never taken over."""
+    name, now = https_name(), _handed_on()
+    at = next((p for p, behind in now.items() if behind == port), None)
+    if at is None and make and name:
+        at = 443 if 443 not in now else 8443  # not the board's own port: it answers there itself, without https
+        if at in now or not serve(at, target=port)[0]:
+            return ""
+    return "" if at is None or not name else f"https://{name}/" if at == 443 else f"https://{name}:{at}/"
+
+
+def close_board(port):
+    """The board no longer handed on: True if it was."""
+    return any([serve(p, on=False)[0] for p, behind in _handed_on().items() if behind == port])
+
+
+def status(port):
+    """The step he is at, for the page: "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
+    off), "https" (he has not agreed to https yet), "phone" (ready, no phone in his network yet), "ready".
+    link: the page he has to open for this step; phones: how many of his phones are in the network, how: which way
+    install() goes on this system."""
+    net = network(fresh=True)
+    out = {"link": "", "phones": 0, "how": "command" if sys.platform.startswith("linux") else "window", "command": LINUX}
+    if not program():
+        return {**out, "step": "install"}
+    state = net.get("BackendState")
+    if state == "Stopped":
+        return {**out, "step": "stopped"}
+    if state not in ("Running", "Starting"):
+        return {**out, "step": "login", "link": net.get("AuthURL") or _link("login")}
+    out["phones"] = sum((p.get("OS") or "").lower() in ("ios", "android") for p in (net.get("Peer") or {}).values())
+    if not address(port, make=True):
+        return {**out, "step": "https", "link": _link("https")}
+    return {**out, "step": "ready" if out["phones"] else "phone"}
+
+
+def try_it(url):
+    """Open his product's page the way his phone will, from the address his phone uses: None when it opens, else what is
+    wrong (msg). The first time, Tailscale fetches the certificate meanwhile, which takes a while."""
+    try:
+        urllib.request.urlopen(url, timeout=60).close()
+        return None
+    except urllib.error.HTTPError as e:
+        if e.code in (502, 503, 504):
+            return msg("地址通了，但这个端口上现在没有网页：产品还没开起来，或者端口填错了。")
+        if e.code in (400, 403, 421):
+            return msg("地址通了，但产品自己不让进（{n}）：多半是它只认这台电脑自己，不认手机用的网址。", n=e.code)
+        return None if e.code in (401, 404) else msg("地址通了，但产品回答出错（{n}）。", n=e.code)  # 401, 404: it answers; its first page is elsewhere or asks to sign in
+    except (OSError, ValueError) as e:
+        return msg("从手机用的地址打不开：{w}", w=str(getattr(e, "reason", e))[:200])
+
+
+# ---- the steps flow does for him
+
+def _wait_for_him(what, *args):
+    """Start a command of Tailscale that prints a web address and waits until he has clicked there."""
+    old = _WAITING.get(what)
+    if old and old[0].poll() is None:
+        return
+    said = Path(tempfile.mkstemp(prefix="flow-tailscale-")[1])
+    with open(said, "wb") as f:
+        _WAITING[what] = (subprocess.Popen([program(), *args], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL), said)
+
+
+def _link(what):
+    p = _WAITING.get(what)
+    found = re.search(r"https://login\.tailscale\.com/\S+", p[1].read_text(encoding="utf-8", errors="replace")) if p else None
+    return found.group(0) if found else ""
+
+
+def login():
+    """Ask Tailscale for its sign-in page (status() then carries the address), or switch it on again."""
+    if not program():
+        return False
+    _wait_for_him("login", "up" if network(fresh=True).get("BackendState") == "Stopped" else "login")
+    return True
+
+
+def allow_https(port):
+    """Ask Tailscale to hand the board on; where he never agreed to https, it prints the page to agree on and waits."""
+    if not program():
+        return False
+    _wait_for_him("https", "serve", "--bg", "--https=443", f"http://127.0.0.1:{port}")
+    return True
+
+
+LINUX = "curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale set --operator=$USER"
+
+
+def install():
+    """Tailscale's own package from Tailscale's own site, its signature checked, then the system's own question for his
+    password. None when it is in, else the sentence to show him. On Linux he runs LINUX in a terminal himself."""
+    name = "Tailscale-latest-macos.pkg" if sys.platform == "darwin" else f"tailscale-setup-latest-{'arm64' if 'ARM64' in os.environ.get('PROCESSOR_IDENTIFIER', '').upper() or os.environ.get('PROCESSOR_ARCHITECTURE') == 'ARM64' else 'amd64'}.msi"
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / name
+        try:
+            with urllib.request.urlopen(FILES + name, timeout=60) as r, open(f, "wb") as out:
+                shutil.copyfileobj(r, out)
+        except OSError:
+            return msg("Tailscale 下载不下来。检查一下网络，再点一次。")
+        if not (_signed_mac if sys.platform == "darwin" else _signed_windows)(f):
+            return msg("下载到的 Tailscale 安装包签名不对，没有安装。")
+        if sys.platform == "darwin":
+            why = msg("flow 要安装 Tailscale，这样你的手机就能连到这台电脑。")["text"]
+            q = lambda s: '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'  # noqa: E731
+            cmd = ["osascript", "-e", f"do shell script {q(f'installer -pkg {chr(39)}{f}{chr(39)} -target /')} with prompt {q(why)} with administrator privileges"]
+        else:
+            cmd = ["powershell", "-NoProfile", "-Command",
+                   f"exit (Start-Process msiexec -ArgumentList '/i','\"{f}\"','/quiet','/norestart' -Verb RunAs -Wait -PassThru).ExitCode"]
+        done = subprocess.run(cmd, capture_output=True, text=True).returncode == 0
+    if not done or not program():
+        return msg("Tailscale 没装上：可能是点了取消。再点一次就行。")
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-a", "Tailscale"], capture_output=True)  # the app asks him to allow its network part
+    network(fresh=True)
+    return None
+
+
+def _signed_mac(f):
+    r = subprocess.run(["pkgutil", "--check-signature", str(f)], capture_output=True, text=True)
+    return r.returncode == 0 and f"Developer ID Installer: {MAKER}" in r.stdout
+
+
+def _signed_windows(f):
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", f"$s = Get-AuthenticodeSignature '{f}'; $s.Status; $s.SignerCertificate.Subject"],
+                       capture_output=True, text=True)
+    return r.stdout.strip().startswith("Valid") and MAKER in r.stdout
+
+
+# ---- a sleeping computer cannot be reached
+
+def stay_awake():
+    """Keep this computer from falling asleep by itself while it is plugged in, as long as the board runs (a closed
+    laptop lid still sleeps). Called once, by the board, when his phone can reach it. On Windows the board's own thread
+    has to ask, so this returns only where the system has a program for it."""
+    if sys.platform == "darwin":
+        return subprocess.Popen(["caffeinate", "-s", "-w", str(os.getpid())])
+    if os.name == "nt":
+        import ctypes
+
+        class Power(ctypes.Structure):
+            _fields_ = [("plugged", ctypes.c_byte), ("rest", ctypes.c_byte * 11)]
+        while True:
+            p = Power()
+            ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p))
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x1 if p.plugged == 1 else 0))  # continuous, system required
+            time.sleep(60)
+    if shutil.which("systemd-inhibit"):
+        return subprocess.Popen(["systemd-inhibit", "--what=idle:sleep", "--who=flow", "--why=the board is open to his phone",
+                                 "tail", f"--pid={os.getpid()}", "-f", "/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return None

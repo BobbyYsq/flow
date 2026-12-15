@@ -20,7 +20,7 @@ import chatlist  # noqa: E402
 import flowhome  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
-import tailnet  # noqa: E402
+import remote  # noqa: E402
 import tools  # noqa: E402
 from chatlog import log_len  # noqa: E402
 from home import PROJECTS, UPLOADS, background_chat, efforts, jload, models, project, projects, roles, session  # noqa: E402
@@ -107,7 +107,7 @@ def summary(p, rows):
             "reads": ais.entries().get(roles(p["id"])["developer"], {}).get("reads", ["text"]),  # what the developer AI sees of an attachment
             "uploads": UPLOADS, "project_keys": p.get("project_keys") or [],
             # 产品网页: where his phone opens this project's own web product (Tailscale serve, set in project settings)
-            "web": {"port": p["web_port"], "url": f"https://{tailnet.https_name()}:{p['web_port']}/" if tailnet.https_name() else ""} if p.get("web_port") else None,
+            "web": {"port": p["web_port"], "url": f"https://{remote.https_name()}:{p['web_port']}/" if remote.https_name() else ""} if p.get("web_port") else None,
             # his paid keys as this project's settings list them: env = the name its program reads it by from key_file
             "keys": [{"id": e["id"], "name": ais.entry_name(e), "env": ais.env_name(e)}
                      for e in ais.paid()],

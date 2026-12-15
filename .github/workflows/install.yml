@@ -31,6 +31,7 @@ jobs:
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
+          if [ "$RUNNER_OS" = Linux ]; then sh -c "$(python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX)')" >/dev/null 2>&1; python3 .github/workflows/phone_steps.py; fi
           python3 ~/.flow3/plugin/install.py remove
           ! curl -s -o /dev/null http://127.0.0.1:8871/
       - name: install (Windows PowerShell 5.1, no Git, no Python)
@@ -56,6 +57,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
           & $bash -lc 'command -v python3 && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\phone_steps.py install
           if ($LASTEXITCODE) { exit 1 }
           python3 $HOME\.flow3\plugin\install.py remove
           Start-Sleep 2
