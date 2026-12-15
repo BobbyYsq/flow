@@ -170,19 +170,21 @@ def board_service():
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     UNIT.write_text(f"""[Unit]
 Description=flow board
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart="{sys.executable}" "{server}"
 Environment=PATH={path}
 Restart=always
+RestartSec=2
 
 [Install]
 WantedBy=default.target
 """)
     sh("loginctl", "enable-linger")  # a server: the board runs on when nobody is signed in there
     sh("systemctl", "--user", "daemon-reload")
-    code, out = sh("systemctl", "--user", "enable", "--now", "flow3-board.service")
-    sh("systemctl", "--user", "restart", "flow3-board.service")
+    sh("systemctl", "--user", "enable", "flow3-board.service")
+    code, out = sh("systemctl", "--user", "restart", "flow3-board.service")
     return "board: started (systemd user service)" if code == 0 else "board: " + out
 
 

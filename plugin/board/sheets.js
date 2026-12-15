@@ -4,6 +4,7 @@ import {OPEN, adoptChat, canTable} from "./overview.js";
 import {dropFull, linkText, openPaid, workList} from "./structure.js";
 import {setTab} from "./events.js";
 import {sayTo, sayWhy} from "./say.js";
+import {openBackup} from "./backup.js";
 import {loadHome, loadProject, removeProject, render} from "./page.js";
 
 /* ---------- sheets: a stack of pages in one sheet, as in iOS ----------
@@ -224,7 +225,7 @@ export async function openPSettings(replace){
   sheet(tr("项目设置"),pick("developer",tr("谁来开发"),tr("和你对话、出方案、写代码的 AI。一家的额度用完了，就换另一家：它会先读项目文件，从任务记录里接着做。"))+
   pick("checker",tr("谁来做代码审查"),tr("做完以后只读不改、做代码审查的 AI。和开发的不是同一家，更容易看出问题。"))+`
   <div class="sec">${tr("位置")}</div><div class="explain" style="margin-top:0;overflow-wrap:anywhere">${esc(P.path)}</div>
-  <button class="btn danger" id="premove">${tr("从看板上移除（不删任何文件）")}</button>
+  <button class="btn plain" id="pbackup">${tr("备份到别处（可选）")}</button><button class="btn danger" id="premove">${tr("从看板上移除（不删任何文件）")}</button>
   <details class="more" id="pcan"><summary><div class="sec"><span>${tr("功能对照表")}</span><span class="chev">›</span></div></summary>${canTable()}</details>
   <details class="more" id="padv"><summary><div class="sec"><span>${tr("高级")}</span><span class="chev">›</span></div></summary>
   <div class="sec" style="margin-top:0">${tr("产品网页")}</div><div class="explain" style="margin-top:0">${tr("这个项目做的是网页时，填它在这台电脑上用的端口（例如 8787），概览上就出现「在手机上打开」。用的是你的 Tailscale，只有登录了你 Tailscale 账号的设备能打开，外人打不开。留空就关掉。")}</div>
@@ -252,4 +253,5 @@ export async function openPSettings(replace){
           if(await ask(said(r.said)+"\n"+tr("要让 AI 去查、去修吗？"),tr("让 AI 去修"))){const x=await sayTo(tr("产品网页从手机打不开：{u}。flow 试出来的原因：{w} 请查清楚、修好，再用这个网址自己打开一次。",{u:r.url,w:said(r.said)}));toast(x==="ok"||x==="queued"?tr("已交给 AI，去「对话」里看。"):x==="declined"?tr("没发"):sayWhy(x))}}
         else toast(r.result==="ok"?(r.url?tr("已打开，从手机的地址试过了：{u}",{u:r.url}):tr("已关掉")):tr("没打开：{w}",{w:r.why}))}catch(e){toast(e.message)}b.disabled=false;b.textContent=was};
     $("#pkadd",sh).onclick=()=>openPaid("",async()=>{await loadProject();openPSettings(true)});
+    $("#pbackup",sh).onclick=openBackup;
     $("#premove",sh).onclick=async()=>{const id=S.pid;closeSheet();await removeProject(id)}},{replace:true})}

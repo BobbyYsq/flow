@@ -130,7 +130,7 @@ def open_door(domain):
         return msg("没有拿到使用 80 和 443 端口的许可。")
     _write(domain, products())
     UNIT.parent.mkdir(parents=True, exist_ok=True)
-    UNIT.write_text(f"[Unit]\nDescription=flow's web address\n\n[Service]\nExecStart=\"{CADDY}\" run --config \"{RULES}\" --adapter caddyfile\nRestart=always\n\n"
+    UNIT.write_text(f"[Unit]\nDescription=flow's web address\nStartLimitIntervalSec=0\n\n[Service]\nExecStart=\"{CADDY}\" run --config \"{RULES}\" --adapter caddyfile\nRestart=always\nRestartSec=2\n\n"
                     "[Install]\nWantedBy=default.target\n", encoding="utf-8")
     run("systemctl", "--user", "daemon-reload")
     run("systemctl", "--user", "enable", "flow3-door.service")

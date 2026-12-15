@@ -35,6 +35,7 @@ import translations  # noqa: E402
 import remote  # noqa: E402
 import login  # noqa: E402
 import publicdoor  # noqa: E402
+import backup  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -240,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ais": ai_states()})
         if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
             return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
+        if url.path == "/api/backup":
+            return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})
         if url.path == "/api/language/preview":
             return self.send(200, language_preview(q.get("lang", [""])[0][:40] or language.language()))
         if url.path == "/api/words":
@@ -433,6 +436,9 @@ class Handler(BaseHTTPRequestHandler):
             if old != port:
                 drop_web(old)
             return self.send(200, {"result": "ok", "url": said, "said": remote.try_it(said)})
+        if url.path == "/api/backup":  # his project's copy somewhere else: choose the place, copy now, stop (module backup)
+            at = (project(pid) or {}).get("path", "")
+            return self.send(200, backup.act(at, *(str(body.get(k) or "") for k in ("do", "where", "key")))) if at else self.send(404, {"error": "no such project"})
         if url.path == "/api/language":
             lang = str(body.get("language") or language.DEFAULT_LANGUAGE)[:40]
             if "/" in lang or lang.startswith("."):
