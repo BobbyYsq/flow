@@ -15,10 +15,10 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, parse_qs, urlparse
@@ -33,7 +33,13 @@ import flowfiles  # noqa: E402
 import quota  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
-import tailnet  # noqa: E402
+import remote  # noqa: E402
+import login  # noqa: E402
+import publicdoor  # noqa: E402
+import backup  # noqa: E402
+import ais_setup  # noqa: E402
+import feedback  # noqa: E402
+import update  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -60,6 +66,7 @@ STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifes
           # what the viewer draws files with, loaded only when such a file is opened (viewer.js)
           "/pdf.js": ("vendor/pdf.min.mjs", "text/javascript"), "/pdf.worker.js": ("vendor/pdf.worker.min.mjs", "text/javascript"),
           "/xlsx.js": ("vendor/xlsx.full.min.js", "text/javascript"), "/jszip.js": ("vendor/jszip.min.js", "text/javascript"),
+          "/qrcode.js": ("vendor/qrcode.mjs", "text/javascript"),
           "/docx.js": ("vendor/docx-preview.min.js", "text/javascript")}
 
 
@@ -98,7 +105,7 @@ def drop_web(port):
     """A port no project's 产品网页 uses any more is no longer handed on to his devices; one another project still
     uses stays (two projects may name the same web product)."""
     if port and not any(x.get("web_port") == port for x in projects()):
-        tailnet.serve(port, on=False)
+        remote.serve(port, on=False)
 
 
 def refused(m):
@@ -138,6 +145,12 @@ class Handler(BaseHTTPRequestHandler):
             return "new"
         cookie = self.headers.get("Cookie") or ""
         return "ok" if f"flow3={tok}" in cookie else ""
+
+    def not_in(self, url):
+        said = words.word("请用带口令的地址打开看板（在电脑终端里运行 {cmd} 可以看到）。", cmd="\0")  # \0: where the command goes
+        return self.send(401, "<meta name=viewport content='width=device-width'><p style='font:17px -apple-system;padding:2em'>"
+                              + html.escape(said).replace("\0", "<code>python3 ~/.flow3/plugin/install.py url</code>"),
+                         "text/html; charset=utf-8")
 
     def send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if isinstance(body, (dict, list)):
@@ -179,10 +192,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (BOARD / name).read_bytes(), ctype, cache)
         auth = self.authed()
         if not auth:
-            said = words.word("请用带口令的地址打开看板（在电脑终端里运行 {cmd} 可以看到）。", cmd="\0")  # \0: where the command goes
-            return self.send(401, "<meta name=viewport content='width=device-width'><p style='font:17px -apple-system;padding:2em'>"
-                                  + html.escape(said).replace("\0", "<code>python3 ~/.flow3/plugin/install.py url</code>"),
-                             "text/html; charset=utf-8")
+            return self.not_in(url)
         extra = {"Set-Cookie": f"flow3={token()}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"} if auth == "new" else None
         q = parse_qs(url.query)
         pid = q.get("p", [""])[0]
@@ -233,6 +243,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"chats": chatlist.chats(pid, limit=200)})  # the page groups them by AI, 5 shown each
         if url.path == "/api/ais":  # each AI: can it be used here now, its version, its models for his account, last probes
             return self.send(200, {"ais": ai_states()})
+        if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
+            return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
+        if url.path == "/api/accounts":
+            return self.send(200, ais_setup.accounts())
+        if url.path == "/api/feedback":
+            return self.send(200, feedback.page())
+        if url.path == "/api/update":
+            return self.send(200, update.about())
+        if url.path == "/api/backup":
+            return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})
         if url.path == "/api/language/preview":
             return self.send(200, language_preview(q.get("lang", [""])[0][:40] or language.language()))
         if url.path == "/api/words":
@@ -351,27 +371,14 @@ class Handler(BaseHTTPRequestHandler):
                 ais_keys.delete_entry(str(body["delete"]))
                 drop_ai("api:" + str(body["delete"]))
                 return self.send(200, {"result": "ok"})
-            vendor = str(body.get("vendor") or "other")
-            pre = ais.PRESETS.get(vendor)
-            fmt = str(body.get("format") or (pre or {}).get("format") or "")
-            name = str(body.get("name") or "").strip()
-            if vendor == "other" and not name:  # his name is how he and the board tell his own entries apart
-                return self.send(400, refusal("要写一个名字"))
-            if len(name) > 200:
-                return self.send(400, refusal("名字太长了，200 个字以内"))
-            eid = ais_keys.entry_id(vendor, name)
-            if not pre or fmt not in ais.FORMATS or not eid:
-                return self.send(400, refusal("这一家或这种格式不认识"))
-            try:  # only a limit he typed is sent: left as shown, a saved entry keeps its own, a new one gets 1,000,000
-                cap = max(0, int(body["daily_tokens"])) if "daily_tokens" in body else None
-            except (TypeError, ValueError):
-                return self.send(400, refusal("每天上限要写数字"))
-            e = ais_keys.save_entry({"id": eid, "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
-                                "url": str(body.get("url") or pre["url"])[:200], "model": str(body.get("model") or "")[:80],
-                                "key": str(body.get("key") or "").strip(), "daily_tokens": cap})  # None: kept, or 1,000,000 when new
-            if not e:  # a new entry, or a new address: a key saved for another site is never carried over
-                return self.send(400, refusal("要贴上密钥（换了地址也要重新贴）"))
-            return self.send(200, {"result": "ok", "entry": ais.shown(e)})
+            e, why = ais_keys.from_page(body)
+            return self.send(400, {"error": why["text"], "said": why}) if why else self.send(200, {"result": "ok", "entry": ais.shown(e)})
+        if url.path == "/api/account":  # 「AI 账号」: install, sign in, or one real question (module ais-setup)
+            return self.send(200, ais_setup.act(str(body.get("ai") or ""), str(body.get("do") or "")))
+        if url.path == "/api/feedback":  # 「反馈」: his yes or no, his own words, one taken back (module feedback)
+            return self.send(200, feedback.act(body))
+        if url.path == "/api/update":
+            return self.send(200, update.act(body.get("do"), body.get("on")))
         if url.path == "/api/cap":  # his daily limit for one paid entry, changed on its own (decision 11: he sets it)
             try:
                 cap = int(body.get("daily_tokens"))
@@ -386,10 +393,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"result": "ok"})
         if url.path == "/api/projectkey":  # a paid key he switches on or off for this project's own program (his yes, decision 11)
             eid = str(body.get("id") or "")
-            if not any(e["id"] == eid for e in ais.paid()):
+            if not any(e["id"] == eid and not ais.is_plan(e) for e in ais.paid()):  # (a plan's key is for coding tools only)
                 return self.send(400, refusal("这条 API 密钥已经不在了"))
             project_key(pid, eid, bool(body.get("on")))
             return self.send(200, {"result": "ok"})
+        if url.path == "/api/remote":  # one step of 「在手机上用」 done for him, or the address his phone scans
+            do = body.get("do")
+            if do == "address":
+                at = remote.address(PORT)
+                if not at:
+                    return self.send(400, refusal("还没有手机能用的地址"))
+                return self.send(200, {"url": at if remote.public() else f"{at}?token={token()}"})  # a public address asks for the password instead
+            if do == "signout":
+                login.sign_out_all()
+                return self.send(200, {"said": None})
+            if do == "install":
+                return self.send(200, {"said": remote.install()})
+            if do in ("login", "https"):
+                remote.login() if do == "login" else remote.allow_https(PORT)
+                return self.send(200, {"said": None})
+            return self.send(400, {"error": "unknown"})
         if url.path == "/api/web":  # 产品网页: this project's own web product handed on to his devices (Tailscale serve), or stopped
             p = project(pid)
             try:
@@ -403,13 +426,16 @@ class Handler(BaseHTTPRequestHandler):
                 set_web(pid, 0)
                 drop_web(old)
                 return self.send(200, {"result": "ok", "url": ""})
-            done, said = tailnet.serve(port)
+            done, said = remote.serve(port)
             if not done:
                 return self.send(200, {"result": "failed", "why": said})
             set_web(pid, port)
             if old != port:
                 drop_web(old)
-            return self.send(200, {"result": "ok", "url": said})
+            return self.send(200, {"result": "ok", "url": said, "said": remote.try_it(said)})
+        if url.path == "/api/backup":  # his project's copy somewhere else: choose the place, copy now, stop (module backup)
+            at = (project(pid) or {}).get("path", "")
+            return self.send(200, backup.act(at, *(str(body.get(k) or "") for k in ("do", "where", "key")))) if at else self.send(404, {"error": "no such project"})
         if url.path == "/api/language":
             lang = str(body.get("language") or language.DEFAULT_LANGUAGE)[:40]
             if "/" in lang or lang.startswith("."):
@@ -432,39 +458,39 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
-def addresses():
-    out = ["127.0.0.1"]
-    for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
-        try:
-            ip = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=5).stdout.split()
-            if ip:
-                out.append(ip[0])
-                break
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return out
+def listen(addr, port=PORT, handler=Handler):
+    """One more address the board answers on."""
+    try:
+        s = ThreadingHTTPServer((addr, port), handler)
+        s.handle_error = lambda *_: (traceback.print_exc(), feedback.error())
+    except OSError as e:
+        print(f"cannot listen on {addr}:{port}: {e}", file=sys.stderr, flush=True)
+        return False
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    print(f"board on http://{addr}:{port}/", flush=True)
+    return True
 
 
 def serve():
     token()
+    ais_setup.find_programs()
     turns.resume_all()
     threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-home)
+    threading.Thread(target=feedback.watch, daemon=True).start()
+    threading.Thread(target=update.watch, args=(conversation.quiet,), daemon=True).start()
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module board-conversation)
-    servers = []
-    for addr in addresses():
-        try:
-            s = ThreadingHTTPServer((addr, PORT), Handler)
-        except OSError as e:
-            print(f"cannot listen on {addr}:{PORT}: {e}", file=sys.stderr)
-            continue
-        servers.append(s)
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-        print(f"board on http://{addr}:{PORT}/", flush=True)
-    if not servers:
+    on, awake = set(), False
+    if not listen("127.0.0.1"):
         return 1
+    if login.address():  # only once a password is set
+        listen("127.0.0.1", publicdoor.ENTRANCE, login.entrance(Handler))
     try:
-        while True:
-            time.sleep(3600)
+        while True:  # his network may come later than the board (he sets up his phone, the computer just started)
+            on |= {a for a in remote.addresses()[1:] if a not in on and listen(a)}
+            if not awake and remote.address(PORT):
+                awake = True
+                threading.Thread(target=remote.stay_awake, daemon=True).start()
+            time.sleep(60)
     except KeyboardInterrupt:
         return 0
 

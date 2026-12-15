@@ -1,0 +1,260 @@
+"""A copy of a project's saves somewhere else (module backup), only if the owner wants one: git on this computer is
+complete without it. Somewhere else is always a git remote: a folder of his (a disk, a folder his cloud drive keeps), or
+a private repository at GitHub, GitLab or Gitee that flow makes with the key he pasted.
+
+  python3 backup.py push [project folder]     copy what is new (the AIs run it after a commit on develop)
+  python3 backup.py credential get            git asks here for the key of a host (git's credential helper protocol)
+
+Before every push to a host the repository is asked for the way a stranger would: if it shows itself, it is public, and
+nothing goes there. `main` and tags do not go to a host (that can release something); a folder gets everything.
+Keys are in HOME/backup-keys.json, readable by him only: never in the project, an address or a command line."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlencode, urlparse
+
+import flowhome
+import words
+from msg import msg
+
+KEYS, STATE = flowhome.HOME / "backup-keys.json", flowhome.HOME / "backup.json"
+NAME = "backup"  # the remote flow makes; without it the project's own "origin" is the copy
+HOSTS = {  # the page where he makes a key, filled in as far as the host allows; api: who he is, then a new private repository
+    "github": {"name": "GitHub", "host": "github.com", "api": "https://api.github.com",
+               "page": "https://github.com/settings/tokens/new?" + urlencode({"description": "flow backup", "scopes": "repo", "default_expires_at": "none"}),
+               "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
+    "gitlab": {"name": "GitLab", "host": "gitlab.com", "api": "https://gitlab.com/api/v4",
+               "page": "https://gitlab.com/-/user_settings/personal_access_tokens?" + urlencode({"name": "flow backup", "scopes": "api"}),
+               "who": ("/user", "username"), "new": ("/projects", {"visibility": "private"})},
+    "gitee": {"name": "Gitee", "host": "gitee.com", "api": "https://gitee.com/api/v5",
+              "page": "https://gitee.com/profile/personal_access_tokens/new",
+              "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
+}
+
+
+def _read(f):
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(f, d):
+    tmp = f.with_name(f.name + ".tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+        json.dump(d, out, ensure_ascii=False, indent=1)
+    os.replace(tmp, f)
+
+
+def git(folder, *args, timeout=60):
+    """(worked, what it said). It never stops to ask a question; a host he gave a key for gets that key."""
+    cmd = ["git"]
+    me = f'!"{Path(sys.executable).as_posix()}" "{Path(__file__).resolve().as_posix()}" credential'
+    for host in _read(KEYS):
+        cmd += ["-c", f"credential.https://{host}.helper=", "-c", f"credential.https://{host}.helper={me}"]
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes", "LC_ALL": "C"}
+    try:
+        r = subprocess.run([*cmd, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stdout + r.stderr).strip() if r.returncode else r.stdout.strip()
+
+
+def target(folder):
+    """(the remote's name, its address), ("", "") when the project has no copy anywhere."""
+    for name in (NAME, "origin"):
+        good, at = git(folder, "remote", "get-url", name)
+        if good and at:
+            return name, at.splitlines()[0]
+    return "", ""
+
+
+def _web(at):
+    """A host's address as a web page's, "" for a folder: git@host:a/b.git and ssh://git@host/a/b → https://host/a/b."""
+    m = re.match(r"(?:ssh://)?[\w.-]+@([\w.-]+)(?::\d+)?[:/](.+)$", at)
+    at = f"https://{m[1]}/{m[2]}" if m else at
+    if not at.startswith(("https://", "http://")):
+        return ""
+    u = urlparse(at)
+    return f"https://{u.hostname}{u.path.removesuffix('/').removesuffix('.git')}"  # a name or key inside the address is left out
+
+
+def seen_by_strangers(web):
+    """True: anyone can read it. False: not. None: could not be asked."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(web + ".git/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2"}), timeout=30):
+            return True
+    except urllib.error.HTTPError as e:
+        return False if e.code in (401, 403, 404) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _branches(folder, at):
+    """The branches that go to the copy: all into a folder, all but main at a host."""
+    every = git(folder, "for-each-ref", "--format=%(refname:short)", "refs/heads")[1].split()
+    return every if not _web(at) else [b for b in every if b not in ("main", "master")] or every[:1]
+
+
+def status(folder):
+    """For the project's settings: where the copy is, when it was last brought up to date, what is missing there."""
+    name, at = target(folder)
+    if not name:
+        return {"where": ""}
+    done = _read(STATE).get(str(Path(folder).resolve()), {})
+    good, n = git(folder, "rev-list", "--count", *_branches(folder, at), "--not", f"--remotes={name}")
+    return {"where": _web(at) or at, "folder": not _web(at), "own": name == NAME, "t": done.get("t", 0), "why": done.get("why"),
+            "behind": int(n) if good and n.isdigit() else 0}
+
+
+def push(folder):
+    """None when the copy is up to date now, else the sentence that says why not."""
+    why = _push(folder)
+    all_ = _read(STATE)
+    mine = all_.get(str(Path(folder).resolve()), {})
+    all_[str(Path(folder).resolve())] = {"t": mine.get("t", 0) if why else time.time(), "why": why}
+    _write(STATE, all_)
+    return why
+
+
+def _push(folder):
+    name, at = target(folder)
+    if not name:
+        return msg("这个项目没有设备份。")
+    if not _branches(folder, at):
+        return msg("项目里还没有存档，没有东西可备份。")
+    web = _web(at)
+    if not web:
+        if not Path(at).is_dir():
+            return msg("找不到备份的文件夹：{f}。是移动硬盘的话，插上再试。", f=at)
+        good, said = git(folder, "push", name, "--all", timeout=900)
+        good, said = git(folder, "push", name, "--tags", timeout=900) if good else (good, said)
+        return None if good else msg("没备份成：{why}", why=said[-300:])
+    public = seen_by_strangers(web)
+    if public is None:
+        return msg("没连上 {h}，过一会儿会再试。", h=urlparse(web).hostname)
+    if public:
+        return msg("{u} 是公开的，谁都看得到，所以没有推上去。", u=web)
+    mine = _branches(folder, at)
+    if mine[:1] in (["main"], ["master"]):  # nothing but main yet: kept there under another name
+        mine = [f"{mine[0]}:refs/heads/develop"]
+    good, said = git(folder, "push", name, *mine, timeout=900)
+    if good:
+        return None
+    if re.search(r"Authentication failed|could not read Username|403|401|Permission denied|denied to", said):
+        return msg("{h} 不认这把钥匙了（过期或被删了）。到项目设置的「备份」里重新贴一把。", h=urlparse(web).hostname)
+    return msg("没备份成：{why}", why=said[-300:])
+
+
+def to_folder(folder, where):
+    """Keep the copy in a folder of his: (None) or why not."""
+    root = Path(os.path.expanduser(where.strip()))
+    if not where.strip() or not root.is_absolute() or not root.is_dir():
+        return msg("找不到这个文件夹")
+    if root.resolve().is_relative_to(Path(folder).resolve()):
+        return msg("备份不能放在项目自己的文件夹里：那样一起丢。")
+    home = next(p for p in (root / f"{Path(folder).name}{n}.git" for n in ("", *(f"-{i}" for i in range(2, 100)))) if not p.exists())
+    good, said = git(folder, "init", "-q", "--bare", str(home))
+    return _set(folder, str(home)) if good else msg("没备份成：{why}", why=said[-300:])
+
+
+def _ask(host, key, path, data=None):
+    """(status, answer) from a host's API; status 0: not reached."""
+    h = {"Authorization": f"Bearer {key}", "User-Agent": "flow", "Content-Type": "application/json"}
+    req = urllib.request.Request(HOSTS[host]["api"] + path, data=json.dumps(data).encode() if data is not None else None, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except (OSError, ValueError):
+        return 0, {}
+
+
+def to_host(folder, host, key=""):
+    """Make a private repository there with his key (the one kept, or a new one) and copy the project into it."""
+    h = HOSTS[host]
+    key = key.strip() or _read(KEYS).get(h["host"], {}).get("key", "")
+    code, me = _ask(host, key, h["who"][0])
+    if not code:
+        return msg("没连上 {h}，过一会儿会再试。", h=h["name"])
+    if code != 200 or not me.get(h["who"][1]):
+        return msg("{h} 不认这把钥匙。重新复制一次，前后别漏字。", h=h["name"])
+    user = me[h["who"][1]]
+    _write(KEYS, {**_read(KEYS), h["host"]: {"user": user, "key": key}})
+    name, at = target(folder)
+    if name == NAME and _web(at).startswith(f"https://{h['host']}/{user}/"):
+        return push(folder)  # only a new key for the copy he already has
+    base = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(folder).name).strip("-_") or "project-" + hashlib.sha1(str(folder).encode()).hexdigest()[:6]
+    for n in ("", *(f"-{i}" for i in range(2, 30))):  # a name he already uses there is something else of his: the next one
+        code, made = _ask(host, key, h["new"][0], {"name": base + n, **h["new"][1]})
+        if code in (200, 201):
+            return _set(folder, f"https://{h['host']}/{made.get('full_name') or made.get('path_with_namespace') or f'{user}/{base}{n}'}.git")
+        if code not in (400, 409, 422):
+            break
+    return msg("{h} 没让 flow 建仓库（{n}）。看一下做钥匙时有没有勾上页面上说的那几项。", h=h["name"], n=code)
+
+
+def _set(folder, at):
+    git(folder, "remote", "remove", NAME)
+    good, said = git(folder, "remote", "add", NAME, at)
+    return push(folder) if good else msg("没备份成：{why}", why=said[-300:])
+
+
+def off(folder):
+    """No more copies from here; the copy that is there stays."""
+    git(folder, "remote", "remove", NAME)
+    _write(STATE, {k: v for k, v in _read(STATE).items() if k != str(Path(folder).resolve())})
+
+
+def places():
+    """Folders on this computer that a cloud drive keeps, to pick from: [(name, folder)]."""
+    home = Path.home()
+    known = [("iCloud", home / "Library/Mobile Documents/com~apple~CloudDocs"), ("OneDrive", Path(os.environ.get("OneDrive") or home / "OneDrive")), ("Dropbox", home / "Dropbox"), ("Nutstore", home / "Nutstore Files")]
+    return [(n, str(f)) for n, f in known if f.is_dir()]
+
+
+def about(folder):
+    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "user": _read(KEYS).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
+
+
+def act(folder, do, where="", key=""):
+    """What he pressed in the settings: how things stand now, and "said": why it did not work, else None."""
+    if do == "off":
+        said = off(folder)
+    elif do == "folder":
+        said = to_folder(folder, where)
+    else:
+        said = to_host(folder, do, key) if do in HOSTS else push(folder)
+    return {**about(folder), "said": said}
+
+
+def main(args):
+    if args[:1] == ["credential"]:
+        asked = dict(line.split("=", 1) for line in sys.stdin.read().splitlines() if "=" in line)
+        mine = _read(KEYS).get(asked.get("host", ""))
+        if args[1:] == ["get"] and mine and asked.get("protocol") == "https":
+            print(f"username={mine['user']}\npassword={mine['key']}")
+        return 0
+    if args[:1] != ["push"]:
+        print(__doc__)
+        return 2
+    folder = Path(args[1] if len(args) > 1 else ".").resolve()
+    if not target(folder)[0]:
+        print("no backup set for this project (the owner can choose one in the project's settings): nothing to do")
+        return 0
+    why = push(folder)
+    print(words.word(why["key"], **why["vars"]) if why else f"backed up to {status(folder)['where']}")
+    return bool(why)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

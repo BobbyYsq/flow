@@ -7,7 +7,9 @@ description: Brings a project into flow (new or existing, however messy): reads 
 
 An AI starting on a project without knowing what was decided, how it runs and what is broken guesses, and old management records get followed as if they were rules. Setup reads everything once and writes the few files every later AI reads first.
 
-## How
+**A new project with no code yet** has nothing to read and nothing to confirm: write the same few files short (steps 2-4; no module cards yet), commit them straight on `main`, make `develop` from it, and go on in the same turn to what the owner wants to make, with skill `plan`. Tell the owner about the setup in one short sentence, without branches, files or checks: someone opening flow for the first time came to have something made. Ask first, in the owner's words, the few things only the owner knows (who uses it, what happens now, what must not go wrong), at most three questions, when the plan would be a guess without the answers; else show the plan.
+
+## How (a project that has code)
 1. Read the whole project (helpers may read in parallel for large ones): code, docs, old rule files, notes, git history. Old management records are material to learn from, not rules to follow.
 2. `AGENTS.md` and `CLAUDE.md` (create if missing; keep their content; remove only lines pointing AIs at tools or files that no longer exist) get a short block: this project uses flow; first read `~/.flow3/plugin/RULES.md`, then `flow/decisions.md`. Never copy the rules into the project: a copy drifts from the real one.
 3. From the templates (two folders up): `flow/decisions.md` (only what the owner really decided, quoting the owner's words; existing ones carried as they are), `flow/how-we-build.md` (how to run, check, branch, merge), `flow/lessons.md` (real past lessons, tagged), `flow/overview.md`.

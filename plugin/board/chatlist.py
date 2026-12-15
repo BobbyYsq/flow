@@ -202,7 +202,7 @@ def chats(pid, hidden=False, limit=20):
             continue
         ai = n.get("entry") or was.get(c["id"]) or c["board"] or c["program"]  # no card: a chat he opened himself, subscription
         bg = tools.get(c["program"]).row(rows.get(c["program"]), c["id"])
-        out.append({"id": c["id"], "ai": ai, "program": c["program"], "paid": bool((ais.entries().get(ai) or {}).get("paid")),
+        out.append({"id": c["id"], "ai": ai, "program": c["program"], "paid": ais.metered(ais.entries().get(ai) or {}),
                     "name": name_of(c, n, bg, labels),
                     "model": c["model"], "started": c["started"], "last": c["last"],
                     "state": bg["state"] if bg else "", "board": c["id"] in now,

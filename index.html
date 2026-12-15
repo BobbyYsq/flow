@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install flow</title>
+<link rel="icon" href="plugin/board/favicon.png">
+<style>
+:root{--red:#d51d01;--cream:#faedda;--ink:#2a211c;--sub:#6e6259;--line:#e8d9c4}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.7 -apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 18px 60px}
+header{display:flex;justify-content:space-between;align-items:center}
+header img{height:34px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;background:none;color:var(--red);padding:6px 10px}
+h1{font-size:28px;line-height:1.35;margin:28px 0 8px;text-wrap:balance}
+h2{font-size:20px;margin:34px 0 8px}
+.sub{color:var(--sub)}
+.phone{background:var(--cream);border-radius:14px;padding:14px 16px;margin:18px 0}
+.os{display:flex;gap:8px;margin:14px 0 10px}
+.os button{border:1px solid var(--line);color:var(--ink);padding:6px 16px}
+.os button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.line{display:flex;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding:12px 12px 12px 16px}
+.line code{flex:1;min-width:0;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.line button{background:var(--red);color:#fff;padding:8px 18px;flex:none}
+ol{padding-left:24px}li{margin:8px 0}
+.win{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0;font:14px/1.7 ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace}
+.win b{display:block;background:var(--cream);padding:5px 14px;font-weight:500;color:var(--sub)}
+.win pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+details{border-top:1px solid var(--line);padding:10px 0}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600}
+a{color:var(--red)}
+:lang(zh) .en,:lang(en) .zh{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><span><img src="plugin/board/logo.svg" alt="" style="vertical-align:middle"> <img src="plugin/board/wordmark.svg" alt="flow" style="height:22px;vertical-align:middle"></span><button id="lang"><span class="zh">English</span><span class="en">中文</span></button></header>
+
+<h1><span class="zh">让不写代码的人和几家 AI 一起，把一个软件长期做下去</span><span class="en">Build software with AI, and keep it going, without writing code</span></h1>
+<p class="sub"><span class="zh">说你想做什么，AI 先给你一份大白话方案；你说「做」它才动手，做完教你怎么试。在电脑和手机上都能看。免费、开源，用你自己的 AI 订阅。</span><span class="en">Say what you want. The AI gives you a plan in plain words, starts only when you say so, and shows you how to try the result. On your computer and your phone. Free and open source, with your own AI subscription.</span></p>
+
+<div class="phone" id="phone" hidden><b><span class="zh">请在电脑上打开这一页。</span><span class="en">Please open this page on your computer.</span></b><br><span class="zh">flow 装在电脑上；装好以后，手机扫个码就能用。</span><span class="en">flow is installed on a computer. After that, your phone joins by scanning a code.</span><br><button id="send" style="padding-left:0"><span class="zh">复制网址，发到电脑上</span><span class="en">Copy the address to send to your computer</span></button></div>
+
+<h2><span class="zh">装 flow：一行命令，大约 5～10 分钟</span><span class="en">Install: one line, about 5 to 10 minutes</span></h2>
+<div class="os" id="os"><button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button></div>
+<ol>
+<li data-for="mac"><span class="zh">按 <b>⌘ 空格</b>，输入「终端」，回车。会打开一个能打字的窗口。</span><span class="en">Press <b>⌘ Space</b>, type “Terminal”, press Enter. A window you can type in opens.</span></li>
+<li data-for="win"><span class="zh">点开始菜单，输入「PowerShell」，回车。会打开一个能打字的窗口。</span><span class="en">Open the Start menu, type “PowerShell”, press Enter. A window you can type in opens.</span></li>
+<li data-for="linux"><span class="zh">打开终端。</span><span class="en">Open a terminal.</span></li>
+<li><span class="zh">复制下面这一行，粘贴进去，回车：</span><span class="en">Copy this line, paste it there, press Enter:</span>
+<div class="line"><code id="cmd"></code><button id="copy"><span class="zh">复制</span><span class="en">Copy</span></button></div></li>
+<li><span class="zh">等它一行行走完。装好后浏览器自动打开 flow，桌面上多一个 flow 图标，以后点它就开。</span><span class="en">Wait while it works through its steps. flow then opens in your browser, and a flow icon appears on your desktop.</span>
+<div class="win"><b id="wname"></b><pre><span class="zh">安装 flow，大约 5～10 分钟。
+✓ Git 和 Python 都有了
+→ 下载 flow
+→ 装好看板，接上你电脑里已有的 AI 工具
+✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。</span><span class="en">Installing flow, about 5 to 10 minutes.
+✓ Git and Python are here
+→ Downloading flow
+→ Setting up the board and the AI tools you already have
+✓ Done. flow is open in your browser; from now on click the flow icon on your desktop.</span></pre></div></li>
+<li><span class="zh">照 flow 首页的三步走：连上你的 AI，起个名字，说你想做什么。</span><span class="en">Follow the three steps on flow's home page: connect your AI, name the project, say what you want to make.</span></li>
+</ol>
+
+<h2><span class="zh">你需要一家 AI 的订阅</span><span class="en">You need a subscription to one AI</span></h2>
+<p><span class="zh">Claude、ChatGPT、谷歌 Gemini，或者国内的编程套餐（智谱 GLM、MiniMax、火山方舟、阿里云百炼，每月 40 元起）。在国内推荐编程套餐：粘贴一把密钥就行。装好以后，flow 的「AI 账号」一页会写清去哪买、怎么连，再真问它一句确认能用。</span><span class="en">Claude, ChatGPT or Google Gemini, or a Chinese coding plan (Zhipu GLM, MiniMax, Volcengine Ark, Alibaba Cloud Bailian). Once installed, flow's “AI accounts” page says where to get one and how to connect it, and asks it one real question to make sure it works.</span></p>
+
+<h2><span class="zh">可能碰到的事</span><span class="en">What you may run into</span></h2>
+<details data-for="mac"><summary><span class="zh">弹出窗口要装「开发工具」</span><span class="en">A window asks to install developer tools</span></summary><p><span class="zh">那是苹果自己的，里面有 flow 要用的 Git 和 Python。点「安装」，再点「同意」，等它装完，flow 会自己接着装。</span><span class="en">They are Apple's own, and hold the Git and Python flow needs. Click Install, then Agree. flow carries on by itself when they are in.</span></p></details>
+<details><summary><span class="zh">下载不下来，或者中途停了</span><span class="en">It cannot download, or stops halfway</span></summary><p><span class="zh">换个网络，再运行一次同一行，它会接着修好，不会装坏。flow 放在 GitHub 上，国内有时候连不上，过一会儿再试。还不行，就把窗口里的字复制给告诉你 flow 的人。</span><span class="en">Try another network and run the same line again; it repairs, it never breaks anything. If it still fails, copy the text in the window to whoever told you about flow.</span></p></details>
+<details><summary><span class="zh">想在手机上用</span><span class="en">Using it on your phone</span></summary><p><span class="zh">装好后，在 flow 的「看板设置 → 在手机上用」照着做，最后用手机相机扫码。它用 Tailscale 把你的电脑和手机连起来。Tailscale 是别家的产品，个人非商业使用免费；用它赚钱或给公司干活，请看它的<a href="https://tailscale.com/pricing">付费方案</a>。</span><span class="en">After installing, follow “Board settings → Use on your phone” and scan a code at the end. It connects your computer and phone with Tailscale, another company's product: free for personal, non-commercial use; if you earn money with it or work for a company, see its <a href="https://tailscale.com/pricing">paid plans</a>.</span></p></details>
+<details><summary><span class="zh">会把我的东西传出去吗</span><span class="en">Does it send my things anywhere</span></summary><p><span class="zh">你的项目和聊天都在你自己的电脑上，只有你选的那家 AI 会读到它要用的部分。flow 会问你愿不愿意把 flow 自己出的问题发给作者：只发 flow 的问题，不发代码和聊天，随时能关。</span><span class="en">Your projects and chats stay on your computer; only the AI you choose reads what it works on. flow asks whether it may tell its makers about problems of flow itself: never your code or chats, and you can turn it off any time.</span></p></details>
+<details><summary><span class="zh">不想要了</span><span class="en">Removing it</span></summary><p><span class="zh">在同一个窗口里运行 <code>python3 ~/.flow3/plugin/install.py remove</code>。你的项目不会动。</span><span class="en">In the same window run <code>python3 ~/.flow3/plugin/install.py remove</code>. Your projects are not touched.</span></p></details>
+
+<p class="sub" style="margin-top:30px"><a href="https://github.com/BobbyYsq/flow"><span class="zh">代码和完整说明在 GitHub</span><span class="en">Code and full documentation on GitHub</span></a></p>
+</main>
+<script>
+const $=s=>document.querySelector(s),RAW="https://raw.githubusercontent.com/BobbyYsq/flow/main/";
+const CMD={mac:`curl -fsSL ${RAW}install.sh | bash`,linux:`curl -fsSL ${RAW}install.sh | bash`,win:`irm ${RAW}install.ps1 | iex`};
+const ua=navigator.userAgent,phone=/iPhone|iPad|Android|Mobile/i.test(ua)||/Mac/.test(ua)&&navigator.maxTouchPoints>1;
+const say=(zh,en)=>document.documentElement.lang==="zh"?zh:en;
+let os=/Windows/i.test(ua)?"win":/Linux/i.test(ua)&&!phone?"linux":"mac";
+function language(l){document.documentElement.lang=l;document.title=say("安装 flow","Install flow");$("#wname").textContent=os==="win"?"PowerShell":say("终端","Terminal")}
+function system(o){os=o;document.querySelectorAll("[data-for]").forEach(e=>e.hidden=e.dataset.for!==o);
+  document.querySelectorAll("[data-os]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===o));$("#cmd").textContent=CMD[o];language(document.documentElement.lang)}
+function copy(text,b){const done=ok=>{const was=b.innerHTML;b.textContent=ok?say("复制好了","Copied"):say("没复制上，请自己选中","Please select it yourself");setTimeout(()=>b.innerHTML=was,1800)};
+  navigator.clipboard?navigator.clipboard.writeText(text).then(()=>done(true),()=>done(false)):done(false)}
+$("#lang").onclick=()=>language(say("en","zh"));$("#copy").onclick=e=>copy(CMD[os],e.currentTarget);$("#send").onclick=e=>copy(location.href,e.currentTarget);
+document.querySelectorAll("[data-os]").forEach(b=>b.onclick=()=>system(b.dataset.os));
+$("#phone").hidden=!phone;document.documentElement.lang=/^zh/i.test(navigator.language)?"zh":"en";system(os);
+</script>
+</body>
+</html>

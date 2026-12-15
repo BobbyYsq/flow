@@ -1,0 +1,52 @@
+/* 「在手机上用」: from this computer to his phone in a few steps, each shown only when it is his turn (the computer says
+   which: /api/remote, module remote). While the page is open it asks again every few seconds, so it moves on by itself
+   when he has signed in, agreed, or added the phone. */
+import {$, api, ask, esc, said, toast, tr} from "./core.js";
+import {SH, sheet} from "./sheets.js";
+const PHONE="https://tailscale.com/download";  /* Tailscale's own page: an iPhone is sent to the App Store, Android to Google Play */
+const APK="https://pkgs.tailscale.com/stable/tailscale-android-universal-latest.apk";  /* the same app from Tailscale itself, for phones without Google Play */
+const ORDER=["install","login","https","phone","ready"];
+async function code(text){const {default:qr}=await import("/qrcode.js");const q=qr(0,"M");q.addData(text);q.make();
+  return `<div class="qr" role="img" aria-label="${tr("二维码")}">${q.createSvgTag({cellSize:4,margin:16,scalable:true})}</div>`}
+const copyBox=t=>`<div class="group"><div class="row"><div class="main"><div class="s" style="overflow-wrap:anywhere;user-select:text;font-family:ui-monospace,monospace">${esc(t)}</div></div></div></div><button class="btn plain" data-cp="${esc(t)}">${tr("复制")}</button>`;
+async function publicBody(s){const r=await api("/api/remote",{do:"address"});
+  return `<div class="explain" style="margin-top:0">${tr("看板装在服务器上，用这个网址在哪里都能打开，先输密码。")}</div>${copyBox(r.url)}${await code(r.url)}
+  <div class="explain">${tr("打开后，iPhone 点「分享」→「添加到主屏幕」，安卓点浏览器菜单 →「添加到主屏幕」，以后像 App 一样打开。")}</div>
+  <div class="sec">${tr("登录着的设备")}</div><div class="explain" style="margin-top:0">${tr("现在有 {n} 台。手机丢了，或怀疑别人进来过，就点下面：全部退出，都要重新输密码。忘了密码，在服务器上运行 {cmd}，会给一个新的。",{n:s.devices,cmd:`<code>python3 ~/.flow3/plugin/install.py public ${esc(new URL(r.url).host)}</code>`})}</div>
+  <button class="btn danger" id="rout">${tr("让所有设备退出")}</button>`}
+async function body(s){if(s.step==="public")return publicBody(s);const at=s.step==="stopped"?1:ORDER.indexOf(s.step);
+  const row=(n,t)=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n+1}. ${t}</div></div><span class="pill ${n<at||s.step==="ready"?"p-green":n===at?"p-blue":"p-gray"}">${n<at||s.step==="ready"?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;
+  let h=`<div class="explain" style="margin-top:0">${tr("手机在哪里都能打开这台电脑上的看板。中间用的是 Tailscale：一个只连你自己几台设备的私人网络，外人进不来。")}</div>
+  <div class="group">${row(0,tr("在这台电脑上装 Tailscale"))}${row(1,tr("登录 Tailscale"))}${row(2,tr("同意开 https"))}${row(3,tr("手机装上 Tailscale，扫码打开看板"))}</div>`;
+  if(s.command)h+=`<div class="sec">${tr("在这台电脑的终端里运行这一行")}</div>${copyBox(s.command)}<div class="explain">${tr("会问你的电脑密码，再给出 Tailscale 的登录网址（这一页上也会出现）。做好后这一页自己往下走。")}</div>`;
+  else if(s.step==="install")h+=`<div class="explain">${tr("点下面的按钮，flow 从 Tailscale 官网下载、核对、安装。电脑会问一次你的开机密码；弹出要「允许」的窗口，都点允许。")}</div><button class="btn" id="rgo" data-do="install">${tr("安装 Tailscale")}</button>`;
+  if(s.step==="login")h+=`<div class="explain">${tr("会打开 Tailscale 的登录页。用你已有的谷歌、微软、苹果或 GitHub 账号登录，不用另外注册。记住用了哪个：手机上要用同一个。")}</div>`+
+    (s.link?`<a class="btn" style="text-align:center;text-decoration:none" href="${esc(s.link)}" target="_blank" rel="noopener">${tr("打开登录页")}</a>`:s.command?"":`<button class="btn" id="rgo" data-do="login">${tr("登录 Tailscale")}</button>`);
+  if(s.step==="stopped"&&!s.command)h+=`<div class="explain">${tr("Tailscale 装好了，但现在关着。")}</div><button class="btn" id="rgo" data-do="login">${tr("打开 Tailscale")}</button>`;
+  if(s.step==="https")h+=`<div class="explain">${tr("https 让手机和电脑之间的内容都加密，手机上也才能保存文件。在打开的页面上点一次同意就行，以后不用再点。")}</div>`+
+    (s.link?`<a class="btn" style="text-align:center;text-decoration:none" href="${esc(s.link)}" target="_blank" rel="noopener">${tr("打开同意页")}</a>`:`<button class="btn" id="rgo" data-do="https">${tr("同意开 https")}</button>`);
+  if(s.step==="phone"||s.step==="ready"){
+    h+=`<details class="more"${s.step==="phone"?" open":""}><summary><div class="sec"><span>${tr("第一个码：手机装 Tailscale")}</span><span class="chev">›</span></div></summary>${await code(PHONE)}
+    <div class="explain">${tr("用手机相机扫。装好后打开它，点「允许」添加 VPN，再用和电脑一样的账号登录。")}</div>
+    <details class="more"><summary><div class="sec"><span>${tr("安卓手机没有谷歌商店")}</span><span class="chev">›</span></div></summary>${await code(APK)}<div class="explain">${tr("扫这个码，直接下载 Tailscale 官方的安装包，手机问要不要安装时点允许。")}</div></details>
+    <div class="explain">${tr("iPhone 用的是中国区 App Store：那里没有 Tailscale，要用其他地区的 Apple 账号下载。")}</div></details>
+    <div class="sec">${tr("第二个码：打开看板")}</div>`+
+    (s.step==="phone"?`<div class="explain" style="margin-top:0">${tr("手机登录 Tailscale 以后，这里自己出现。")}</div><div class="empty">${tr("正在等你的手机…")}</div>`
+     :`<div id="rqr"><button class="btn" id="rshow">${tr("显示二维码")}</button></div><div class="explain">${tr("这个码里有你看板的口令：别拍照发给别人。打开后，iPhone 点「分享」→「添加到主屏幕」，安卓点浏览器菜单 →「添加到主屏幕」，以后像 App 一样打开。")}</div>`)}
+  if(at>=3)h+=`<div class="explain">${tr("电脑要开着、连着网。插着电时 flow 不让它自己睡着；笔记本合上盖子还是会睡。")}</div>`;
+  return h+`<div class="explain">${tr("Tailscale 是别家的产品，个人非商业使用免费；用它赚钱或给公司干活，请看它的付费方案：")} <a href="https://tailscale.com/pricing" target="_blank" rel="noopener">tailscale.com/pricing</a></div>`}
+export async function openRemote(){
+  let s;try{s=await api("/api/remote")}catch(e){return toast(e.message)}
+  let timer=0,busy=false;const title=tr("在手机上用");
+  const bind=el=>{
+    el.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast(tr("已复制")),()=>toast(tr("没复制成，长按上面的字自己复制"))));
+    const show=$("#rshow",el);if(show)show.onclick=async()=>{try{const r=await api("/api/remote",{do:"address"});$("#rqr",el).innerHTML=await code(r.url)}catch(e){toast(e.message)}};
+    const out=$("#rout",el);if(out)out.onclick=async()=>{if(!await ask(tr("所有设备都要重新输密码，包括这一台。"),tr("全部退出"),true))return;try{await api("/api/remote",{do:"signout"})}catch(e){return toast(e.message)}location.reload()};
+    const go=$("#rgo",el);if(go)go.onclick=async()=>{busy=true;go.disabled=true;go.textContent=go.dataset.do==="install"?tr("正在下载、安装，约 1～3 分钟…"):tr("请稍等…");
+      try{const r=await api("/api/remote",{do:go.dataset.do});if(r.said)toast(said(r.said))}catch(e){toast(e.message)}busy=false;look(true)}};
+  const draw=async()=>{const b=await body(s);if(on())sheet(title,b,bind,{replace:true})};
+  const page=sheet(title,`<div class="empty">${tr("载入中…")}</div>`);const on=()=>SH.stack[SH.stack.length-1]?.el===page;
+  const look=async force=>{clearTimeout(timer);if(!SH.stack.some(x=>x.el===page))return;  /* closed: stop asking */
+    if(!busy&&on())try{const n=await api("/api/remote");if(force||n.step!==s.step||n.link!==s.link){s=n;await draw()}}catch(e){/* the board is away for a moment: ask again */}
+    timer=setTimeout(look,s.step==="ready"?15000:3000)};
+  await draw();timer=setTimeout(look,3000)}

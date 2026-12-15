@@ -4,22 +4,34 @@
                               skills an AI reads in his language (where translated), link its
                               skills for Codex and Antigravity, start the board at login (macOS launchd,
                               Linux systemd user service, Windows Startup folder), and give Claude Code
-                              flow's status line if he has none (it keeps Claude's quota for the board)
+                              flow's status line if he has none (it keeps Claude's quota for the board); gives git a
+                              name to sign with if it has none, and puts a flow icon on the desktop
+  python3 install.py open     open the board in his browser, started first if it is not running (what the icon does)
+  python3 install.py public <web address>   on a rented Linux server: the board at https://<web address>/ behind a
+                              password, which is printed once ("public off": closed again)
   python3 install.py url      print the board's addresses (with the access token)
+  python3 install.py update   a newer version of flow, if there is one (the board does this by itself once a day)
   python3 install.py remove   undo the install (project files are never touched)
 """
 import json
 import os
+import platform
+import secrets
 import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
-import tailnet  # noqa: E402
+import shortcut  # noqa: E402
+import remote  # noqa: E402
+import update  # noqa: E402
 from flowhome import HOME  # noqa: E402
 DEST = flowhome.PLUGIN
 LABEL = "ai.flow3.board"
@@ -53,6 +65,7 @@ def copy_plugin():
                 shutil.rmtree(old)
             DEST.rename(old)
         shutil.copytree(SRC, DEST, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        update.installed_from(SRC)
     (HOME / ".claude-plugin").mkdir(exist_ok=True)
     (HOME / ".claude-plugin" / "marketplace.json").write_text(
         '{"name": "%s", "owner": {"name": "flow"}, "plugins": [{"name": "flow", "source": "./plugin", '
@@ -91,6 +104,19 @@ def skill_links():
                     (folder / f"flow-{skill.name}" / ".flow-copy").write_text("made by flow's install; replaced on update\n")
         said.append(f"{ai}: {len(list(folder.glob('flow-*')))} skills")
     return ", ".join(said)
+
+
+def git_name():
+    """Git signs every save and refuses to make one without a name and an address. Someone who never used git has
+    neither: flow gives it this computer's name and an address that is nobody's. His own are never changed."""
+    if not shutil.which("git"):
+        return "git: not found"
+    said = []
+    for key, value in (("user.name", platform.node().split(".")[0] or "flow"), ("user.email", f"{secrets.token_hex(4)}@flow.local")):
+        if sh("git", "config", "--global", key)[0] != 0:
+            sh("git", "config", "--global", key, value)
+            said.append(f"{key} = {value}")
+    return "git: " + (", ".join(said) or "his own name kept")
 
 
 def his_language():
@@ -139,27 +165,39 @@ def board_service():
         return "board: " + out
     if os.name == "nt":
         STARTUP.parent.mkdir(parents=True, exist_ok=True)
-        pyw = Path(sys.executable).with_name("pythonw.exe")
-        exe = pyw if pyw.exists() else Path(sys.executable)
-        STARTUP.write_text(f'@echo off\r\nset "PATH={path};%PATH%"\r\nstart "" "{exe}" "{server}"\r\n')
+        exe = gui_python()
+        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{server}" >> "{HOME / "board.log"}" 2>&1\r\n', encoding="utf-8", newline="")
+        stop_windows_board()
         subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return "board: started (Startup folder)"
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     UNIT.write_text(f"""[Unit]
 Description=flow board
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart="{sys.executable}" "{server}"
 Environment=PATH={path}
 Restart=always
+RestartSec=2
+KillMode=process
 
 [Install]
 WantedBy=default.target
 """)
+    sh("loginctl", "enable-linger")  # a server: the board runs on when nobody is signed in there
     sh("systemctl", "--user", "daemon-reload")
-    code, out = sh("systemctl", "--user", "enable", "--now", "flow3-board.service")
-    sh("systemctl", "--user", "restart", "flow3-board.service")
+    sh("systemctl", "--user", "enable", "flow3-board.service")
+    code, out = sh("systemctl", "--user", "restart", "flow3-board.service")
     return "board: started (systemd user service)" if code == 0 else "board: " + out
+
+
+def stop_windows_board():
+    """Windows has no service to restart: the board running now is found by its program file and ended (the AIs it
+    started run on, as everywhere)."""
+    sh("powershell", "-NoProfile", "-Command",
+       "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*"
+       + str(DEST / "board" / "server.py").replace("'", "''") + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
 
 
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
@@ -221,21 +259,88 @@ def board_https(install=True):
     sys.path.insert(0, str(DEST / "board"))
     from server import PORT  # noqa: E402
     if not install:
-        done, _ = tailnet.serve(443, on=False)
-        return "board https: " + ("removed" if done else "nothing to remove")
-    done, said = tailnet.serve(443, target=PORT)
-    return "board https: " + said
+        return "board https: " + ("removed" if remote.close_board(PORT) else "nothing to remove")
+    remote.network(fresh=True)
+    return "board https: " + (remote.address(PORT, make=True) or "not yet (the board's 「在手机上用」 sets it up)")
+
+
+def desktop_icon():
+    return shortcut.make([gui_python(), str(DEST / "install.py"), "open"], DEST / "board" / "icon-512.png")
+
+
+def gui_python():
+    """This Python without a black window, where the system has one (Windows)."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    return str(quiet if quiet.exists() else sys.executable)
+
+
+def answers():
+    """The port the board answers on now, or None."""
+    sys.path.insert(0, str(DEST / "board"))
+    from server import PORT  # noqa: E402
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/icon-180.png", timeout=3).close()
+    except urllib.error.HTTPError:
+        pass  # it answers: only the token is missing
+    except OSError:
+        return None
+    return PORT
+
+
+def open_board():
+    port = answers()
+    if not port:
+        board_service()
+        for _ in range(40):
+            time.sleep(0.5)
+            port = answers()
+            if port:
+                break
+        else:
+            print(f"the board did not start; what it said: {HOME / 'board.log'}")
+            return 1
+    webbrowser.open(f"http://127.0.0.1:{port}/?token={flowhome.TOKEN.read_text().strip()}")
+    return 0
+
+
+def public(args):
+    """The board at a web address of his own (modules remote, board-login). Closed again if https does not come up."""
+    sys.path.insert(0, str(DEST / "board"))
+    import login
+    import publicdoor
+    import words
+    if not sys.platform.startswith("linux"):
+        print(words.word("这一条是给租来的 Linux 服务器用的。家里的电脑，用看板设置里的「在手机上用」。"))
+        return 1
+    if args == ["off"]:
+        publicdoor.close_door()
+        login.forget()
+        print(board_service())
+        print(words.word("网址关掉了。"))
+        return 0
+    if len(args) != 1:
+        return print(__doc__) or 2
+    domain = args[0].lower().removeprefix("https://").strip("/")
+    password = login.new_password(f"https://{domain}")
+    print(board_service())  # the board opens its public entrance
+    why = publicdoor.open_door(domain)
+    if why:
+        login.forget()
+        print(board_service())
+        print(words.word("没有打开。"), words.word(why["key"], **why["vars"]))
+        return 1
+    print("", words.word("打开：{url}", url=f"https://{domain}/"), words.word("密码：{password}", password=password), "",
+          words.word("把密码记下来，它不会再显示。忘了就再运行一次这一行，会给一个新的。"), sep="\n")
+    return 0
 
 
 def url():
     token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
     sys.path.insert(0, str(DEST / "board"))
-    from server import PORT, addresses  # noqa: E402
-    name = tailnet.https_name(fresh=True)
-    r = name and tailnet.tailscale("serve", "status")
-    if r and f"127.0.0.1:{PORT}" in r[1]:
-        print(f"https://{name}/?token={token}")
-    for a in addresses():
+    from server import PORT  # noqa: E402
+    if remote.address(PORT):
+        print(remote.address(PORT) if remote.public() else f"{remote.address(PORT)}?token={token}")
+    for a in remote.addresses():
         print(f"http://{a}:{PORT}/?token={token}")
 
 
@@ -244,6 +349,7 @@ def remove():
         sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
         PLIST.unlink(missing_ok=True)
     elif os.name == "nt":
+        stop_windows_board()
         STARTUP.unlink(missing_ok=True)
     else:
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
@@ -252,6 +358,7 @@ def remove():
     print(claude_statusline(install=False))
     print(codex_hooks(install=False))
     print(board_https(install=False))
+    shortcut.remove()
     for folder in SKILL_DIRS.values():
         for old in folder.glob("flow-*"):
             if old.is_symlink():
@@ -264,10 +371,18 @@ def remove():
 def main(args):
     if args[:1] == ["url"]:
         return url() or 0
+    if args[:1] == ["public"]:
+        return public(args[1:])
+    if args[:1] == ["update"]:
+        return print(update.put_in()) or 0
+    if args[:1] == ["open"]:
+        return open_board()
     if args[:1] == ["remove"]:
         return remove() or 0
+    if args:  # anything else asks what it can do; only the bare command installs
+        return print(__doc__) or (0 if args[0] in ("help", "-h", "--help") else 2)
     copy_plugin()
-    for step in (claude_install, his_language, project_keys, claude_statusline, skill_links, codex_hooks, board_service, board_https):
+    for step in (claude_install, his_language, project_keys, claude_statusline, skill_links, codex_hooks, git_name, board_service, board_https, desktop_icon):
         print(step())
     return 0
 

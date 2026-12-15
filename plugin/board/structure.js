@@ -240,7 +240,7 @@ export async function openPaid(vendor,back){
      home data carries it, not yet loaded when the board was opened straight on a project */
   if(!S.home)await loadHome();
   const P=S.home?.presets||{};const V=k=>said((P[k]||{}).name)||k;
-  if(!vendor){sheet(tr("加一个 API 密钥"),`<div class="explain" style="margin-top:0">${tr("选是哪一家的接口。选好只要贴密钥、写每天上限；用哪个模型到项目设置里从它列出的里面选。")}</div><div class="group">`+Object.keys(P).map(k=>`<button class="row" data-v="${k}"><div class="main"><div class="t">${esc(V(k))}</div></div><span class="chev">›</span></button>`).join("")+`</div>`,sh=>sh.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>openPaid(b.dataset.v,back)));return}
+  if(!vendor){sheet(tr("加一个 API 密钥"),`<div class="explain" style="margin-top:0">${tr("选是哪一家的接口。选好只要贴密钥、写每天上限；用哪个模型到项目设置里从它列出的里面选。")}</div><div class="group">`+Object.keys(P).filter(k=>!P[k].plan).map(k=>`<button class="row" data-v="${k}"><div class="main"><div class="t">${esc(V(k))}</div></div><span class="chev">›</span></button>`).join("")+`</div>`,sh=>sh.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>openPaid(b.dataset.v,back)));return}
   const pre=P[vendor]||{};const other=vendor==="other";
   const f=(id,label,val,ph,type)=>`<div class="sec">${label}</div><div class="group"><div class="row"><input class="field" id="${id}" type="${type||"text"}" value="${esc(val||"")}" placeholder="${esc(ph||"")}" autocomplete="off"></div></div>`;
   sheet(V(vendor),(other?f("pname",tr("名字"),"",tr("例如 Kimi")):"")+

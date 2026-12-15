@@ -1,0 +1,26 @@
+/* flow's own version: what runs here, whether there is a newer one, the switch for updating by itself (module update). */
+import {$, ago, api, esc, S, toast, tr} from "./core.js";
+import {sheet} from "./sheets.js";
+const KEY="flow3-seen-version",wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* after an update, once, on the home page */
+export function updatedCard(){const d=S.home?.update?.done;if(!d||localStorage.getItem(KEY)===d.version)return "";
+  return `<div class="needs"><b>${tr("flow 已更新到 {v}",{v:esc(d.version)})}</b><div class="s">${tr("{t}自动装好的。",{t:esc(ago(d.at))})} <a href="${esc(S.home.update.page)}" target="_blank" rel="noopener" style="color:var(--blue)">${tr("看改了什么")}</a> · <button data-act="upseen" style="color:var(--blue)">${tr("知道了")}</button></div></div>`}
+export function seenUpdate(){localStorage.setItem(KEY,S.home?.update?.done?.version||"")}
+export async function openUpdate(){
+  let d;try{d=await api("/api/update")}catch(e){return toast(e.message)}
+  const draw=first=>sheet(tr("flow 的版本"),body(d),bind,first?{}:{replace:true});
+  const bind=el=>{
+    const on=(id,f)=>{const b=$(id,el);if(b)b.onclick=()=>f(b)},busy=b=>{b.disabled=true;b.textContent=tr("请稍等…")};
+    on("#upcheck",async b=>{busy(b);try{d=await api("/api/update",{do:"check"});draw();if(!d.answered)toast(tr("没连上发布的地方，过一会儿再试"));else if(!d.latest)toast(tr("已经是最新的"))}catch(e){toast(e.message);draw()}});
+    on("#upnow",async b=>{busy(b);const was=d.version;try{await api("/api/update",{do:"now"})}catch(e){toast(e.message);return draw()}
+      /* the board restarts on the way: not answering for a while is part of it */
+      for(let i=0;i<150;i++){await wait(2000);try{d=await api("/api/update")}catch(e){continue}if(!d.busy)break}
+      draw();toast(d.version!==was?tr("已更新到 {v}",{v:d.version}):d.failed?tr("{v} 装上后打不开，已换回原来的版本，并记下来了",{v:d.failed}):tr("没装成，过一会儿再试"))});
+    const a=$("#upauto",el);if(a)a.onchange=async e=>{try{d=await api("/api/update",{do:"auto",on:e.target.checked})}catch(x){toast(x.message)}draw()}};
+  draw(true)}
+function body(d){
+  return `<div class="group"><div class="row"><div class="main"><div class="t">flow ${esc(d.version)}</div><div class="s">${d.latest?tr("有新版 {v}",{v:esc(d.latest)}):d.checked?tr("已经是最新的")+" · "+tr("查过：{t}",{t:esc(ago(d.checked))}):tr("还没查过新版")}</div></div></div>`+
+    (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("自动更新")}</div><div class="s">${tr("每天查一次，AI 都停着的时候装，大约一分钟")}</div></div><input type="checkbox" class="sw" id="upauto"${d.auto?" checked":""}></label>`)+
+    `<a class="row" href="${esc(d.page)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${tr("每一版改了什么")}</div></div><span class="chev">›</span></a></div>`+
+    (d.folder?`<div class="explain">${tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。")}</div>`:
+      d.latest?`<button class="btn" id="upnow">${tr("现在更新到 {v}",{v:esc(d.latest)})}</button><div class="explain">${tr("看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。")}</div>`:`<button class="btn plain" id="upcheck">${tr("现在查一下")}</button>`)}

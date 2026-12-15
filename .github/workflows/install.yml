@@ -1,0 +1,82 @@
+# The one-line install, run for real on new computers of each system, the way someone new runs it.
+name: install
+on:
+  push: {branches: [main, try]}
+permissions: {contents: read}
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: {FLOW_SOURCE: "http://127.0.0.1:8000"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: the package, served from this computer
+        shell: bash
+        run: |
+          mkdir ../pack
+          git archive --prefix=flow/ -o ../pack/flow.zip HEAD
+          py=$(command -v python3 || command -v python)
+          $py -c "import hashlib;open('../pack/latest','w',newline='\n').write('0.0.0-test\n'+hashlib.sha256(open('../pack/flow.zip','rb').read()).hexdigest()+'\n')"
+          git config --global --unset user.name || true
+          git config --global --unset user.email || true
+      - name: install (Mac, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          (cd ../pack && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
+          cat install.sh | bash
+          cat install.sh | bash   # again: repairs, never breaks
+          cat ~/.flow3/install.log
+          python3 .github/workflows/after_install.py
+          python3 .github/workflows/update_walk.py ../pack
+          python3 .github/workflows/ai_setup.py
+          if [ "$RUNNER_OS" = Linux ]; then python3 .github/workflows/server_door.py; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX_INSTALL)' > ../line
+            cat ../line; (bash ../line > ../tailscale.log 2>&1 &)
+            python3 .github/workflows/phone_steps.py || { cat ../tailscale.log; exit 1; }
+          fi
+          python3 ~/.flow3/plugin/install.py remove
+          ! curl -s -o /dev/null http://127.0.0.1:8871/
+      - name: install (Windows PowerShell 5.1, no Git, no Python)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $py = (Get-Command python).Source
+          Start-Process $py -ArgumentList '-m', 'http.server', '8000' -WorkingDirectory (Resolve-Path ..\pack) -WindowStyle Hidden
+          Start-Sleep 3
+          $script = [IO.File]::ReadAllText("$PWD\install.ps1")
+          Rename-Item 'C:\Program Files\Git' 'Git-away'
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'Python|\\Git\\' }) -join ';'
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Content -Encoding UTF8 $HOME\.flow3\install.log, $HOME\.flow3\board.log
+          $boards = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*server.py*' }).Count
+          if ($boards -ne 1) { Write-Host "FAIL boards running: $boards"; exit 1 } else { Write-Host 'PASS one board after installing twice' }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $env:FLOW_FEEDBACK = 'http://127.0.0.1:8001'; $env:FLOW_SOURCE = 'http://127.0.0.1:1'
+          Start-Process python3 -ArgumentList '.github\workflows\took.py', '..\took.txt' -WindowStyle Hidden; Start-Sleep 2
+          "`n" | powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('$PWD\install.ps1'))"
+          if ((Get-Content ..\took.txt -Raw -Encoding UTF8) -match '"source": *"install"') { Write-Host 'PASS a failed install is told after his yes' } else { Write-Host 'FAIL nothing was told'; exit 1 }
+          $env:FLOW_FEEDBACK = ''; $env:FLOW_SOURCE = 'http://127.0.0.1:8000'
+          git --version
+          python3 .github\workflows\after_install.py
+          if ($LASTEXITCODE) { exit 1 }
+          $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
+          & $bash -lc 'command -v python3 && cd ~/code/first && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\update_walk.py ..\pack
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\ai_setup.py
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\phone_steps.py install
+          if ($LASTEXITCODE) { exit 1 }
+          python3 $HOME\.flow3\plugin\install.py remove
+          Start-Sleep 2
+          try { Invoke-WebRequest http://127.0.0.1:8871/icon-180.png -UseBasicParsing | Out-Null; Write-Host 'FAIL the board still runs after remove'; exit 1 } catch { Write-Host 'PASS the board is stopped by remove' }
+          exit 0

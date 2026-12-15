@@ -12,17 +12,32 @@
 
 ## 你需要什么
 
-- 一台 Mac、Linux 或 Windows 电脑，装了 `python3` 和 `git`。
-- 至少一家 AI 的订阅，并在终端里登录过一次：Claude Code（`claude`）、Codex（`codex login`）、Gemini 的 Antigravity（`agy`）。用的是订阅额度，不另花钱。也可以在看板里填按量付费的 API 密钥（会花钱，有每天上限）。
-- 想在手机上看：电脑和手机装同一个 Tailscale（免费的私人网络），看板地址会带上它的地址。
+- 一台 Mac、Linux 或 Windows 10/11 电脑。缺的 Git 和 Python，安装时会自动装。
+- 至少一家 AI 的订阅：Claude、ChatGPT（Codex）、谷歌 Gemini（Antigravity），或国内的编程套餐（智谱 GLM、MiniMax、火山方舟、阿里云百炼）。看板的「AI 账号」一页会帮你装好、登录或粘贴密钥，再真问一句确认能用。用的是订阅额度，不另花钱。也可以填按量付费的 API 密钥（会花钱，有每天上限）。
+- 想在手机上用：一个 Tailscale 账号。它是别家的产品，把你的电脑和手机连成一个只有你能进的网络，个人非商业使用免费；用它赚钱或给公司干活，请看它的[付费方案](https://tailscale.com/pricing)。看板会带你装。
 
 ## 开始用（约 10 分钟）
 
-1. 下载这个仓库，在它的文件夹里运行 `python3 plugin/install.py` → 每一步打印一行，最后一行是 `board: started`。
-2. 运行 `python3 plugin/install.py url` → 打印看板地址（带口令，别发给别人）。在手机或电脑浏览器里打开；iPhone 可以「添加到主屏幕」。
+（不熟悉终端？打开 [安装说明页](https://bobbyysq.github.io/flow/)，一步步照着做。）
+
+1. 打开终端（Mac 按 ⌘ 空格，输入「终端」；Windows 在开始菜单搜「PowerShell」），粘贴一行，回车：
+   - Mac、Linux：`curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
+   - Windows：`irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
+2. 装好后浏览器自动打开看板，桌面上多一个 flow 图标，以后点它就开。Mac 第一次可能弹窗要装苹果的开发工具，点「安装」。
+   要在手机上用：看板首页右上角的设置 →「在手机上用」，照着一步步做，最后用手机相机扫码。
 3. 看板首页点「添加项目」，选「已有的项目」写文件夹位置，或选「新建项目」写个名字 → 项目出现在列表里。
 4. 添加后 AI 先把整个项目读一遍，写好记录（你的决定、开发规范、模块和类），给你一屏总结。
 5. 之后直接说你要什么，比如「加一个导出按钮」→ AI 给你一份完整方案（做什么、怎么做、谁来做、多久、花不花钱）；你说「做」，它做到底，做完给你几步自己试；你说「收」，记成一个版本。
+
+## 装在租来的服务器上（可选）
+
+电脑不想一直开着，也可以把 flow 装在自己租的 Linux 服务器上，用一个网址打开，手机不用装别的。要有一台服务器和一个自己的网址（域名）。
+
+1. 在域名那里加一条 A 记录，填服务器的 IP 地址；在云服务商的防火墙里放行 80 和 443 端口。
+2. 在服务器上用一个普通用户运行上面那行安装，再运行 `python3 ~/.flow3/plugin/install.py public 你的网址`。
+3. 它打印一个网址和一个密码 → 用手机打开网址，输密码，就是你的看板。https 没通或没有密码，这扇门不会打开。
+
+你的项目文件这时在那台服务器上；不想放在别人的机器上，就装在自己电脑上，用「在手机上用」。
 
 ## 你会用到的几件事
 
@@ -31,10 +46,11 @@
 - **退回**：说「把刚才那个撤掉」或「退回到 3.6.0」，AI 就把那之后的改动反过来，版本历史里记一行，退回本身也能再退。
 - **备份**：项目的远程仓库是私有的时，每次存档后 AI 自动推开发线；公开的仓库先问你。正式版和版本号标签要你点头才推。
 - **额度**：看板上的圈显示各家用了多少；快到线时 AI 停下来告诉你，换不换由你定。
+- **反馈**：看板设置里的「反馈」，写一句就送到作者那里。flow 自己出的问题，你答应了才自动送：只有 flow 的问题，没有代码和聊天；每一条发之前、发之后你都看得到，随时能关。
 
 ## 给想改 flow 的人
 
 - 插件本体：`plugin/`（规则页 `plugin/RULES.md`、技能 `plugin/skills/`、看板 `plugin/board/`、AI 清单 `plugin/ais.json`）。
 - 每个程序和技能开头都写着它管什么、为什么这样；加一种 AI 工具，看 `plugin/scripts/tools/base.py`。
 - 许可：Apache-2.0（`LICENSE`）；用到的别人的东西写在 `NOTICE`。
-- 卸载：`python3 plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。
+- 卸载：`python3 ~/.flow3/plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。

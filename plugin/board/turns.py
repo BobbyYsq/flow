@@ -148,9 +148,9 @@ def explain(err, ai, code=None):
         return msg("{err}\n\n额度或余额可能用完了：可以在项目设置里换另一个 AI 接着做。", err=text)
     if re.search(r"auth|not logged in|log ?in|sign ?in|unauthori[sz]ed|401|api key", text, re.I):
         if entry.get("paid"):
-            return msg("{err}\n\n{name} 的密钥可能不对：在看板设置 → API 密钥里检查密钥。", err=text, name=entry.get("name", ai))
-        return msg("{err}\n\n{name} 可能还没登录：在电脑终端里运行一次 {how}，用你自己的账号登录，再回来发。",
-                   err=text, name=entry.get("name", ai), how=entry.get("login") or ai)
+            return msg("{err}\n\n{name} 的密钥可能不对：在看板设置 → AI 账号里检查密钥。", err=text, name=entry.get("name", ai))
+        return msg("{err}\n\n{name} 可能还没登录：在看板设置 → AI 账号里点它，登录，再回来发。",
+                   err=text, name=entry.get("name", ai))
     return {"text": text}
 
 

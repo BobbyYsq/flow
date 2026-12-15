@@ -34,7 +34,7 @@ import turns  # noqa: E402
 from msg import msg  # noqa: E402
 from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append  # noqa: E402
 from chatlist import chat_key, running  # noqa: E402
-from home import IMAGES, background_chat, chat_dir, efforts, models, project, session, session_update, set_role, upload_path  # noqa: E402
+from home import IMAGES, background_chat, chat_dir, efforts, models, project, projects, session, session_update, set_role, upload_path  # noqa: E402
 
 
 _LOCKS, _LOCKS_LOCK = {}, threading.Lock()
@@ -65,6 +65,12 @@ def free(pid, take=False, rows=None):
         tool.stop(sid)
         now = tools.state(tool, sid)
     return now
+
+
+def quiet():
+    """No AI is answering in any project now (flow may restart itself)."""
+    rows = tools.running()
+    return not any(busy(p["id"], rows) for p in projects())
 
 
 def busy(pid, rows=None):

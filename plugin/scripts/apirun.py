@@ -95,7 +95,7 @@ def open_chat(eid, sid, chosen="", effort=""):
             except subprocess.TimeoutExpired:
                 child.kill()
     if over:
-        print("\n" + msg("今天用到了你设的每天上限，终端里的这个对话已经关掉（内容都在）。明天恢复；或在看板设置 → API 密钥里点「改上限」调高。")["text"], file=sys.stderr)
+        print("\n" + msg("今天用到了你设的每天上限，终端里的这个对话已经关掉（内容都在）。明天恢复；或在看板设置 → AI 账号里点「改上限」调高。")["text"], file=sys.stderr)
         return 3
     return code
 

@@ -4,3 +4,4 @@ pdf.min.mjs, pdf.worker.min.mjs: pdf.js 6.5.438 (pdfjs-dist, legacy build, for o
 xlsx.full.min.js: SheetJS Community Edition 0.20.3, unmodified, from cdn.sheetjs.com. License: Apache-2.0, see xlsx-LICENSE.txt. Used by the viewer to draw a spreadsheet or CSV as a table.
 jszip.min.js: JSZip 3.10.2, unmodified, from npm. License: MIT (dual MIT or GPLv3; used under MIT), see jszip-LICENSE.md. Needed by docx-preview to open a .docx.
 docx-preview.min.js: docx-preview 0.4.1, unmodified, from npm. License: Apache-2.0, see docx-preview-LICENSE.txt. Used by the viewer to draw a Word document as Word lays it out.
+qrcode.mjs: qrcode-generator 2.0.4, unmodified, from npm. License: MIT, see qrcode-LICENSE.txt. Used by 「在手机上用」 to draw the two codes his phone scans.
