@@ -61,7 +61,7 @@ jobs:
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
           $env:FLOW_FEEDBACK = 'http://127.0.0.1:8001'; $env:FLOW_SOURCE = 'http://127.0.0.1:1'
           Start-Process python3 -ArgumentList '.github\workflows\took.py', '..\took.txt' -WindowStyle Hidden; Start-Sleep 2
-          "`n" | powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+          "`n" | powershell -NoProfile -Command "Invoke-Expression ([IO.File]::ReadAllText('$PWD\install.ps1'))"
           if ((Get-Content ..\took.txt -Raw -Encoding UTF8) -match '"source": *"install"') { Write-Host 'PASS a failed install is told after his yes' } else { Write-Host 'FAIL nothing was told'; exit 1 }
           $env:FLOW_FEEDBACK = ''; $env:FLOW_SOURCE = 'http://127.0.0.1:8000'
           git --version
