@@ -72,9 +72,12 @@ function Install-Flow {
     }
     if (-not $got) { throw (&{ if ($zh) { 'flow 下载不下来' } else { 'flow could not be downloaded' } }) }
     & $python -m zipfile -e $zip $tmp
-    & $python (Join-Path $tmp 'flow\plugin\install.py')
-    if ($LASTEXITCODE) { throw 'install.py stopped with an error' }
+    Say '→ 装好看板，接上你电脑里已有的 AI 工具' '→ Setting up the board and the AI tools you already have'
+    $log = Join-Path $flow 'install.log'
+    $p = Start-Process $python -ArgumentList ('"' + (Join-Path $tmp 'flow\plugin\install.py') + '"') -NoNewWindow -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    if ($p.ExitCode) { Get-Content $log, "$log.err" -Encoding UTF8 -Tail 20; throw (&{ if ($zh) { '安装中途出错了' } else { 'the install stopped with an error' } }) }
     & $python (Join-Path $flow 'plugin\install.py') open
+    if ($LASTEXITCODE) { throw (&{ if ($zh) { '看板没有打开' } else { 'the board did not open' } }) }
     Say '✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。' '✓ Done. flow is open in your browser; from now on click the flow icon on your desktop.'
     $global:LASTEXITCODE = 0
   } catch {

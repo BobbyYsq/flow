@@ -12,14 +12,17 @@
 
 ## 你需要什么
 
-- 一台 Mac、Linux 或 Windows 电脑，装了 `python3` 和 `git`。
+- 一台 Mac、Linux 或 Windows 10/11 电脑。缺的 Git 和 Python，安装时会自动装。
 - 至少一家 AI 的订阅，并在终端里登录过一次：Claude Code（`claude`）、Codex（`codex login`）、Gemini 的 Antigravity（`agy`）。用的是订阅额度，不另花钱。也可以在看板里填按量付费的 API 密钥（会花钱，有每天上限）。
 - 想在手机上看：电脑和手机装同一个 Tailscale（免费的私人网络），看板地址会带上它的地址。
 
 ## 开始用（约 10 分钟）
 
-1. 下载这个仓库，在它的文件夹里运行 `python3 plugin/install.py` → 每一步打印一行，最后一行是 `board: started`。
-2. 运行 `python3 plugin/install.py url` → 打印看板地址（带口令，别发给别人）。在手机或电脑浏览器里打开；iPhone 可以「添加到主屏幕」。
+1. 打开终端（Mac 按 ⌘ 空格，输入「终端」；Windows 在开始菜单搜「PowerShell」），粘贴一行，回车：
+   - Mac、Linux：`curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
+   - Windows：`irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
+2. 装好后浏览器自动打开看板，桌面上多一个 flow 图标，以后点它就开。Mac 第一次可能弹窗要装苹果的开发工具，点「安装」。
+   要在手机上看：运行 `python3 ~/.flow3/plugin/install.py url`，在手机浏览器里打开它打印的地址（带口令，别发给别人）。
 3. 看板首页点「添加项目」，选「已有的项目」写文件夹位置，或选「新建项目」写个名字 → 项目出现在列表里。
 4. 添加后 AI 先把整个项目读一遍，写好记录（你的决定、开发规范、模块和类），给你一屏总结。
 5. 之后直接说你要什么，比如「加一个导出按钮」→ AI 给你一份完整方案（做什么、怎么做、谁来做、多久、花不花钱）；你说「做」，它做到底，做完给你几步自己试；你说「收」，记成一个版本。
@@ -37,4 +40,4 @@
 - 插件本体：`plugin/`（规则页 `plugin/RULES.md`、技能 `plugin/skills/`、看板 `plugin/board/`、AI 清单 `plugin/ais.json`）。
 - 每个程序和技能开头都写着它管什么、为什么这样；加一种 AI 工具，看 `plugin/scripts/tools/base.py`。
 - 许可：Apache-2.0（`LICENSE`）；用到的别人的东西写在 `NOTICE`。
-- 卸载：`python3 plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。
+- 卸载：`python3 ~/.flow3/plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。

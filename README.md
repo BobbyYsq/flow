@@ -12,14 +12,17 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 ## What you need
 
-- A Mac, Linux or Windows computer with `python3` and `git`.
+- A Mac, Linux or Windows 10/11 computer. Git and Python are installed for you if they are missing.
 - A subscription to at least one AI, logged in once in a terminal: Claude Code (`claude`), Codex (`codex login`), Gemini's Antigravity (`agy`). This uses your subscription quota and costs nothing extra. You can also enter a pay-as-you-go API key on the board (this costs money, with a daily limit).
 - To view on your phone: install the same Tailscale (a free private network) on computer and phone; the board address will include its address.
 
 ## Getting started (about 10 minutes)
 
-1. Download this repository and in its folder run `python3 plugin/install.py` → it prints one line per step; the last line is `board: started`.
-2. Run `python3 plugin/install.py url` → it prints the board address (with a passcode; don't share it). Open it in a browser on your phone or computer; on iPhone you can "Add to Home Screen".
+1. Open a terminal (Mac: ⌘ Space, type "Terminal"; Windows: search the Start menu for "PowerShell"), paste one line and press Enter:
+   - Mac, Linux: `curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
+   - Windows: `irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
+2. When it is done the board opens in your browser, and a flow icon is on your desktop: click it from then on. A Mac may first show a window asking to install Apple's developer tools; click Install.
+   To view on your phone: run `python3 ~/.flow3/plugin/install.py url` and open the address it prints in your phone's browser (it holds a passcode; don't share it).
 3. On the board's home page click "Add project", choose "Existing project" and enter the folder location, or "New project" and enter a name → the project appears in the list.
 4. After adding, the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
 5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); you say "do it", it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
@@ -37,4 +40,4 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 - The plugin itself: `plugin/` (rules page `plugin/RULES.md`, skills `plugin/skills/`, board `plugin/board/`, AI list `plugin/ais.json`).
 - Every program and skill says at its top what it is for and why it is that way; to add an AI tool, see `plugin/scripts/tools/base.py`.
 - License: Apache-2.0 (`LICENSE`); other people's work it uses is listed in `NOTICE`.
-- Uninstall: `python3 plugin/install.py remove` (projects and the data in `~/.flow3` are kept).
+- Uninstall: `python3 ~/.flow3/plugin/install.py remove` (projects and the data in `~/.flow3` are kept).

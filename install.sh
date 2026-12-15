@@ -77,8 +77,12 @@ main() {
   fi
   say "✓ Git 和 Python 都有了" "✓ Git and Python are here"
   download
-  python3 "$TMP/flow/plugin/install.py" || stop "安装中途出错了。" "The install stopped with an error."
-  python3 "${FLOW3_HOME:-$HOME/.flow3}/plugin/install.py" open
+  say "→ 装好看板，接上你电脑里已有的 AI 工具" "→ Setting up the board and the AI tools you already have"
+  local home="${FLOW3_HOME:-$HOME/.flow3}"; mkdir -p "$home"
+  if ! python3 "$TMP/flow/plugin/install.py" >"$home/install.log" 2>&1; then
+    tail -20 "$home/install.log"; stop "安装中途出错了。" "The install stopped with an error."
+  fi
+  python3 "$home/plugin/install.py" open || stop "看板没有打开。" "The board did not open."
   say "✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。" "✓ Done. flow is open in your browser; from now on click the flow icon on your desktop."
 }
 

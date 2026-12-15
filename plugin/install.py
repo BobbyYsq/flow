@@ -161,7 +161,8 @@ def board_service():
     if os.name == "nt":
         STARTUP.parent.mkdir(parents=True, exist_ok=True)
         exe = gui_python()
-        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{server}"\r\n', encoding="utf-8", newline="")
+        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{server}" >> "{HOME / "board.log"}" 2>&1\r\n', encoding="utf-8", newline="")
+        stop_windows_board()
         subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return "board: started (Startup folder)"
     UNIT.parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +181,14 @@ WantedBy=default.target
     code, out = sh("systemctl", "--user", "enable", "--now", "flow3-board.service")
     sh("systemctl", "--user", "restart", "flow3-board.service")
     return "board: started (systemd user service)" if code == 0 else "board: " + out
+
+
+def stop_windows_board():
+    """Windows has no service to restart: the board running now is found by its program file and ended (the AIs it
+    started run on, as everywhere)."""
+    sh("powershell", "-NoProfile", "-Command",
+       "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*"
+       + str(DEST / "board" / "server.py").replace("'", "''") + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
 
 
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
@@ -303,6 +312,7 @@ def remove():
         sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
         PLIST.unlink(missing_ok=True)
     elif os.name == "nt":
+        stop_windows_board()
         STARTUP.unlink(missing_ok=True)
     else:
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")

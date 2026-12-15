@@ -29,6 +29,7 @@ jobs:
           (cd ../pack && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
           cat install.sh | bash
           cat install.sh | bash   # again: repairs, never breaks
+          cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
           python3 ~/.flow3/plugin/install.py remove
           ! curl -s -o /dev/null http://127.0.0.1:8871/
@@ -46,10 +47,17 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Invoke-Expression $script
           if ($LASTEXITCODE) { exit 1 }
+          Get-Content $HOME\.flow3\install.log, $HOME\.flow3\board.log
+          $boards = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*server.py*' }).Count
+          if ($boards -ne 1) { Write-Host "FAIL boards running: $boards"; exit 1 } else { Write-Host 'PASS one board after installing twice' }
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
           git --version
           python3 .github\workflows\after_install.py
           if ($LASTEXITCODE) { exit 1 }
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
-          & $bash -lc 'command -v python3 && python3 ~/.flow3/plugin/scripts/chats.py list . ; python3 -c "import sys; print(sys.flags.utf8_mode, sys.version)"'
+          & $bash -lc 'command -v python3 && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          if ($LASTEXITCODE) { exit 1 }
           python3 $HOME\.flow3\plugin\install.py remove
+          Start-Sleep 2
+          try { Invoke-WebRequest http://127.0.0.1:8871/icon-180.png -UseBasicParsing | Out-Null; Write-Host 'FAIL the board still runs after remove'; exit 1 } catch { Write-Host 'PASS the board is stopped by remove' }
+          exit 0
