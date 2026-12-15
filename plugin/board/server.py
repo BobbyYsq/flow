@@ -33,6 +33,8 @@ import quota  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
 import remote  # noqa: E402
+import login  # noqa: E402
+import publicdoor  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -139,6 +141,12 @@ class Handler(BaseHTTPRequestHandler):
         cookie = self.headers.get("Cookie") or ""
         return "ok" if f"flow3={tok}" in cookie else ""
 
+    def not_in(self, url):
+        said = words.word("请用带口令的地址打开看板（在电脑终端里运行 {cmd} 可以看到）。", cmd="\0")  # \0: where the command goes
+        return self.send(401, "<meta name=viewport content='width=device-width'><p style='font:17px -apple-system;padding:2em'>"
+                              + html.escape(said).replace("\0", "<code>python3 ~/.flow3/plugin/install.py url</code>"),
+                         "text/html; charset=utf-8")
+
     def send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False)
@@ -179,10 +187,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (BOARD / name).read_bytes(), ctype, cache)
         auth = self.authed()
         if not auth:
-            said = words.word("请用带口令的地址打开看板（在电脑终端里运行 {cmd} 可以看到）。", cmd="\0")  # \0: where the command goes
-            return self.send(401, "<meta name=viewport content='width=device-width'><p style='font:17px -apple-system;padding:2em'>"
-                                  + html.escape(said).replace("\0", "<code>python3 ~/.flow3/plugin/install.py url</code>"),
-                             "text/html; charset=utf-8")
+            return self.not_in(url)
         extra = {"Set-Cookie": f"flow3={token()}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"} if auth == "new" else None
         q = parse_qs(url.query)
         pid = q.get("p", [""])[0]
@@ -234,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/ais":  # each AI: can it be used here now, its version, its models for his account, last probes
             return self.send(200, {"ais": ai_states()})
         if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
-            return self.send(200, remote.status(PORT))
+            return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
         if url.path == "/api/language/preview":
             return self.send(200, language_preview(q.get("lang", [""])[0][:40] or language.language()))
         if url.path == "/api/words":
@@ -395,7 +400,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/remote":  # one step of 「在手机上用」 done for him, or the address his phone scans
             do = body.get("do")
             if do == "address":
-                return self.send(200, {"url": f"{remote.address(PORT)}?token={token()}"}) if remote.address(PORT) else self.send(400, refusal("还没有手机能用的地址"))
+                at = remote.address(PORT)
+                if not at:
+                    return self.send(400, refusal("还没有手机能用的地址"))
+                return self.send(200, {"url": at if remote.public() else f"{at}?token={token()}"})  # a public address asks for the password instead
+            if do == "signout":
+                login.sign_out_all()
+                return self.send(200, {"said": None})
             if do == "install":
                 return self.send(200, {"said": remote.install()})
             if do in ("login", "https"):
@@ -444,15 +455,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
-def listen(addr):
+def listen(addr, port=PORT, handler=Handler):
     """One more address the board answers on."""
     try:
-        s = ThreadingHTTPServer((addr, PORT), Handler)
+        s = ThreadingHTTPServer((addr, port), handler)
     except OSError as e:
-        print(f"cannot listen on {addr}:{PORT}: {e}", file=sys.stderr, flush=True)
+        print(f"cannot listen on {addr}:{port}: {e}", file=sys.stderr, flush=True)
         return False
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    print(f"board on http://{addr}:{PORT}/", flush=True)
+    print(f"board on http://{addr}:{port}/", flush=True)
     return True
 
 
@@ -464,6 +475,8 @@ def serve():
     on, awake = set(), False
     if not listen("127.0.0.1"):
         return 1
+    if login.address():  # only once a password is set
+        listen("127.0.0.1", publicdoor.ENTRANCE, login.entrance(Handler))
     try:
         while True:  # his network may come later than the board (he sets up his phone, the computer just started)
             on |= {a for a in remote.addresses()[1:] if a not in on and listen(a)}

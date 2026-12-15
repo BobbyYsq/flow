@@ -14,7 +14,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 - A Mac, Linux or Windows 10/11 computer. Git and Python are installed for you if they are missing.
 - A subscription to at least one AI, logged in once in a terminal: Claude Code (`claude`), Codex (`codex login`), Gemini's Antigravity (`agy`). This uses your subscription quota and costs nothing extra. You can also enter a pay-as-you-go API key on the board (this costs money, with a daily limit).
-- To view on your phone: install the same Tailscale (a free private network) on computer and phone; the board address will include its address.
+- To use it on your phone: a Tailscale account. Tailscale is another company's product that joins your computer and phone into a network only you can enter; it is free for personal, non-commercial use. If you earn money with it or use it for a company, see its [paid plans](https://tailscale.com/pricing). The board walks you through it.
 
 ## Getting started (about 10 minutes)
 
@@ -22,10 +22,20 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
    - Mac, Linux: `curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
    - Windows: `irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
 2. When it is done the board opens in your browser, and a flow icon is on your desktop: click it from then on. A Mac may first show a window asking to install Apple's developer tools; click Install.
-   To view on your phone: run `python3 ~/.flow3/plugin/install.py url` and open the address it prints in your phone's browser (it holds a passcode; don't share it).
+   To use it on your phone: on the board's home page open settings (top right) → "Use on your phone", follow the steps, and at the end scan the code with your phone's camera.
 3. On the board's home page click "Add project", choose "Existing project" and enter the folder location, or "New project" and enter a name → the project appears in the list.
 4. After adding, the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
 5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); you say "do it", it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
+
+## On a rented server (optional)
+
+If you don't want your computer on all the time, flow can live on a Linux server you rent, opened at a web address; the phone needs nothing installed. You need a server and a web address (domain) of your own.
+
+1. At the domain, add an A record with the server's IP address; in your cloud company's firewall, let in ports 80 and 443.
+2. On the server, as an ordinary user, run the install line above, then `python3 ~/.flow3/plugin/install.py public your-address`.
+3. It prints an address and a password → open the address on your phone, enter the password: your board. Without working https or a password, this door does not open.
+
+Your project files are then on that server. If you don't want them on someone else's machine, install flow on your own computer and use "Use on your phone".
 
 ## Things you'll use
 

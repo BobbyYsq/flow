@@ -7,6 +7,8 @@
                               flow's status line if he has none (it keeps Claude's quota for the board); gives git a
                               name to sign with if it has none, and puts a flow icon on the desktop
   python3 install.py open     open the board in his browser, started first if it is not running (what the icon does)
+  python3 install.py public <web address>   on a rented Linux server: the board at https://<web address>/ behind a
+                              password, which is printed once ("public off": closed again)
   python3 install.py url      print the board's addresses (with the access token)
   python3 install.py remove   undo the install (project files are never touched)
 """
@@ -177,6 +179,7 @@ Restart=always
 [Install]
 WantedBy=default.target
 """)
+    sh("loginctl", "enable-linger")  # a server: the board runs on when nobody is signed in there
     sh("systemctl", "--user", "daemon-reload")
     code, out = sh("systemctl", "--user", "enable", "--now", "flow3-board.service")
     sh("systemctl", "--user", "restart", "flow3-board.service")
@@ -294,12 +297,43 @@ def open_board():
     return 0
 
 
+def public(args):
+    """The board at a web address of his own (modules remote, board-login). Closed again if https does not come up."""
+    sys.path.insert(0, str(DEST / "board"))
+    import login
+    import publicdoor
+    import words
+    if not sys.platform.startswith("linux"):
+        print(words.word("这一条是给租来的 Linux 服务器用的。家里的电脑，用看板设置里的「在手机上用」。"))
+        return 1
+    if args == ["off"]:
+        publicdoor.close_door()
+        login.forget()
+        print(board_service())
+        print(words.word("网址关掉了。"))
+        return 0
+    if len(args) != 1:
+        return print(__doc__) or 2
+    domain = args[0].lower().removeprefix("https://").strip("/")
+    password = login.new_password(f"https://{domain}")
+    print(board_service())  # the board opens its public entrance
+    why = publicdoor.open_door(domain)
+    if why:
+        login.forget()
+        print(board_service())
+        print(words.word("没有打开。"), words.word(why["key"], **why["vars"]))
+        return 1
+    print("", words.word("打开：{url}", url=f"https://{domain}/"), words.word("密码：{password}", password=password), "",
+          words.word("把密码记下来，它不会再显示。忘了就再运行一次这一行，会给一个新的。"), sep="\n")
+    return 0
+
+
 def url():
     token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
     sys.path.insert(0, str(DEST / "board"))
     from server import PORT  # noqa: E402
     if remote.address(PORT):
-        print(f"{remote.address(PORT)}?token={token}")
+        print(remote.address(PORT) if remote.public() else f"{remote.address(PORT)}?token={token}")
     for a in remote.addresses():
         print(f"http://{a}:{PORT}/?token={token}")
 
@@ -331,6 +365,8 @@ def remove():
 def main(args):
     if args[:1] == ["url"]:
         return url() or 0
+    if args[:1] == ["public"]:
+        return public(args[1:])
     if args[:1] == ["open"]:
         return open_board()
     if args[:1] == ["remove"]:

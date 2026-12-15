@@ -9,7 +9,12 @@ const ORDER=["install","login","https","phone","ready"];
 async function code(text){const {default:qr}=await import("/qrcode.js");const q=qr(0,"M");q.addData(text);q.make();
   return `<div class="qr" role="img" aria-label="${tr("二维码")}">${q.createSvgTag({cellSize:4,margin:16,scalable:true})}</div>`}
 const copyBox=t=>`<div class="group"><div class="row"><div class="main"><div class="s" style="overflow-wrap:anywhere;user-select:text;font-family:ui-monospace,monospace">${esc(t)}</div></div></div></div><button class="btn plain" data-cp="${esc(t)}">${tr("复制")}</button>`;
-async function body(s){const at=s.step==="stopped"?1:ORDER.indexOf(s.step);
+async function publicBody(s){const r=await api("/api/remote",{do:"address"});
+  return `<div class="explain" style="margin-top:0">${tr("看板装在服务器上，用这个网址在哪里都能打开，先输密码。")}</div>${copyBox(r.url)}${await code(r.url)}
+  <div class="explain">${tr("打开后，iPhone 点「分享」→「添加到主屏幕」，安卓点浏览器菜单 →「添加到主屏幕」，以后像 App 一样打开。")}</div>
+  <div class="sec">${tr("登录着的设备")}</div><div class="explain" style="margin-top:0">${tr("现在有 {n} 台。手机丢了，或怀疑别人进来过，就点下面：全部退出，都要重新输密码。忘了密码，在服务器上运行 {cmd}，会给一个新的。",{n:s.devices,cmd:`<code>python3 ~/.flow3/plugin/install.py public ${esc(new URL(r.url).host)}</code>`})}</div>
+  <button class="btn danger" id="rout">${tr("让所有设备退出")}</button>`}
+async function body(s){if(s.step==="public")return publicBody(s);const at=s.step==="stopped"?1:ORDER.indexOf(s.step);
   const row=(n,t)=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n+1}. ${t}</div></div><span class="pill ${n<at||s.step==="ready"?"p-green":n===at?"p-blue":"p-gray"}">${n<at||s.step==="ready"?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;
   let h=`<div class="explain" style="margin-top:0">${tr("手机在哪里都能打开这台电脑上的看板。中间用的是 Tailscale：一个只连你自己几台设备的私人网络，外人进不来。")}</div>
   <div class="group">${row(0,tr("在这台电脑上装 Tailscale"))}${row(1,tr("登录 Tailscale"))}${row(2,tr("同意开 https"))}${row(3,tr("手机装上 Tailscale，扫码打开看板"))}</div>`;
@@ -36,6 +41,7 @@ export async function openRemote(){
   const bind=el=>{
     el.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast(tr("已复制")),()=>toast(tr("没复制成，长按上面的字自己复制"))));
     const show=$("#rshow",el);if(show)show.onclick=async()=>{try{const r=await api("/api/remote",{do:"address"});$("#rqr",el).innerHTML=await code(r.url)}catch(e){toast(e.message)}};
+    const out=$("#rout",el);if(out)out.onclick=async()=>{if(!await ask(tr("所有设备都要重新输密码，包括这一台。"),tr("全部退出"),true))return;try{await api("/api/remote",{do:"signout"})}catch(e){return toast(e.message)}location.reload()};
     const go=$("#rgo",el);if(go)go.onclick=async()=>{busy=true;go.disabled=true;go.textContent=go.dataset.do==="install"?tr("正在下载、安装，约 1～3 分钟…"):tr("请稍等…");
       try{const r=await api("/api/remote",{do:go.dataset.do});if(r.said)toast(said(r.said))}catch(e){toast(e.message)}busy=false;look(true)}};
   const draw=async()=>{const b=await body(s);if(on())sheet(title,b,bind,{replace:true})};

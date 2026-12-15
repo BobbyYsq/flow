@@ -1,7 +1,8 @@
 """The board on his phone, wherever he is (module remote): the one place that knows how this computer is reached from
 outside it. Everything else of flow asks here for an address and never names the tool behind it.
 
-The door is Tailscale, in his own account: a private network of his own devices. Its own `serve` hands a local web page
+There are two doors. On a rented server where he set one up, a web address of his own with a sign-in page (publicdoor.py);
+it is then the only one used. Everywhere else Tailscale, in his own account: a private network of his own devices. Its own `serve` hands a local web page
 on to those devices with a certificate (never Funnel: nothing is opened to the internet). status() says which step he is
 at; the steps it can do for him are install(), login(), allow_https() and open_board(). Signing in, allowing the VPN on
 the phone and agreeing to https are his alone: no program may click those. Tailscale he already has is used as it is,
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import publicdoor
 from msg import msg
 
 _SEEN = {"t": 0, "v": None}
@@ -61,21 +63,36 @@ def network(fresh=False):
     return _SEEN["v"]
 
 
+def web(port):
+    """Where his phone opens a product on this port that was handed on, "" while nothing can hand it on."""
+    if public():
+        return f"https://{publicdoor.name()}:{publicdoor.outside(port)}/"
+    return f"https://{https_name()}:{port}/" if https_name() else ""
+
+
 def https_name(fresh=False):
     """This computer's https name in his network (mac.….ts.net), once he agreed to https there; "" without."""
     return (network(fresh).get("CertDomains") or [""])[0]
 
 
+def public():
+    """Whether the board is at a public web address with a sign-in page (so no token goes into an address)."""
+    return bool(publicdoor.name())
+
+
 def addresses():
     """Where the board listens: this computer, and its address in his network. On Windows only this computer: listening
     on another address makes the firewall ask for an administrator, and serve() reaches the board without it."""
-    ips = [] if os.name == "nt" else [a for a in network(fresh=True).get("TailscaleIPs") or [] if "." in a]
+    ips = [] if os.name == "nt" or public() else [a for a in network(fresh=True).get("TailscaleIPs") or [] if "." in a]
     return ["127.0.0.1"] + ips[:1]
 
 
 def serve(port, on=True, target=None):
     """Hand http://127.0.0.1:<target or port> on at https://<name>:<port>/ (on), or stop it: (True, address or "") or
-    (False, why in Tailscale's words). port 443 means the address without a number."""
+    (False, why in the door's own words). port 443 means the address without a number."""
+    if public():
+        done, why = publicdoor.set_products([p for p in publicdoor.products() if p != port] + ([port] if on else []))
+        return (True, web(port) if on else "") if done else (False, why)
     if not on:
         r = tailscale("serve", f"--https={port}", "off")
         return (True, "") if r and r[0] == 0 else (False, (r[1] if r else "Tailscale not found")[-300:])
@@ -105,6 +122,8 @@ def _handed_on():
 def address(port, make=False):
     """The board's address for his phone ("" while there is none). make: hand it on if it is not yet, at the address
     without a number when that is free; what something else of his is served at is never taken over."""
+    if public():
+        return f"https://{publicdoor.name()}/"
     name, now = https_name(), _handed_on()
     at = next((p for p, behind in now.items() if behind == port), None)
     if at is None and make and name:
@@ -116,6 +135,9 @@ def address(port, make=False):
 
 def close_board(port):
     """The board no longer handed on: True if it was."""
+    if public():
+        publicdoor.close_door()
+        return True
     return any([serve(p, on=False)[0] for p, behind in _handed_on().items() if behind == port])
 
 
@@ -123,7 +145,10 @@ def status(port):
     """The step he is at, for the page: "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
     off), "https" (he has not agreed to https yet), "phone" (ready, no phone in his network yet), "ready".
     link: the page he has to open for this step; phones: how many of his phones are in the network; command: on Linux the
-    line he runs in a terminal for this step himself (it needs the administrator), "" where a button does it."""
+    line he runs in a terminal for this step himself (it needs the administrator), "" where a button does it. "public": the
+    board is at a web address of its own, nothing to do."""
+    if public():
+        return {"step": "public", "link": "", "phones": 0, "command": ""}
     net = network(fresh=True)
     out = {"link": "", "phones": 0, "command": ""}
     linux = sys.platform.startswith("linux")
@@ -144,7 +169,10 @@ def try_it(url):
     """Open his product's page the way his phone will, from the address his phone uses: None when it opens, else what is
     wrong (msg). The first time, Tailscale fetches the certificate meanwhile, which takes a while."""
     try:
-        urllib.request.urlopen(url, timeout=60).close()
+        with urllib.request.urlopen(url, timeout=60) as r:
+            if public() and "/login" in r.url:  # the board's sign-in page stands before it, as it should
+                port = next((p for p in publicdoor.products() if url == web(p)), 0)
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=20).close()
         return None
     except urllib.error.HTTPError as e:
         if e.code in (502, 503, 504):

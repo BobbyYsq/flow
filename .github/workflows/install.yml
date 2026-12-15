@@ -31,6 +31,7 @@ jobs:
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
+          if [ "$RUNNER_OS" = Linux ]; then python3 .github/workflows/server_door.py; fi
           if [ "$RUNNER_OS" = Linux ]; then
             python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX_INSTALL)' > ../line
             cat ../line; (bash ../line > ../tailscale.log 2>&1 &)
@@ -52,7 +53,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Invoke-Expression $script
           if ($LASTEXITCODE) { exit 1 }
-          Get-Content $HOME\.flow3\install.log, $HOME\.flow3\board.log
+          Get-Content -Encoding UTF8 $HOME\.flow3\install.log, $HOME\.flow3\board.log
           $boards = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*server.py*' }).Count
           if ($boards -ne 1) { Write-Host "FAIL boards running: $boards"; exit 1 } else { Write-Host 'PASS one board after installing twice' }
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -60,7 +61,7 @@ jobs:
           python3 .github\workflows\after_install.py
           if ($LASTEXITCODE) { exit 1 }
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
-          & $bash -lc 'command -v python3 && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          & $bash -lc 'command -v python3 && cd ~/code/first && python3 ~/.flow3/plugin/scripts/chats.py list .'
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\phone_steps.py install
           if ($LASTEXITCODE) { exit 1 }
