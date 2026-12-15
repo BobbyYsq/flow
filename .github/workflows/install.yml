@@ -1,0 +1,55 @@
+# The one-line install, run for real on new computers of each system, the way someone new runs it.
+name: install
+on:
+  push: {branches: [main, try]}
+permissions: {contents: read}
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: {FLOW_SOURCE: "http://127.0.0.1:8000"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: the package, served from this computer
+        shell: bash
+        run: |
+          mkdir ../pack
+          git archive --prefix=flow/ -o ../pack/flow.zip HEAD
+          py=$(command -v python3 || command -v python)
+          $py -c "import hashlib;open('../pack/latest','w',newline='\n').write('0.0.0-test\n'+hashlib.sha256(open('../pack/flow.zip','rb').read()).hexdigest()+'\n')"
+          git config --global --unset user.name || true
+          git config --global --unset user.email || true
+      - name: install (Mac, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          (cd ../pack && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
+          cat install.sh | bash
+          cat install.sh | bash   # again: repairs, never breaks
+          python3 .github/workflows/after_install.py
+          python3 ~/.flow3/plugin/install.py remove
+          ! curl -s -o /dev/null http://127.0.0.1:8871/
+      - name: install (Windows PowerShell 5.1, no Git, no Python)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $py = (Get-Command python).Source
+          Start-Process $py -ArgumentList '-m', 'http.server', '8000' -WorkingDirectory (Resolve-Path ..\pack) -WindowStyle Hidden
+          Start-Sleep 3
+          $script = [IO.File]::ReadAllText("$PWD\install.ps1")
+          Rename-Item 'C:\Program Files\Git' 'Git-away'
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'Python|\\Git\\' }) -join ';'
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          git --version
+          python3 .github\workflows\after_install.py
+          if ($LASTEXITCODE) { exit 1 }
+          $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
+          & $bash -lc 'command -v python3 && python3 ~/.flow3/plugin/scripts/chats.py list . ; python3 -c "import sys; print(sys.flags.utf8_mode, sys.version)"'
+          python3 $HOME\.flow3\plugin\install.py remove

@@ -4,21 +4,29 @@
                               skills an AI reads in his language (where translated), link its
                               skills for Codex and Antigravity, start the board at login (macOS launchd,
                               Linux systemd user service, Windows Startup folder), and give Claude Code
-                              flow's status line if he has none (it keeps Claude's quota for the board)
+                              flow's status line if he has none (it keeps Claude's quota for the board); gives git a
+                              name to sign with if it has none, and puts a flow icon on the desktop
+  python3 install.py open     open the board in his browser, started first if it is not running (what the icon does)
   python3 install.py url      print the board's addresses (with the access token)
   python3 install.py remove   undo the install (project files are never touched)
 """
 import json
 import os
+import platform
+import secrets
 import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
+import shortcut  # noqa: E402
 import tailnet  # noqa: E402
 from flowhome import HOME  # noqa: E402
 DEST = flowhome.PLUGIN
@@ -93,6 +101,19 @@ def skill_links():
     return ", ".join(said)
 
 
+def git_name():
+    """Git signs every save and refuses to make one without a name and an address. Someone who never used git has
+    neither: flow gives it this computer's name and an address that is nobody's. His own are never changed."""
+    if not shutil.which("git"):
+        return "git: not found"
+    said = []
+    for key, value in (("user.name", platform.node().split(".")[0] or "flow"), ("user.email", f"{secrets.token_hex(4)}@flow.local")):
+        if sh("git", "config", "--global", key)[0] != 0:
+            sh("git", "config", "--global", key, value)
+            said.append(f"{key} = {value}")
+    return "git: " + (", ".join(said) or "his own name kept")
+
+
 def his_language():
     """flow's files an AI reads (the rules page, the chat rules, the skills) go into every installed copy in his
     language, from this computer's translations (translations.render); English where none is current yet."""
@@ -139,9 +160,8 @@ def board_service():
         return "board: " + out
     if os.name == "nt":
         STARTUP.parent.mkdir(parents=True, exist_ok=True)
-        pyw = Path(sys.executable).with_name("pythonw.exe")
-        exe = pyw if pyw.exists() else Path(sys.executable)
-        STARTUP.write_text(f'@echo off\r\nset "PATH={path};%PATH%"\r\nstart "" "{exe}" "{server}"\r\n')
+        exe = gui_python()
+        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{server}"\r\n', encoding="utf-8", newline="")
         subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return "board: started (Startup folder)"
     UNIT.parent.mkdir(parents=True, exist_ok=True)
@@ -227,6 +247,45 @@ def board_https(install=True):
     return "board https: " + said
 
 
+def desktop_icon():
+    return shortcut.make([gui_python(), str(DEST / "install.py"), "open"], DEST / "board" / "icon-512.png")
+
+
+def gui_python():
+    """This Python without a black window, where the system has one (Windows)."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    return str(quiet if quiet.exists() else sys.executable)
+
+
+def answers():
+    """The port the board answers on now, or None."""
+    sys.path.insert(0, str(DEST / "board"))
+    from server import PORT  # noqa: E402
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/icon-180.png", timeout=3).close()
+    except urllib.error.HTTPError:
+        pass  # it answers: only the token is missing
+    except OSError:
+        return None
+    return PORT
+
+
+def open_board():
+    port = answers()
+    if not port:
+        board_service()
+        for _ in range(40):
+            time.sleep(0.5)
+            port = answers()
+            if port:
+                break
+        else:
+            print(f"the board did not start; what it said: {HOME / 'board.log'}")
+            return 1
+    webbrowser.open(f"http://127.0.0.1:{port}/?token={flowhome.TOKEN.read_text().strip()}")
+    return 0
+
+
 def url():
     token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
     sys.path.insert(0, str(DEST / "board"))
@@ -252,6 +311,7 @@ def remove():
     print(claude_statusline(install=False))
     print(codex_hooks(install=False))
     print(board_https(install=False))
+    shortcut.remove()
     for folder in SKILL_DIRS.values():
         for old in folder.glob("flow-*"):
             if old.is_symlink():
@@ -264,10 +324,14 @@ def remove():
 def main(args):
     if args[:1] == ["url"]:
         return url() or 0
+    if args[:1] == ["open"]:
+        return open_board()
     if args[:1] == ["remove"]:
         return remove() or 0
+    if args:  # anything else asks what it can do; only the bare command installs
+        return print(__doc__) or (0 if args[0] in ("help", "-h", "--help") else 2)
     copy_plugin()
-    for step in (claude_install, his_language, project_keys, claude_statusline, skill_links, codex_hooks, board_service, board_https):
+    for step in (claude_install, his_language, project_keys, claude_statusline, skill_links, codex_hooks, git_name, board_service, board_https, desktop_icon):
         print(step())
     return 0
 

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# flow's one-line install for Mac and Linux:
+#   curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash
+# It makes sure git and python3 are there, downloads flow, checks the download, and runs flow's own install.py, which
+# says what it sets up. Nothing is sent anywhere. Run again to repair or update. Everything is in a function called on
+# the last line, so a download cut short runs nothing.
+set -u
+
+case "${LC_ALL:-${LANG:-}} $(defaults read -g AppleLocale 2>/dev/null)" in *zh*) ZH=1 ;; *) ZH= ;; esac
+say() { if [ -n "$ZH" ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+stop() { say "✗ $1" "✗ $2"; say "  把这个窗口里的字复制给告诉你 flow 的人，就能帮你看。" "  Copy the text in this window to whoever told you about flow."; exit 1; }
+
+good_python() { python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; }
+apple_stub() { [ "$(uname)" = Darwin ] && [ "$(command -v "$1")" = "/usr/bin/$1" ] && ! xcode-select -p >/dev/null 2>&1; }
+have() { command -v "$1" >/dev/null 2>&1 && ! apple_stub "$1"; }
+ready() { have git && have python3 && good_python; }
+
+mac_tools() {  # Apple's own package holds both git and python3
+  say "→ 需要苹果自己的开发工具（里面有 Git 和 Python）。屏幕上会弹出一个窗口，请点「安装」，再点「同意」。" \
+      "→ Apple's developer tools are needed (they hold Git and Python). A window opens: click Install, then Agree."
+  xcode-select --install >/dev/null 2>&1
+  for _ in $(seq 1 720); do  # up to an hour: the download is large
+    ready && { echo; return; }
+    printf '.'; sleep 5
+  done
+  echo; stop "开发工具还没装好。装好后再运行一次同一行命令。" "The developer tools are not installed yet. Run the same line again once they are."
+}
+
+linux_tools() {
+  say "→ 装 Git 和 Python（可能要输一次你的电脑密码）" "→ Installing Git and Python (it may ask for your password)"
+  local up=""; [ "$(id -u)" = 0 ] || up=sudo
+  if command -v apt-get >/dev/null; then $up apt-get update -qq && $up apt-get install -y -qq git python3 curl ca-certificates
+  elif command -v dnf >/dev/null; then $up dnf install -y -q git python3 curl
+  elif command -v pacman >/dev/null; then $up pacman -S --noconfirm --needed git python curl
+  elif command -v zypper >/dev/null; then $up zypper -n install git python3 curl
+  elif command -v apk >/dev/null; then $up apk add git python3 curl
+  fi </dev/tty 2>&1 | tail -3
+  ready || stop "没装上 Git 和 Python（要 3.9 以上）。请先装好它们，再运行同一行命令。" "Git and Python (3.9 or newer) could not be installed. Install them, then run the same line again."
+}
+
+get() { curl -fsSL --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; }
+
+download() {  # the first place that gives both the version and a whole, unchanged package
+  local place version sum zip
+  for place in ${FLOW_SOURCE:-github}; do
+    case $place in
+      github) get "https://raw.githubusercontent.com/BobbyYsq/flow/main/latest" "$TMP/latest" || continue ;;
+      *) get "$place/latest" "$TMP/latest" || continue ;;
+    esac
+    version=$(sed -n 1p "$TMP/latest"); sum=$(sed -n 2p "$TMP/latest")
+    case $place in
+      github) zip="https://github.com/BobbyYsq/flow/releases/download/v$version/flow.zip" ;;
+      *) zip="$place/flow.zip" ;;
+    esac
+    say "→ 下载 flow $version" "→ Downloading flow $version"
+    get "$zip" "$TMP/flow.zip" || continue
+    python3 - "$TMP" "$sum" <<'PY' && return
+import hashlib, sys, zipfile
+folder, want = sys.argv[1:]
+if hashlib.sha256(open(folder + "/flow.zip", "rb").read()).hexdigest() != want:
+    sys.exit("the download does not match its fingerprint")
+zipfile.ZipFile(folder + "/flow.zip").extractall(folder)
+PY
+  done
+  stop "下载不下来。检查一下网络，再运行一次同一行命令。" "The download did not work. Check your network and run the same line again."
+}
+
+main() {
+  TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+  say "安装 flow，大约 5～10 分钟。" "Installing flow, about 5 to 10 minutes."
+  if ! ready; then
+    case $(uname) in
+      Darwin) mac_tools ;;
+      Linux) linux_tools ;;
+      *) stop "这个系统还不支持。Windows 请用 PowerShell 那一行。" "This system is not supported. On Windows use the PowerShell line." ;;
+    esac
+  fi
+  say "✓ Git 和 Python 都有了" "✓ Git and Python are here"
+  download
+  python3 "$TMP/flow/plugin/install.py" || stop "安装中途出错了。" "The install stopped with an error."
+  python3 "${FLOW3_HOME:-$HOME/.flow3}/plugin/install.py" open
+  say "✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。" "✓ Done. flow is open in your browser; from now on click the flow icon on your desktop."
+}
+
+main "$@"
