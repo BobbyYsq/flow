@@ -36,6 +36,7 @@ import remote  # noqa: E402
 import login  # noqa: E402
 import publicdoor  # noqa: E402
 import backup  # noqa: E402
+import ais_setup  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -241,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ais": ai_states()})
         if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
             return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
+        if url.path == "/api/accounts":
+            return self.send(200, ais_setup.accounts())
         if url.path == "/api/backup":
             return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})
         if url.path == "/api/language/preview":
@@ -361,27 +364,10 @@ class Handler(BaseHTTPRequestHandler):
                 ais_keys.delete_entry(str(body["delete"]))
                 drop_ai("api:" + str(body["delete"]))
                 return self.send(200, {"result": "ok"})
-            vendor = str(body.get("vendor") or "other")
-            pre = ais.PRESETS.get(vendor)
-            fmt = str(body.get("format") or (pre or {}).get("format") or "")
-            name = str(body.get("name") or "").strip()
-            if vendor == "other" and not name:  # his name is how he and the board tell his own entries apart
-                return self.send(400, refusal("要写一个名字"))
-            if len(name) > 200:
-                return self.send(400, refusal("名字太长了，200 个字以内"))
-            eid = ais_keys.entry_id(vendor, name)
-            if not pre or fmt not in ais.FORMATS or not eid:
-                return self.send(400, refusal("这一家或这种格式不认识"))
-            try:  # only a limit he typed is sent: left as shown, a saved entry keeps its own, a new one gets 1,000,000
-                cap = max(0, int(body["daily_tokens"])) if "daily_tokens" in body else None
-            except (TypeError, ValueError):
-                return self.send(400, refusal("每天上限要写数字"))
-            e = ais_keys.save_entry({"id": eid, "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
-                                "url": str(body.get("url") or pre["url"])[:200], "model": str(body.get("model") or "")[:80],
-                                "key": str(body.get("key") or "").strip(), "daily_tokens": cap})  # None: kept, or 1,000,000 when new
-            if not e:  # a new entry, or a new address: a key saved for another site is never carried over
-                return self.send(400, refusal("要贴上密钥（换了地址也要重新贴）"))
-            return self.send(200, {"result": "ok", "entry": ais.shown(e)})
+            e, why = ais_keys.from_page(body)
+            return self.send(400, {"error": why["text"], "said": why}) if why else self.send(200, {"result": "ok", "entry": ais.shown(e)})
+        if url.path == "/api/account":  # 「AI 账号」: install, sign in, or one real question (module ais-setup)
+            return self.send(200, ais_setup.act(str(body.get("ai") or ""), str(body.get("do") or "")))
         if url.path == "/api/cap":  # his daily limit for one paid entry, changed on its own (decision 11: he sets it)
             try:
                 cap = int(body.get("daily_tokens"))
@@ -396,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"result": "ok"})
         if url.path == "/api/projectkey":  # a paid key he switches on or off for this project's own program (his yes, decision 11)
             eid = str(body.get("id") or "")
-            if not any(e["id"] == eid for e in ais.paid()):
+            if not any(e["id"] == eid and not ais.is_plan(e) for e in ais.paid()):  # (a plan's key is for coding tools only)
                 return self.send(400, refusal("这条 API 密钥已经不在了"))
             project_key(pid, eid, bool(body.get("on")))
             return self.send(200, {"result": "ok"})
@@ -475,6 +461,7 @@ def listen(addr, port=PORT, handler=Handler):
 
 def serve():
     token()
+    ais_setup.find_programs()
     turns.resume_all()
     threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-home)
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module board-conversation)

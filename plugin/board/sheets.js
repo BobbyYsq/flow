@@ -181,10 +181,8 @@ export function openSettings(replace){
   <div class="group" style="margin-top:12px"><div class="row"><input class="field" id="langother" placeholder="${tr("其他语言，直接写名字")}"></div></div><button class="btn plain" id="langsave">${tr("用这个语言")}</button>
   <button class="btn plain" id="langfill">${tr("翻译还没翻的")}</button>
   <div class="explain">${tr("看板上的字、项目的文档、任务和卡片、AI 对你说的话都跟着换。换之前看板先告诉你还有多少没翻；翻译由每个项目自己的对话来做，翻好存下来；换回来时只翻这期间改过的。")}</div>
-  <div class="sec">${tr("API 密钥（按量付费）")}</div><div class="explain" style="margin-top:0">${tr("不用订阅额度、直接按用量付钱的 AI。哪一家都在这里填；填好的每一条，在项目设置里都能选来开发或做代码审查。用它时只花这家接口的钱，不动你的订阅额度。")}</div>
-  <div class="group">${(S.home?.paid||[]).map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="chev">›</span></button>`).join("")}<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div>`,sh=>{
+  <div class="sec">${tr("AI 账号")}</div><button class="btn plain" data-act="accounts" style="margin-top:0">${tr("登录 AI，或填密钥")}</button>`,sh=>{
     const set=v=>switchLanguage(v);
-    $("#paidadd",sh).onclick=()=>openPaid();
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
 /* why a role was not switched: the AI is answering, or the AI or model cannot run here */
 function roleWhy(r,why){return r==="busy"?tr("AI 还在做上一件事。等它做完，或先点红色按钮停下，再换。"):r==="unavailable"?aiWhy(why):tr("没换成：")+r}
@@ -200,7 +198,7 @@ export async function openPSettings(replace){
     /* he may have closed it or opened something else while the AIs were asked: then draw nothing */
     if(wait&&SH.stack[SH.stack.length-1]?.el!==wait)return;replace=true}
   const P=S.proj;const R=P.roles||{developer:P.ai,checker:""};const M=P.models||{};const E=P.efforts||{};const AS=S.aiStates||{};
-  const state=a=>!a?"":a.paid?(a.logged_in?tr("已填密钥 · 按量付费"):tr("未填密钥：在看板设置 → API 密钥里填")):!a.installed?tr("未安装"):a.logged_in===false?tr("未登录：在终端运行 {cmd} 登录一次",{cmd:esc(a.login||"")}):
+  const state=a=>!a?"":a.paid?(a.logged_in?tr("已填密钥 · 按量付费"):tr("未填密钥：在看板设置 → AI 账号里填")):!a.installed?tr("未安装"):a.logged_in===false?tr("未登录：在看板设置 → AI 账号里登录"):
     [tr("已安装"),a.logged_in?tr("已登录"):"",a.version?tr("版本 {v}",{v:esc(a.version)}):""].filter(Boolean).join(" · ")+(a.old?" · "+tr("版本过旧（最新 {v}），新模型可能列不出来：在终端里更新它",{v:esc(a.latest)}):"");
   const ok=a=>a&&a.installed&&a.logged_in!==false;
   const probeOf=(a,m,e)=>(a?.probes||{})[`${m}|${e}`];
@@ -230,7 +228,7 @@ export async function openPSettings(replace){
   <details class="more" id="padv"><summary><div class="sec"><span>${tr("高级")}</span><span class="chev">›</span></div></summary>
   <div class="sec" style="margin-top:0">${tr("产品网页")}</div><div class="explain" style="margin-top:0">${tr("这个项目做的是网页时，填它在这台电脑上用的端口（例如 8787），概览上就出现「在手机上打开」。用的是你的 Tailscale，只有登录了你 Tailscale 账号的设备能打开，外人打不开。留空就关掉。")}</div>
   <div class="group"><div class="row"><input class="field" id="webport" type="number" min="1" max="65535" inputmode="numeric" value="${esc(P.web?.port||"")}" placeholder="8787" autocomplete="off"></div></div><button class="btn" id="websave">${tr("保存")}</button>
-  <div class="sec">${tr("项目程序要用的密钥")}</div><div class="explain" style="margin-top:0">${tr("跟选哪家 AI 来开发无关。只有这个项目自己的程序要用付费 AI 接口时才需要，比如你在做一个会调用 AI 的 App。打开哪一条，看板就把那把密钥写进这个项目的密钥文件 {f}（只有你能读，不在项目文件夹里），程序不管是 AI 运行还是你自己打开，都从那里读；开发的 AI 不会拿它去登录。用了会花那家的钱；flow 数不到程序用了多少，你设的每天上限管不到它。这里的密钥和「看板设置 → API 密钥」里的是同一份，在哪边加都行。",{f:esc(P.key_file||"")})}</div>
+  <div class="sec">${tr("项目程序要用的密钥")}</div><div class="explain" style="margin-top:0">${tr("跟选哪家 AI 来开发无关。只有这个项目自己的程序要用付费 AI 接口时才需要，比如你在做一个会调用 AI 的 App。打开哪一条，看板就把那把密钥写进这个项目的密钥文件 {f}（只有你能读，不在项目文件夹里），程序不管是 AI 运行还是你自己打开，都从那里读；开发的 AI 不会拿它去登录。用了会花那家的钱；flow 数不到程序用了多少，你设的每天上限管不到它。这里的密钥和「看板设置 → AI 账号」里的是同一份，在哪边加都行。",{f:esc(P.key_file||"")})}</div>
   <div class="group">${(P.keys||[]).map(e=>`<label class="row"><div class="main"><div class="t">${esc(e.name)}</div><div class="s">${tr("程序用这个名字读它：{n}",{n:esc(e.env)})}</div></div><input type="checkbox" class="sw" data-pk="${esc(e.id)}"${(P.project_keys||[]).includes(e.id)?" checked":""}></label>`).join("")}<button class="row" id="pkadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div></details>`,sh=>{
     const nameOf=k=>(P.ais||{})[k]||k,roleName=r=>r==="developer"?tr("开发"):tr("代码审查");
     sh.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{const role=b.dataset.role,ai=b.dataset.ai;if(R[role]===ai)return;

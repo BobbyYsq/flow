@@ -62,7 +62,7 @@ def env_name(e):
 # format: which program runs it (anthropic → Claude Code, openai → Codex, google → Antigravity); url: where it answers;
 # models_url: where it lists the models a key can use (only asked when on the same site as url); models_auth: how that
 # address takes the key (bearer, anthropic: x-api-key, google: x-goog-api-key); efforts: the reasoning efforts it takes
-# ([]: it offers none). Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
+# ([]: it offers none); window: how much of a chat its model holds, as the vendor says, when it is more than 200,000 tokens. Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
 _CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["low", "medium", "high", "xhigh"]
 
 
@@ -94,6 +94,17 @@ PRESETS = {
                      "models_url": "https://api.minimax.io/v1/models", "models_auth": "bearer", "efforts": []},
     "openrouter": {"name": msg("OpenRouter"), "env": "OPENROUTER_API_KEY", "format": "anthropic", "url": "https://openrouter.ai/api", "model": "",
                    "models_url": "https://openrouter.ai/api/v1/models", "models_auth": "bearer", "efforts": []},
+    # subscriptions paid by the month, for coding tools only: run by Claude Code with the plan's own key, no daily limit of
+    # flow's. Addresses, models and rules read on the vendors' own pages on 2026-12-15. Kimi's plan is left out: its rules
+    # allow only use by a person at the keyboard ("仅限交互式使用"), and flow also works on while he is away.
+    "glm-plan": {"name": msg("智谱 GLM 编程套餐"), "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
+                 "plan": {"buy": "https://bigmodel.cn/glm-coding", "key": "https://bigmodel.cn/apikey/coding-plan-per", "price": msg("Lite 档够一个项目用，价格看购买页"), "tip": msg("密钥要在「个人编程套餐」里新建，普通的 API 密钥不能用。")}},
+    "minimax-plan": {"name": msg("MiniMax M Plan"), "format": "anthropic", "url": "https://api.minimax.cn/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
+                     "plan": {"buy": "https://code.minimax.cn/about", "key": "https://platform.minimax.cn/subscribe/coding-plan", "price": msg("每月 49 元起；天天用选 119 元那档"), "tip": msg("用「订阅 Key」，普通的 API 密钥不能用。")}},
+    "ark-plan": {"name": msg("火山方舟 Coding Plan"), "format": "anthropic", "url": "https://ark.cn-beijing.volces.com/api/coding", "model": "ark-code-latest", "models": ["ark-code-latest"], "efforts": [],
+                 "plan": {"buy": "https://www.volcengine.com/activity/codingplan", "key": "https://ark.volcengine.com/region:cn-beijing/apikey", "price": msg("每月 40 元起"), "tip": msg("用哪个模型在火山的控制台里选。")}},
+    "bailian-plan": {"name": msg("阿里云百炼 Coding Plan"), "format": "anthropic", "url": "https://coding.dashscope.aliyuncs.com/apps/anthropic", "model": "qwen3.7-plus", "models": ["qwen3.7-plus"], "efforts": [],
+                     "plan": {"buy": "https://help.aliyun.com/zh/model-studio/coding-plan", "key": "https://bailian.console.aliyun.com/", "price": msg("每月 200 元"), "tip": msg("用套餐专用的密钥，开头是 sk-sp-。")}},
     "other": {"name": msg("其他"), "format": "openai", "url": "", "model": "", "models_url": "", "models_auth": "bearer", "efforts": []},
 }
 
@@ -126,6 +137,17 @@ def jsave_private(p, data):
 def paid():
     """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens}]."""
     return [e for e in jload(KEYS, {}).get("entries", []) if isinstance(e, dict) and e.get("id")]
+
+
+def metered(entry):
+    """Does each run of this entry cost money by use (decision 11: his daily limit holds it)? Not a subscription, whether
+    he signs in to it or pastes a plan's key."""
+    return bool(entry.get("paid")) and not entry.get("plan")
+
+
+def is_plan(e):
+    """Is this saved key a subscription's (a monthly coding plan), not one paid by use?"""
+    return "plan" in PRESETS.get(e.get("vendor") or "", {})
 
 
 def address(e):
@@ -162,7 +184,7 @@ def entries():
         own = next((v for v in out.values() if v["runs_with"] == tool.name and not v.get("paid")), {})  # the same program on his subscription
         vendor, runs = PRESETS.get(e.get("vendor") or "", {}), tool.paid_entry(address(e))
         out["api:" + e["id"]] = {
-            "name": f"{entry_name(e)} · API", **runs, "runs_with": tool.name, "model_default": e.get("model") or "",
+            "name": entry_name(e) if is_plan(e) else f"{entry_name(e)} · API", "plan": is_plan(e), **runs, "runs_with": tool.name, "model_default": e.get("model") or "",
             "effort_arg": own.get("effort_arg", []), "efforts": vendor.get("efforts", []),
             # the effort its program uses by itself, when the vendor takes efforts at all (the Claude API: Claude's)
             "default_effort": own.get("default_effort", "") if vendor.get("efforts") else "",
@@ -186,11 +208,14 @@ VENDORS = [k for k in jload(PLUGIN / "ais.json", {}) if not k.startswith("_")]  
 
 
 def with_defaults(roles):
-    """His roles with the defaults filled in: the one place they are defined. The first AI of ais.json develops; the
-    checker is the first that is not the developer (his decision 30: a check is best re-done by another vendor's AI)."""
+    """His roles with the defaults filled in: the one place they are defined. The first AI he set up on the board
+    develops (ready.json, module ais-setup), else the first of ais.json; the checker is the next that is not the developer
+    (his decision 30: a check is best re-done by another vendor's AI), the developer's own when he has no other."""
     r = dict(roles or {})
-    r.setdefault("developer", VENDORS[0])
-    r.setdefault("checker", next(k for k in VENDORS if k != r["developer"]))
+    known = entries()
+    ready = [k for k in jload(HOME / "ready.json", []) if k in known]
+    r.setdefault("developer", (ready or VENDORS)[0])
+    r.setdefault("checker", next((k for k in ready or VENDORS if k != r["developer"]), r["developer"]))
     return r
 
 
@@ -216,8 +241,8 @@ def paid_env(eid, env):
     if not e:
         return None
     env = {k: v for k, v in env.items() if k not in SUB_LOGINS}
-    key = str(e.get("key") or "")
-    env.update(tools.speaking(e["format"]).paid_env(address(e), key, e.get("model") or ""))
+    key, vendor = str(e.get("key") or ""), PRESETS.get(e.get("vendor") or "", {})
+    env.update(tools.speaking(e["format"]).paid_env(address(e), key, e.get("model") or vendor.get("model") or "", vendor.get("window", 0)))
     return env
 
 

@@ -90,6 +90,7 @@ class Claude(Tool):
     records = home(".claude", "projects")
     background = True
     logins = ("CLAUDE_CODE_OAUTH_TOKEN",)
+    once = {"CLAUDE_CODE_MAX_RETRIES": "2"}
 
     def __init__(self):
         self._record = {}  # chat id -> its record file
@@ -333,11 +334,15 @@ class Claude(Tool):
         return {"chat_new": base, "chat_resume": base + ["--resume", "{sid}"], "events": self.events,
                 "model_arg": ["--model", "{model}"], "stream_input": True}
 
-    def paid_env(self, url, key, model):
+    def paid_env(self, url, key, model, window=0):
         own = "anthropic.com" in url
         return {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY" if own else "ANTHROPIC_AUTH_TOKEN": key,
                 **({} if own else {"ENABLE_TOOL_SEARCH": "false"}),  # other vendors' addresses refuse the blocks of tools loaded on demand
-                **({"ANTHROPIC_MODEL": model} if model else {})}
+                # it takes a model it does not know for one that holds 1m tokens (measured 2.1.347): told where to sum up instead
+                **({"CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window or 200000)} if not own else {}),
+                **({"ANTHROPIC_MODEL": model} if model else {}),
+                # the small jobs Claude Code gives to its other models go to this one too: the vendor has no Haiku
+                **({k: model for k in ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")} if model and not own else {})}
 
     def ask_cmd(self, url, words, prompt):
         return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", *words]

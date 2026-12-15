@@ -9,6 +9,7 @@ import secrets
 import ais  # scripts folder, beside it
 import ais_models
 import flowhome
+from msg import msg
 
 KEYS_DIR = flowhome.HOME / "keys"  # outside every project folder: never committed, never read by an AI program as its own login
 
@@ -80,6 +81,27 @@ def entry_id(vendor, name):
     while not eid or eid in rows:
         eid = (base + "-" if base else "") + secrets.token_hex(3)
     return eid
+
+
+def from_page(body):
+    """Save what he filled in on the board: (the entry, None) or (None, why not, for him). Only a limit he typed is sent:
+    left as shown, a saved entry keeps its own, a new one gets 1,000,000."""
+    vendor, pre = str(body.get("vendor") or "other"), ais.PRESETS.get(str(body.get("vendor") or "other"))
+    fmt, name = str(body.get("format") or (pre or {}).get("format") or ""), str(body.get("name") or "").strip()
+    if vendor == "other" and not name:  # his name is how he and the board tell his own entries apart
+        return None, msg("要写一个名字")
+    if len(name) > 200:
+        return None, msg("名字太长了，200 个字以内")
+    if not pre or fmt not in ais.FORMATS:
+        return None, msg("这一家或这种格式不认识")
+    try:
+        cap = max(0, int(body["daily_tokens"])) if "daily_tokens" in body else None
+    except (TypeError, ValueError):
+        return None, msg("每天上限要写数字")
+    e = save_entry({"id": entry_id(vendor, name), "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
+                    "url": str(body.get("url") or pre["url"])[:200], "model": str(body.get("model") or "")[:80],
+                    "key": str(body.get("key") or "").strip(), "daily_tokens": cap})
+    return (e, None) if e else (None, msg("要贴上密钥（换了地址也要重新贴）"))  # a new entry or a new address: a key saved for another site is never carried over
 
 
 def project_file(pid):

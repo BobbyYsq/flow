@@ -83,7 +83,7 @@ def language_preview(lang, ids=None):
         n = translations.pending(p["path"], lang, langs(p)[1])
         ai = known.get(roles(p["id"])["developer"]) or {}
         out.append({"id": p["id"], "name": p.get("name") or p["id"], "ai": ai.get("name") or roles(p["id"])["developer"],
-                    "paid": bool(ai.get("paid")), **n})
+                    "paid": ais.metered(ai), **n})
     # one project's chat also writes the board's words and flow's own documents (one copy on this computer: two chats
     # never write the same file): the first one that translates anyway, else the first project; the page lists it
     # with its AI and cost like the others
@@ -110,7 +110,7 @@ def summary(p, rows):
             "web": {"port": p["web_port"], "url": remote.web(p["web_port"])} if p.get("web_port") else None,
             # his paid keys as this project's settings list them: env = the name its program reads it by from key_file
             "keys": [{"id": e["id"], "name": ais.entry_name(e), "env": ais.env_name(e)}
-                     for e in ais.paid()],
+                     for e in ais.paid() if not ais.is_plan(e)],
             "key_file": flowhome.tilde(ais_keys.project_file(p["id"])),
             "flow": (Path(p["path"]) / "flow").is_dir(), "language": langs(p)[1],
             "release": flowfiles.release(p["path"]),
@@ -134,7 +134,7 @@ def ai_states():
     def one(k, v):
         a = ais_models.available(k)
         out[k] = {"name": v["name"], **a, "old": ais_models.older(a["version"], a["latest"]), "login": v.get("login", ""),
-                  "paid": bool(v.get("paid")), "has_models": bool(v.get("model_arg")), "efforts": v.get("efforts", []),
+                  "paid": ais.metered(v), "has_models": bool(v.get("model_arg")), "efforts": v.get("efforts", []),
                   # each model with the effort it runs at when he picks none; default: what runs when he picks no model (ais_models.defaults: the board names it)
                   "models": [{**x, "default_effort": ais_models.defaults(k, x["id"])[1]} for x in ais_models.model_list(k)] if a["installed"] and a["logged_in"] is not False else [],
                   "default": dict(zip(("model", "effort"), ais_models.defaults(k))) if a["installed"] and a["logged_in"] is not False else {"model": "", "effort": ""},
@@ -163,7 +163,7 @@ def skills():
 def home_data():
     rows = tools.running()  # his chat list, read once for this answer
     return {"projects": [summary(p, rows) for p in projects()], "settings": settings(),
-            "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.paid()],
+            "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.paid() if not ais.is_plan(e)],
             "presets": ais.PRESETS}
 
 

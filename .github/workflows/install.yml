@@ -31,6 +31,7 @@ jobs:
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
+          python3 .github/workflows/ai_setup.py
           if [ "$RUNNER_OS" = Linux ]; then python3 .github/workflows/server_door.py; fi
           if [ "$RUNNER_OS" = Linux ]; then
             python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX_INSTALL)' > ../line
@@ -62,6 +63,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
           & $bash -lc 'command -v python3 && cd ~/code/first && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\ai_setup.py
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\phone_steps.py install
           if ($LASTEXITCODE) { exit 1 }

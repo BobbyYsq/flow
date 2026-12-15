@@ -190,7 +190,7 @@ class Codex(Tool):
                 "chat_resume": base + ["resume", "{images}", "{sid}", "{prompt}"],
                 "events": self.events, "model_arg": ["-m", "{model}"], "image_arg": ["-i", "{file}"]}
 
-    def paid_env(self, url, key, model):
+    def paid_env(self, url, key, model, window=0):
         return {"FLOW_API_KEY": key}
 
     def ask_cmd(self, url, words, prompt):

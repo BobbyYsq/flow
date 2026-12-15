@@ -80,7 +80,7 @@ class Antigravity(Tool):
         return {"chat_new": base, "chat_resume": base + ["--conversation", "{sid}"], "events": self.events,
                 "model_arg": ["--model", "{model}"]}
 
-    def paid_env(self, url, key, model):
+    def paid_env(self, url, key, model, window=0):
         return {"GEMINI_API_KEY": key}
 
     def ask_cmd(self, url, words, prompt):

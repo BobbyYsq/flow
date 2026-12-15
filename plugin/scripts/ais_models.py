@@ -195,7 +195,7 @@ def model_list(ai, ask=True):
         entry = ais.entries().get(ai) or {}
         if entry.get("paid"):
             e = next((x for x in ais.paid() if x["id"] == entry["paid"]), {})
-            ids = api_models(e)
+            ids = api_models(e) or list(ais.PRESETS.get(e.get("vendor") or "", {}).get("models", []))
             ids.sort(key=lambda i: i != e.get("model"))
             return [{"id": i, "efforts": entry.get("efforts", [])} for i in ids]
         levels = entry.get("efforts", [])
@@ -280,8 +280,8 @@ def probe(ai, model, effort=""):
         cmd = readonly(ai, model, effort).replace("{dir}", d).replace("{prompt}", "Reply with OK.")
         t0 = time.time()
         try:
-            r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True, timeout=120)
-            code, said = r.returncode, (r.stdout or "") + (r.stderr or "")
+            r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True, timeout=120, env={**os.environ, **tools.of(ais.entries()[ai]).once})
+            code, said = r.returncode, r.stdout.strip() or r.stderr or ""  # its answer first: beside it go the program's own notes
         except subprocess.TimeoutExpired:
             code, said = None, "no answer in 120 s"
     said = ais.redact(said)

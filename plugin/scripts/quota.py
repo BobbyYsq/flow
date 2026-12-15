@@ -31,13 +31,15 @@ def refuse(vendor):
         eid = vendor[4:]
         e = next((r for r in ais.paid() if r["id"] == eid), None)
         if not e:
-            return msg("没有叫 {id} 的 API 密钥了：在看板设置 → API 密钥里看一下，或在项目设置里换一个 AI。", id=eid)
+            return msg("没有叫 {id} 的 API 密钥了：在看板设置 → AI 账号里看一下，或在项目设置里换一个 AI。", id=eid)
+        if ais.is_plan(e):
+            return None  # paid by the month: it stops by itself when used up, and never costs more
         cap = int(e.get("daily_tokens") or 0)
         if cap <= 0:
-            return {**msg("{name} 还没设每天上限，为了不乱花钱没有开始：在看板设置 → API 密钥里点「改上限」设一个。", name=ais.entry_name(e)), "fix": {"cap": eid}}
+            return {**msg("{name} 还没设每天上限，为了不乱花钱没有开始：在看板设置 → AI 账号里点「改上限」设一个。", name=ais.entry_name(e)), "fix": {"cap": eid}}
         used = ais_usage.used_today(eid)
         if used >= cap:
-            return {**msg("{name} 今天已用 {used} 字（上限 {cap}），没有开始。明天恢复；或在看板设置 → API 密钥里点「改上限」调高，或在项目设置里换一个 AI。",
+            return {**msg("{name} 今天已用 {used} 字（上限 {cap}），没有开始。明天恢复；或在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。",
                           name=ais.entry_name(e), used=used, cap=cap), "fix": {"cap": eid}}  # the page offers the edit right there
         return None
     entry = ais.entries().get(vendor)
@@ -55,6 +57,9 @@ def usage():
             ai, e = entries[name]
             rows.append({"ai": ai, "name": e["name"], **tool.usage()})
     for e in ais.paid():
+        if ais.is_plan(e):
+            rows.append({"ai": "api:" + e["id"], "name": ais.entry_name(e), "at": now, "note": msg("这家没有给程序读额度的办法，到它的网站上看。")})
+            continue
         cap, used = int(e.get("daily_tokens") or 0), ais_usage.used_today(e["id"])
         rows.append({"ai": "api:" + e["id"], "name": ais.entry_name(e),
                      "today": {"used": round(100 * used / cap, 1) if cap else None, "tokens": used, "cap": cap},

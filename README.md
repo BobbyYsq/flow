@@ -13,7 +13,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 ## What you need
 
 - A Mac, Linux or Windows 10/11 computer. Git and Python are installed for you if they are missing.
-- A subscription to at least one AI, logged in once in a terminal: Claude Code (`claude`), Codex (`codex login`), Gemini's Antigravity (`agy`). This uses your subscription quota and costs nothing extra. You can also enter a pay-as-you-go API key on the board (this costs money, with a daily limit).
+- A subscription to at least one AI: Claude, ChatGPT (Codex), Google Gemini (Antigravity), or a Chinese coding plan (Zhipu GLM, MiniMax, Volcengine Ark, Alibaba Cloud Bailian). The board's "AI accounts" page installs it, signs you in or takes the key, and asks it one real question to make sure it works. This uses your subscription, at no extra cost. You can also add pay-as-you-go API keys (these cost money, with a daily limit).
 - To use it on your phone: a Tailscale account. Tailscale is another company's product that joins your computer and phone into a network only you can enter; it is free for personal, non-commercial use. If you earn money with it or use it for a company, see its [paid plans](https://tailscale.com/pricing). The board walks you through it.
 
 ## Getting started (about 10 minutes)

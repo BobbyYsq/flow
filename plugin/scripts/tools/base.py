@@ -27,6 +27,7 @@ class Tool:
     records = None       # the folder where the program keeps its chat records; None: not read yet, so its chats are not listed
     logins = ()          # the environment names a subscription login of his is kept in
     background = False   # it can keep a chat itself, in the background (the methods below that say so); else the board runs each turn
+    once = {}            # more environment for one short trial question: a refusal is said soon, not retried for minutes
     no_open = None       # why a chat on a paid key cannot be opened in a terminal (msg); None: it can
 
     def read(self, ev, mem):
@@ -127,7 +128,7 @@ class Tool:
         """The parts of an AI entry that run a chat with a paid key: chat_new, chat_resume, events, model_arg, …"""
         return {}
 
-    def paid_env(self, url, key, model):
+    def paid_env(self, url, key, model, window=0):
         """The environment names the program reads the key from."""
         return {}
 
