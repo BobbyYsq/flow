@@ -24,9 +24,16 @@ h2{font-size:20px;margin:34px 0 8px}
 .line code{flex:1;min-width:0;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 .line button{background:var(--red);color:#fff;padding:8px 18px;flex:none}
 ol{padding-left:24px}li{margin:8px 0}
-.win{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0;font:14px/1.7 ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace}
-.win b{display:block;background:var(--cream);padding:5px 14px;font-weight:500;color:var(--sub)}
-.win pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.film{margin:18px 0 6px}
+.stage{position:relative;aspect-ratio:3/2;background:var(--cream);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.find{position:absolute;left:14%;right:14%;top:38%;background:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 10px 34px #2a211c33;font-size:clamp(15px,3.4vw,22px)}
+.find::before{content:"";display:inline-block;width:.6em;height:.6em;border:2px solid var(--sub);border-radius:50%;margin-right:12px}
+.term{position:absolute;inset:8%;background:var(--ink);color:#fff;border-radius:10px;overflow:hidden;font:clamp(10px,2.1vw,14px)/1.75 ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace;box-shadow:0 10px 34px #2a211c55}
+.term b{display:block;background:#463a33;font-weight:500;text-align:center}
+.term pre{margin:0;padding:10px 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.cap{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
+.cap button{flex:none}
 details{border-top:1px solid var(--line);padding:10px 0}details:last-of-type{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;font-weight:600}
 a{color:var(--red)}
@@ -42,6 +49,9 @@ a{color:var(--red)}
 
 <div class="phone" id="phone" hidden><b><span class="zh">请在电脑上打开这一页。</span><span class="en">Please open this page on your computer.</span></b><br><span class="zh">flow 装在电脑上；装好以后，手机扫个码就能用。</span><span class="en">flow is installed on a computer. After that, your phone joins by scanning a code.</span><br><button id="send" style="padding-left:0"><span class="zh">复制网址，发到电脑上</span><span class="en">Copy the address to send to your computer</span></button></div>
 
+<figure class="film"><div class="stage" aria-hidden="true"><div class="find" id="find"></div><div class="term" id="term"><b id="wname"></b><pre id="out"></pre></div><img id="home" alt=""></div>
+<figcaption class="cap"><span id="cap"></span><button id="again"><span class="zh">再看一遍</span><span class="en">Play again</span></button></figcaption></figure>
+
 <h2><span class="zh">装 flow：一行命令，大约 5～10 分钟</span><span class="en">Install: one line, about 5 to 10 minutes</span></h2>
 <div class="os" id="os"><button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button></div>
 <ol>
@@ -51,15 +61,7 @@ a{color:var(--red)}
 <li><span class="zh">复制下面这一行，粘贴进去，回车：</span><span class="en">Copy this line, paste it there, press Enter:</span>
 <div class="line"><code id="cmd"></code><button id="copy"><span class="zh">复制</span><span class="en">Copy</span></button></div></li>
 <li><span class="zh">等它一行行走完。装好后浏览器自动打开 flow，桌面上多一个 flow 图标，以后点它就开。</span><span class="en">Wait while it works through its steps. flow then opens in your browser, and a flow icon appears on your desktop.</span>
-<div class="win"><b id="wname"></b><pre><span class="zh">安装 flow，大约 5～10 分钟。
-✓ Git 和 Python 都有了
-→ 下载 flow
-→ 装好看板，接上你电脑里已有的 AI 工具
-✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。</span><span class="en">Installing flow, about 5 to 10 minutes.
-✓ Git and Python are here
-→ Downloading flow
-→ Setting up the board and the AI tools you already have
-✓ Done. flow is open in your browser; from now on click the flow icon on your desktop.</span></pre></div></li>
+</li>
 <li><span class="zh">照 flow 首页的三步走：连上你的 AI，起个名字，说你想做什么。</span><span class="en">Follow the three steps on flow's home page: connect your AI, name the project, say what you want to make.</span></li>
 </ol>
 
@@ -84,11 +86,28 @@ let os=/Windows/i.test(ua)?"win":/Linux/i.test(ua)&&!phone?"linux":"mac";
 function language(l){document.documentElement.lang=l;document.title=say("安装 flow","Install flow");$("#wname").textContent=os==="win"?"PowerShell":say("终端","Terminal")}
 function system(o){os=o;document.querySelectorAll("[data-for]").forEach(e=>e.hidden=e.dataset.for!==o);
   document.querySelectorAll("[data-os]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===o));$("#cmd").textContent=CMD[o];language(document.documentElement.lang)}
+/* how an install goes, drawn: one letter or line at a time; somebody who asked for no motion sees the last picture */
+let run=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function film(){
+  const me=++run,show=id=>["find","term","home"].forEach(x=>$("#"+x).hidden=x!==id),cap=(zh,en)=>$("#cap").textContent=say(zh,en);
+  $("#home").src=say("home-zh.png","home-en.png");
+  const end=()=>{show("home");cap("④ 浏览器自动打开 flow","4. flow opens in your browser")};
+  if(matchMedia("(prefers-reduced-motion:reduce)").matches)return end();
+  const type=async(el,text,ms,step=1)=>{for(let i=step;i<text.length+step;i+=step){if(me!==run)return;el.textContent=text.slice(0,i);await wait(ms)}};
+  const out=$("#out"),lines=say(["安装 flow，大约 5～10 分钟。","✓ Git 有了","✓ Python 有了","→ 下载 flow","→ 装好看板，接上你电脑里已有的 AI 工具","✓ 装好了。浏览器里打开的就是 flow。"],
+    ["Installing flow, about 5 to 10 minutes.","✓ Git is here","✓ Python is here","→ Downloading flow","→ Setting up the board and the AI tools you already have","✓ Done. flow is open in your browser."]);
+  show("find");cap("① 找到「"+(os==="win"?"PowerShell":"终端")+"」，打开","1. Find "+(os==="win"?"PowerShell":"Terminal")+" and open it");
+  await type($("#find"),os==="win"?"PowerShell":say("终端","Terminal"),180);await wait(900);if(me!==run)return;
+  show("term");out.textContent="";cap("② 粘贴那一行，回车","2. Paste the line, press Enter");await wait(900);if(me!==run)return;
+  out.textContent=(os==="win"?"PS> ":"$ ")+CMD[os];await wait(1800);if(me!==run)return;
+  cap("③ 等它走完（这里快放）","3. Wait while it works (sped up here)");
+  for(const l of lines){if(me!==run)return;out.textContent+="\n"+l;await wait(850)}
+  await wait(700);if(me===run)end()}
 function copy(text,b){const done=ok=>{const was=b.innerHTML;b.textContent=ok?say("复制好了","Copied"):say("没复制上，请自己选中","Please select it yourself");setTimeout(()=>b.innerHTML=was,1800)};
   navigator.clipboard?navigator.clipboard.writeText(text).then(()=>done(true),()=>done(false)):done(false)}
-$("#lang").onclick=()=>language(say("en","zh"));$("#copy").onclick=e=>copy(CMD[os],e.currentTarget);$("#send").onclick=e=>copy(location.href,e.currentTarget);
-document.querySelectorAll("[data-os]").forEach(b=>b.onclick=()=>system(b.dataset.os));
-$("#phone").hidden=!phone;document.documentElement.lang=/^zh/i.test(navigator.language)?"zh":"en";system(os);
+$("#lang").onclick=()=>{language(say("en","zh"));film()};$("#again").onclick=film;$("#copy").onclick=e=>copy(CMD[os],e.currentTarget);$("#send").onclick=e=>copy(location.href,e.currentTarget);
+document.querySelectorAll("[data-os]").forEach(b=>b.onclick=()=>{system(b.dataset.os);film()});
+$("#phone").hidden=!phone;document.documentElement.lang=/^zh/i.test(navigator.language)?"zh":"en";system(os);film();
 </script>
 </body>
 </html>

@@ -28,7 +28,8 @@ from flowhome import HOME
 
 SITES = os.environ.get("FLOW_FEEDBACK", "").split()  # where notes are received, the first that answers; none yet: they wait here
 NOTES, SETTINGS, ISSUES = HOME / "feedback", HOME / "feedback.json", HOME / "plugin-issues.md"
-KEYS = r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|tskey-\w+"
+KEYS = r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|tskey-\w+|\b[0-9a-f]{32}\.\w{8,}"
+PLACE = r"(?:~|/Users/[^/\s]+|/home/[^/\s]+|/Volumes|/mnt|\b[A-Za-z]:)(?![/\\]\.(?:flow3|claude|codex|local)\b)(?:[/\\][^\s/\\\"'，。；：]+)+"  # a folder or file of his, outside flow's own
 SIZE, HOLD, KEEP = 2000, 600, 60  # letters a note; seconds he can take one back; how many arrived ones stay to be seen
 
 
@@ -65,7 +66,7 @@ def clean(text):
     for p in sorted((str(p.get("path") or "") for p in flowhome.projects()), key=len, reverse=True):
         if len(p) > 3:
             text = text.replace(p, "[project]").replace(flowhome.tilde(p), "[project]")
-    text = text.replace(str(Path.home()), "~")
+    text = re.sub(PLACE, "[path]", text.replace(str(Path.home()), "~"))
     text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[mail]", text)
     text = re.sub(r"(https?://[^\s/?#]+)[^\s)\"']*", r"\1", text)
     text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "[address]", text)
@@ -112,8 +113,8 @@ def gather():
         return
     for line in lines:
         line = line.strip().lstrip("-*").strip()
-        if line and not line.startswith(("#", "|", "<!--")) and not re.search(r"已修|\bfixed\b", line, re.I):
-            note("wall" if "[碰墙]" in line or "[wall]" in line.lower() else "plugin-issue", line)
+        if line and not line.startswith(("#", "|", "<!--")) and not re.search(r"已修|\bfixed\b", line, re.I):  # not shown to him: matches what an AI wrote
+            note("wall" if "[碰墙]" in line or "[wall]" in line.lower() else "plugin-issue", line)  # not shown to him: matches what an AI wrote
 
 
 def notes():

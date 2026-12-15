@@ -166,7 +166,7 @@ def board_service():
     if os.name == "nt":
         STARTUP.parent.mkdir(parents=True, exist_ok=True)
         exe = gui_python()
-        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{server}" >> "{HOME / "board.log"}" 2>&1\r\n', encoding="utf-8", newline="")
+        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{DEST / "install.py"}" start\r\n', encoding="utf-8", newline="")
         stop_windows_board()
         subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return "board: started (Startup folder)"
@@ -190,6 +190,15 @@ WantedBy=default.target
     sh("systemctl", "--user", "enable", "flow3-board.service")
     code, out = sh("systemctl", "--user", "restart", "flow3-board.service")
     return "board: started (systemd user service)" if code == 0 else "board: " + out
+
+
+def start_windows_board():
+    """The board with a console nobody sees: the programs it runs share it. Without one (pythonw), Windows opens a black
+    window for each of them, every second or two."""
+    with open(HOME / "board.log", "a", encoding="utf-8") as log:
+        subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), str(DEST / "board" / "server.py")], stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+    return 0
 
 
 def stop_windows_board():
@@ -373,6 +382,8 @@ def main(args):
         return url() or 0
     if args[:1] == ["public"]:
         return public(args[1:])
+    if args == ["start"]:  # what Windows runs at sign-in (board_service)
+        return start_windows_board()
     if args[:1] == ["update"]:
         return print(update.put_in()) or 0
     if args[:1] == ["open"]:

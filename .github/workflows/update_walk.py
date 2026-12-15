@@ -20,7 +20,7 @@ def ok(what, good, more=""):
 
 
 def api(data=None):
-    req = urllib.request.Request("http://127.0.0.1:8871/api/update", data=json.dumps(data).encode() if data else None,
+    req = urllib.request.Request("http://127.99.0.1:8871/api/update", data=json.dumps(data).encode() if data else None,
                                  headers={"Cookie": "flow3=" + (HOME / "token").read_text().strip(), "X-Flow-Board": "1", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read())
@@ -55,17 +55,17 @@ def press():
 
 
 try:
-    publish("0.0.1")
+    publish("99.0.1")
     now = press()
-    ok("updated, and the board is back", now["version"] == "0.0.1", now)
-    publish("0.0.2", broken=True)
+    ok("updated, and the board is back", now["version"] == "99.0.1", now)
+    publish("99.0.2", broken=True)
     now = press()
-    ok("a version that does not start: the one before is back", now["version"] == "0.0.1" and now["failed"] == "0.0.2", now)
+    ok("a version that does not start: the one before is back", now["version"] == "99.0.1" and now["failed"] == "99.0.2", now)
     notes = [json.loads(f.read_text(encoding="utf-8"))["text"] for f in (HOME / "feedback").glob("*.json")]
-    ok("and it is noted", any("0.0.2" in t for t in notes), notes)
-    (PACK / "latest").write_text("0.0.3\n" + "0" * 64 + "\n")
+    ok("and it is noted", any("99.0.2" in t for t in notes), notes)
+    (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
     now = press()
-    ok("a package that is not the one named is not used", now["version"] == "0.0.1", now)
+    ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
 finally:
     print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
 sys.exit(bool(bad))
