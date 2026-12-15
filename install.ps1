@@ -74,7 +74,8 @@ function Install-Flow {
     & $python -m zipfile -e $zip $tmp
     Say '→ 装好看板，接上你电脑里已有的 AI 工具' '→ Setting up the board and the AI tools you already have'
     $log = Join-Path $flow 'install.log'
-    $p = Start-Process $python -ArgumentList ('"' + (Join-Path $tmp 'flow\plugin\install.py') + '"') -NoNewWindow -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $p = Start-Process $python -ArgumentList ('"' + (Join-Path $tmp 'flow\plugin\install.py') + '"') -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $null = $p.Handle; $p.WaitForExit()  # only this program: -Wait would also wait for the board it starts, which never ends
     if ($p.ExitCode) { Get-Content $log, "$log.err" -Encoding UTF8 -Tail 20; throw (&{ if ($zh) { '安装中途出错了' } else { 'the install stopped with an error' } }) }
     & $python (Join-Path $flow 'plugin\install.py') open
     if ($LASTEXITCODE) { throw (&{ if ($zh) { '看板没有打开' } else { 'the board did not open' } }) }

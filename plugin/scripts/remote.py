@@ -122,17 +122,18 @@ def close_board(port):
 def status(port):
     """The step he is at, for the page: "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
     off), "https" (he has not agreed to https yet), "phone" (ready, no phone in his network yet), "ready".
-    link: the page he has to open for this step; phones: how many of his phones are in the network, how: which way
-    install() goes on this system."""
+    link: the page he has to open for this step; phones: how many of his phones are in the network; command: on Linux the
+    line he runs in a terminal for this step himself (it needs the administrator), "" where a button does it."""
     net = network(fresh=True)
-    out = {"link": "", "phones": 0, "how": "command" if sys.platform.startswith("linux") else "window", "command": LINUX}
+    out = {"link": "", "phones": 0, "command": ""}
+    linux = sys.platform.startswith("linux")
     if not program():
-        return {**out, "step": "install"}
+        return {**out, "step": "install", "command": LINUX_INSTALL if linux else ""}
     state = net.get("BackendState")
     if state == "Stopped":
-        return {**out, "step": "stopped"}
+        return {**out, "step": "stopped", "command": LINUX_UP if linux else ""}
     if state not in ("Running", "Starting"):
-        return {**out, "step": "login", "link": net.get("AuthURL") or _link("login")}
+        return {**out, "step": "login", "link": net.get("AuthURL") or _link("login"), "command": LINUX_UP if linux else ""}
     out["phones"] = sum((p.get("OS") or "").lower() in ("ios", "android") for p in (net.get("Peer") or {}).values())
     if not address(port, make=True):
         return {**out, "step": "https", "link": _link("https")}
@@ -189,12 +190,13 @@ def allow_https(port):
     return True
 
 
-LINUX = "curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale set --operator=$USER"
+LINUX_UP = "sudo tailscale up --operator=$USER"  # from then on the board may ask Tailscale without the administrator
+LINUX_INSTALL = f"curl -fsSL https://tailscale.com/install.sh | sh && {LINUX_UP}"
 
 
 def install():
     """Tailscale's own package from Tailscale's own site, its signature checked, then the system's own question for his
-    password. None when it is in, else the sentence to show him. On Linux he runs LINUX in a terminal himself."""
+    password. None when it is in, else the sentence to show him. On Linux he runs LINUX_INSTALL in a terminal himself."""
     name = "Tailscale-latest-macos.pkg" if sys.platform == "darwin" else f"tailscale-setup-latest-{'arm64' if 'ARM64' in os.environ.get('PROCESSOR_IDENTIFIER', '').upper() or os.environ.get('PROCESSOR_ARCHITECTURE') == 'ARM64' else 'amd64'}.msi"
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / name

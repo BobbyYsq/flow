@@ -747,7 +747,7 @@
  "下载到的 Tailscale 安装包签名不对，没有安装。": "The downloaded Tailscale package is not signed as it should be, so it was not installed.",
  "二维码": "QR code",
  "会打开 Tailscale 的登录页。用你已有的谷歌、微软、苹果或 GitHub 账号登录，不用另外注册。记住用了哪个：手机上要用同一个。": "Tailscale's sign-in page opens. Use a Google, Microsoft, Apple or GitHub account you already have. Remember which one: your phone needs the same.",
- "会问你的电脑密码。装好后这一页自己往下走。": "It asks for your computer's password. This page moves on by itself once it is installed.",
+ "会问你的电脑密码，再给出 Tailscale 的登录网址（这一页上也会出现）。做好后这一页自己往下走。": "It asks for your computer's password, then gives Tailscale's sign-in address (it also appears on this page). This page moves on by itself when that is done.",
  "同意开 https": "Agree to https",
  "在手机上用": "Use on your phone",
  "在这台电脑上装 Tailscale": "Install Tailscale on this computer",

@@ -31,7 +31,11 @@ jobs:
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
-          if [ "$RUNNER_OS" = Linux ]; then sh -c "$(python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX)')" >/dev/null 2>&1; python3 .github/workflows/phone_steps.py; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX_INSTALL)' > ../line
+            cat ../line; (bash ../line > ../tailscale.log 2>&1 &)
+            python3 .github/workflows/phone_steps.py || { cat ../tailscale.log; exit 1; }
+          fi
           python3 ~/.flow3/plugin/install.py remove
           ! curl -s -o /dev/null http://127.0.0.1:8871/
       - name: install (Windows PowerShell 5.1, no Git, no Python)

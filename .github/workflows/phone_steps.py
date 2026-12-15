@@ -20,13 +20,14 @@ if "install" in sys.argv:
     ok("the page says: install", remote.status(8871)["step"] == "install", str(remote.status(8871)))
     said = remote.install()
     ok("Tailscale installed by flow, its signature checked", said is None, str(said))
-for _ in range(30):
+for _ in range(60):
     s = remote.status(8871)
     if s["step"] == "login":
         break
     time.sleep(2)
 ok("next step: sign in", s["step"] == "login", str(s) + str(remote.tailscale("status")))
-remote.login()
+if not s["command"]:  # on Linux the line he ran already asked
+    remote.login()
 for _ in range(30):
     s = remote.status(8871)
     if s["link"]:
