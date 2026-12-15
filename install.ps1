@@ -1,8 +1,8 @@
 # flow's one-line install for Windows 10 and 11, in PowerShell:
 #   irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex
 # It makes sure Git is there, puts a Python of flow's own in ~\.flow3\python (yours, if any, is left alone), downloads
-# flow, checks the downloads, and runs flow's own install.py, which says what it sets up. Nothing is sent anywhere, no
-# administrator rights are needed. Run again to repair or update.
+# flow, checks the downloads, and runs flow's own install.py, which says what it sets up. Nothing is sent anywhere, except
+# when it fails and you say yes to telling flow's makers. No administrator rights are needed. Run again to repair or update.
 function Install-Flow {
   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'  # the progress bar makes 5.1 downloads crawl
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
@@ -19,6 +19,22 @@ function Install-Flow {
       } catch { }
     }
     return $false
+  }
+  function Send-Error($why) {  # his yes first; the reason, the system and the end of the install's own log, without his folder and name
+    $sites = if ($env:FLOW_FEEDBACK) { $env:FLOW_FEEDBACK } else { '' }
+    if ($sites -notlike 'http*') { return }
+    try {
+      $yes = Read-Host (&{ if ($zh) { '把这个错误发给 flow 的作者吗？只有错误本身和系统版本。[回车 = 发，n = 不发]' } else { "Send this error to flow's makers? Only the error and your system's version. [Enter = send, n = no]" } })
+      if ($yes -like 'n*') { return }
+      $text = @($why); foreach ($f in 'install.log', 'install.log.err') { $f = Join-Path $flow $f; if (Test-Path $f) { $text += Get-Content $f -Encoding UTF8 -Tail 12 } }
+      $text = ($text -join "`n").Replace($HOME, '~').Replace($env:USERNAME, '[name]'); if ($text.Length -gt 1800) { $text = $text.Substring($text.Length - 1800) }
+      $id = [guid]::NewGuid().ToString('N')
+      $body = @{ id = $id; install = "install-$id"; who = ''; version = 'install.ps1'; system = "Windows $([Environment]::OSVersion.Version) $env:PROCESSOR_ARCHITECTURE"; source = 'install'; text = $text; at = [DateTime]::UtcNow.ToString('s') + 'Z' } | ConvertTo-Json
+    } catch { return }
+    foreach ($site in $sites -split ' ') {
+      try { $null = Invoke-RestMethod "$($site.TrimEnd('/'))/report" -Method Post -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 20; Say '发出去了，谢谢。' 'Sent, thank you.'; return } catch { }
+    }
+    Say '没发出去。' 'It could not be sent.'
   }
   function Reload-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine') }
 
@@ -84,6 +100,7 @@ function Install-Flow {
   } catch {
     Write-Host "✗ $($_.Exception.Message)" -ForegroundColor Red
     Say '  检查一下网络，再运行一次同一行命令。还不行，就把这个窗口里的字复制给告诉你 flow 的人。' '  Check your network and run the same line again. If it still fails, copy the text in this window to whoever told you about flow.'
+    Send-Error $_.Exception.Message
     $global:LASTEXITCODE = 1
   } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 }

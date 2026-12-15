@@ -12,7 +12,8 @@ export async function openAccounts(onready){
   const draw=async()=>{let d;try{[d]=await Promise.all([api("/api/accounts"),S.home?0:loadHome()])}catch(e){return toast(e.message)}if(!on())return;
     const L=d.logins.map(a=>({...a,title:a.name,line:{claude:tr("Claude 的订阅（Pro 或 Max）"),codex:tr("ChatGPT 的订阅"),antigravity:tr("谷歌账号")}[a.id]||""})),P=d.plans.map(a=>({...a,title:said(a.name),line:said(a.price)}));
     sheet(tr("AI 账号"),accountsBody(L,P),el=>{
-      el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{const [k,i]=b.dataset.acc.split(":");const back=async ai=>{await draw();if(ai&&onready)onready(ai)};k==="login"?openLogin(L[i],back):openPlan(P[i],back)});
+      el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{const [k,i]=b.dataset.acc.split(":");/* it answered, or its key is gone: the guide goes on; otherwise the list is fresh when he comes back to it */
+        const back=ai=>{if(ai&&onready)return onready(ai);if(on())return draw();addEventListener("popstate",draw,{once:true})};k==="login"?openLogin(L[i],back):openPlan(P[i],back)});
       $("#paidadd",el).onclick=()=>openPaid("",async()=>{history.back();addEventListener("popstate",()=>{history.back();addEventListener("popstate",draw,{once:true})},{once:true})})},{replace:true})};
   await draw()}
 function accountsBody(L,P){const K=S.home?.paid||[];
@@ -35,7 +36,7 @@ function openLogin(a,back){let line="",timer=0,busy="";
     (a.buy&&!a.ready?`<div class="explain">${tr("还没有它的订阅？先看价格：")}</div>${link(a.buy,tr("打开 {n} 的价格页",{n:esc(a.name)}))}`:"");
   const page=sheet(a.name,body(),el=>bind(el));const on=()=>SH.stack[SH.stack.length-1]?.el===page;
   const draw=()=>{if(on())sheet(a.name,body(),bind,{replace:true})};
-  const go=async(d,w)=>{busy=w;draw();let r=null;try{r=await api("/api/account",{ai:a.id,do:d});a.state=r.state;line=r.line||"";if(d==="try"){a.ready=!r.said;if(!r.said)back(on()?null:a.id)}if(r.said)toast(said(r.said))}catch(e){toast(e.message)}busy="";draw();return r};
+  const go=async(d,w)=>{busy=w;draw();let r=null;try{r=await api("/api/account",{ai:a.id,do:d});a.state=r.state;line=r.line||"";if(d==="try"){a.ready=!r.said;if(!r.said)back(a.id)}if(r.said)toast(said(r.said))}catch(e){toast(e.message)}busy="";draw();return r};
   function bind(el){el.querySelectorAll("[data-do]").forEach(b=>b.onclick=async()=>{const d=b.dataset.do;
     const r=await go(d,d==="install"?tr("正在安装，约 1～3 分钟…"):d==="login"?tr("正在打开登录窗口…"):tr("正在问它一句话…"));
     if(d==="install"&&r&&!r.said&&a.state==="ready")await go("try",tr("正在问它一句话…"));

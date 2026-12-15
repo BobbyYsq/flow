@@ -31,6 +31,7 @@ jobs:
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
           python3 .github/workflows/after_install.py
+          python3 .github/workflows/update_walk.py ../pack
           python3 .github/workflows/ai_setup.py
           if [ "$RUNNER_OS" = Linux ]; then python3 .github/workflows/server_door.py; fi
           if [ "$RUNNER_OS" = Linux ]; then
@@ -58,11 +59,18 @@ jobs:
           $boards = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -like '*server.py*' }).Count
           if ($boards -ne 1) { Write-Host "FAIL boards running: $boards"; exit 1 } else { Write-Host 'PASS one board after installing twice' }
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $env:FLOW_FEEDBACK = 'http://127.0.0.1:8001'; $env:FLOW_SOURCE = 'http://127.0.0.1:1'
+          Start-Process python3 -ArgumentList '.github\workflows\took.py', '..\took.txt' -WindowStyle Hidden; Start-Sleep 2
+          "`n" | powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+          if ((Get-Content ..\took.txt -Raw -Encoding UTF8) -match '"source": *"install"') { Write-Host 'PASS a failed install is told after his yes' } else { Write-Host 'FAIL nothing was told'; exit 1 }
+          $env:FLOW_FEEDBACK = ''; $env:FLOW_SOURCE = 'http://127.0.0.1:8000'
           git --version
           python3 .github\workflows\after_install.py
           if ($LASTEXITCODE) { exit 1 }
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
           & $bash -lc 'command -v python3 && cd ~/code/first && python3 ~/.flow3/plugin/scripts/chats.py list .'
+          if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\update_walk.py ..\pack
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\ai_setup.py
           if ($LASTEXITCODE) { exit 1 }

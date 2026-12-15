@@ -2,13 +2,31 @@
 # flow's one-line install for Mac and Linux:
 #   curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash
 # It makes sure git and python3 are there, downloads flow, checks the download, and runs flow's own install.py, which
-# says what it sets up. Nothing is sent anywhere. Run again to repair or update. Everything is in a function called on
+# says what it sets up. Nothing is sent anywhere, except when it fails and you say yes to telling flow's makers. Run again to repair or update. Everything is in a function called on
 # the last line, so a download cut short runs nothing.
 set -u
+REPORT="${FLOW_FEEDBACK:-}"  # where a failed install can be told
 
 case "${LC_ALL:-${LANG:-}} $(defaults read -g AppleLocale 2>/dev/null)" in *zh*) ZH=1 ;; *) ZH= ;; esac
 say() { if [ -n "$ZH" ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
-stop() { say "✗ $1" "✗ $2"; say "  把这个窗口里的字复制给告诉你 flow 的人，就能帮你看。" "  Copy the text in this window to whoever told you about flow."; exit 1; }
+stop() { say "✗ $1" "✗ $2"; say "  把这个窗口里的字复制给告诉你 flow 的人，就能帮你看。" "  Copy the text in this window to whoever told you about flow."; report "$2"; exit 1; }
+
+report() {  # his yes first; the reason, the system and the end of the install's own log, without his folder and name
+  case "$REPORT" in http*) ;; *) return ;; esac
+  (: </dev/tty) 2>/dev/null || return
+  say "把这个错误发给 flow 的作者吗？只有错误本身和系统版本。[回车 = 发，n = 不发]" "Send this error to flow's makers? Only the error and your system's version. [Enter = send, n = no]"
+  local yes log text site id; read -r yes </dev/tty; case "$yes" in n*|N*) return ;; esac
+  log="${FLOW3_HOME:-$HOME/.flow3}/install.log"
+  text=$({ echo "$1"; [ -f "$log" ] && tail -20 "$log"; } | sed "s|$HOME|~|g; s|$(id -un)|[name]|g" | tail -c 1800 | tr -d '\000-\010\013-\037' | tr '\t' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{printf "%s\\n", $0}')
+  id=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+  for site in $REPORT; do
+    printf '{"id":"%s","install":"install-%s","who":"","version":"install.sh","system":"%s","source":"install","text":"%s","at":"%s"}' \
+      "$id" "$id" "$(uname -srm)" "$text" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" |
+      curl -fsS -m 20 -o /dev/null -H 'content-type: application/json' --data-binary @- "${site%/}/report" 2>/dev/null &&
+      { say "发出去了，谢谢。" "Sent, thank you."; return; }
+  done
+  say "没发出去。" "It could not be sent."
+}
 
 good_python() { python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; }
 apple_stub() { [ "$(uname)" = Darwin ] && [ "$(command -v "$1")" = "/usr/bin/$1" ] && ! xcode-select -p >/dev/null 2>&1; }

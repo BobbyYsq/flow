@@ -44,6 +44,7 @@ Your project files are then on that server. If you don't want them on someone el
 - **Rolling back**: say "undo that last change" or "roll back to 3.6.0", and the AI reverses the changes since then, adds a line to the version history; the rollback itself can be rolled back too.
 - **Backup**: when the project's remote repository is private, the AI pushes the development line automatically after each save; for a public repository it asks you first. Releases and version tags are pushed only with your OK.
 - **Quota**: the rings on the board show how much of each provider you've used; when one gets close to the limit, the AI stops and tells you, and you decide whether to switch.
+- **Feedback**: "Feedback" in the board's settings sends a line to flow's makers. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
 
 ## For people who want to change flow
 

@@ -10,6 +10,7 @@
   python3 install.py public <web address>   on a rented Linux server: the board at https://<web address>/ behind a
                               password, which is printed once ("public off": closed again)
   python3 install.py url      print the board's addresses (with the access token)
+  python3 install.py update   a newer version of flow, if there is one (the board does this by itself once a day)
   python3 install.py remove   undo the install (project files are never touched)
 """
 import json
@@ -30,6 +31,7 @@ sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
 import shortcut  # noqa: E402
 import remote  # noqa: E402
+import update  # noqa: E402
 from flowhome import HOME  # noqa: E402
 DEST = flowhome.PLUGIN
 LABEL = "ai.flow3.board"
@@ -63,6 +65,7 @@ def copy_plugin():
                 shutil.rmtree(old)
             DEST.rename(old)
         shutil.copytree(SRC, DEST, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        update.installed_from(SRC)
     (HOME / ".claude-plugin").mkdir(exist_ok=True)
     (HOME / ".claude-plugin" / "marketplace.json").write_text(
         '{"name": "%s", "owner": {"name": "flow"}, "plugins": [{"name": "flow", "source": "./plugin", '
@@ -177,6 +180,7 @@ ExecStart="{sys.executable}" "{server}"
 Environment=PATH={path}
 Restart=always
 RestartSec=2
+KillMode=process
 
 [Install]
 WantedBy=default.target
@@ -369,6 +373,8 @@ def main(args):
         return url() or 0
     if args[:1] == ["public"]:
         return public(args[1:])
+    if args[:1] == ["update"]:
+        return print(update.put_in()) or 0
     if args[:1] == ["open"]:
         return open_board()
     if args[:1] == ["remove"]:

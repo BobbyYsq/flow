@@ -5,6 +5,9 @@ import {docsView, drawGraph, structureView} from "./structure.js";
 import {SH, openTask} from "./sheets.js";
 import {grow, settle, slashMenu} from "./events.js";
 import "./events.js";  /* its listeners: loaded with the page even where page.js names none of it */
+import {askFeedback} from "./feedback.js";
+import {updatedCard} from "./update.js";
+import {firstLanguage, firstRunView} from "./firstrun.js";
 
 /* a kind of project with its own page (a chat project: chat.js, his decision 38) registers it here: {page() the phone's
    screen, desk() the computer's right-hand column}. This page never imports such a file (index.html loads it), so the
@@ -84,15 +87,15 @@ function homeView(){
   const ps=H?H.projects:[];
   const needs=ps.flatMap(p=>p.needs.map(t=>({p,t})));
   let h=`<div class="nav"><div class="side"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></div><h1><span class="ttl">${tr("项目")}</span></h1><div class="side r"><button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-home"><div class="pad">
-  <div class="large">${tr("项目")}</div>`+quotaStrip();
+  <div class="large">${tr("项目")}</div>`+(ps.length?quotaStrip():"");
   if(!H)h+=`<div class="empty">${tr("载入中…")}</div>`;
   if(needs.length){h+=`<div class="sec">${tr("待你处理")}</div>`;
     h+=needs.map(({p,t})=>`<button class="needs" style="display:block;width:calc(100% - 32px);text-align:left" data-open="${esc(p.id)}" data-task="${esc(t.id)}"><b>${orig(t)}${esc(p.name)} · ${esc(t.title)}</b><div class="s">${esc(t.needs)}</div></button>`).join("")}
-  if(H){h+=projSec();
-    h+=ps.length?groups(ps,true)
-      :`<div class="empty">${tr("还没有项目。点下面「添加项目」开始。")}</div>`;
-    h+=`<button class="btn plain" data-act="add">＋ ${tr("添加项目")}</button>`;
-    h+=`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`}
+  if(H){h+=updatedCard();if(ps.length)h+=projSec();
+    h+=ps.length?groups(ps,true):firstRunView();
+    if(H.feedback==null)h+=askFeedback();
+    if(ps.length)h+=`<button class="btn plain" data-act="add">＋ ${tr("添加项目")}</button>`;
+    if(ps.length)h+=`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`}
   return h+`</div></div>`}
 const VIEWS={overview:overviewView,structure:structureView,docs:docsView};
 const tabTitle=k=>(TABS.find(t=>t[0]===k)||[,""])[1];
@@ -108,7 +111,7 @@ function projectView(){
   return h+tabbar()}
 function tabbar(){return `<nav class="tabbar">`+TABS.map(([k,t])=>`<button class="${S.tab===k?"on":""}" data-tab="${k}" aria-label="${t}">${ICON[k]}<span>${t}</span></button>`).join("")+`</nav>`}
 /* ---------- data ---------- */
-export async function loadHome(){try{S.home=await api("/api/home");S.online=true}catch(e){S.online=false}if(shows("home"))render()}
+export async function loadHome(){try{S.home=await api("/api/home");S.online=true;if(!S.home.settings.chosen&&!S.home.projects.length)await firstLanguage()}catch(e){S.online=false}if(shows("home"))render()}
 export async function loadProject(){
   try{const p=await api(`/api/project?p=${encodeURIComponent(S.pid)}`);S.proj=p;S.running=p.running;S.online=true}
   catch(e){if(e.message==="no such project"){openPage(null);return}S.online=false}

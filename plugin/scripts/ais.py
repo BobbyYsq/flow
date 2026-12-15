@@ -207,15 +207,20 @@ def entry_name(e):
 VENDORS = [k for k in jload(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
 
 
+def ready():
+    """The AIs that answered a real question when he set them up (ready.json, module ais-setup), in that order."""
+    known = entries()
+    return [k for k in jload(HOME / "ready.json", []) if k in known]
+
+
 def with_defaults(roles):
     """His roles with the defaults filled in: the one place they are defined. The first AI he set up on the board
     develops (ready.json, module ais-setup), else the first of ais.json; the checker is the next that is not the developer
     (his decision 30: a check is best re-done by another vendor's AI), the developer's own when he has no other."""
     r = dict(roles or {})
-    known = entries()
-    ready = [k for k in jload(HOME / "ready.json", []) if k in known]
-    r.setdefault("developer", (ready or VENDORS)[0])
-    r.setdefault("checker", next((k for k in ready or VENDORS if k != r["developer"]), r["developer"]))
+    have = ready() or VENDORS
+    r.setdefault("developer", have[0])
+    r.setdefault("checker", next((k for k in have if k != r["developer"]), r["developer"]))
     return r
 
 

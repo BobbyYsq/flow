@@ -18,6 +18,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, parse_qs, urlparse
@@ -37,6 +38,8 @@ import login  # noqa: E402
 import publicdoor  # noqa: E402
 import backup  # noqa: E402
 import ais_setup  # noqa: E402
+import feedback  # noqa: E402
+import update  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
 import chatjobs  # noqa: E402
@@ -244,6 +247,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
         if url.path == "/api/accounts":
             return self.send(200, ais_setup.accounts())
+        if url.path == "/api/feedback":
+            return self.send(200, feedback.page())
+        if url.path == "/api/update":
+            return self.send(200, update.about())
         if url.path == "/api/backup":
             return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})
         if url.path == "/api/language/preview":
@@ -368,6 +375,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": why["text"], "said": why}) if why else self.send(200, {"result": "ok", "entry": ais.shown(e)})
         if url.path == "/api/account":  # 「AI 账号」: install, sign in, or one real question (module ais-setup)
             return self.send(200, ais_setup.act(str(body.get("ai") or ""), str(body.get("do") or "")))
+        if url.path == "/api/feedback":  # 「反馈」: his yes or no, his own words, one taken back (module feedback)
+            return self.send(200, feedback.act(body))
+        if url.path == "/api/update":
+            return self.send(200, update.act(body.get("do"), body.get("on")))
         if url.path == "/api/cap":  # his daily limit for one paid entry, changed on its own (decision 11: he sets it)
             try:
                 cap = int(body.get("daily_tokens"))
@@ -451,6 +462,7 @@ def listen(addr, port=PORT, handler=Handler):
     """One more address the board answers on."""
     try:
         s = ThreadingHTTPServer((addr, port), handler)
+        s.handle_error = lambda *_: (traceback.print_exc(), feedback.error())
     except OSError as e:
         print(f"cannot listen on {addr}:{port}: {e}", file=sys.stderr, flush=True)
         return False
@@ -464,6 +476,8 @@ def serve():
     ais_setup.find_programs()
     turns.resume_all()
     threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-home)
+    threading.Thread(target=feedback.watch, daemon=True).start()
+    threading.Thread(target=update.watch, args=(conversation.quiet,), daemon=True).start()
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module board-conversation)
     on, awake = set(), False
     if not listen("127.0.0.1"):

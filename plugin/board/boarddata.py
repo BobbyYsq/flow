@@ -21,6 +21,8 @@ import flowhome  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
 import remote  # noqa: E402
+import feedback  # noqa: E402
+import update  # noqa: E402
 import tools  # noqa: E402
 from chatlog import log_len  # noqa: E402
 from home import PROJECTS, UPLOADS, background_chat, efforts, jload, models, project, projects, roles, session  # noqa: E402
@@ -30,8 +32,8 @@ PLUGIN = BOARD.parent
 
 
 def settings():
-    """What the page shows of the board's settings: his language."""
-    return {"language": language.language(), "default_language": language.DEFAULT_LANGUAGE}
+    """What the page shows of the board's settings: his language, and whether he (or the first visit) ever picked one."""
+    return {"chosen": bool(language.chosen_language()), "language": language.language(), "default_language": language.DEFAULT_LANGUAGE}
 
 
 def board_words(lang):
@@ -164,7 +166,7 @@ def home_data():
     rows = tools.running()  # his chat list, read once for this answer
     return {"projects": [summary(p, rows) for p in projects()], "settings": settings(),
             "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.paid() if not ais.is_plan(e)],
-            "presets": ais.PRESETS}
+            "presets": ais.PRESETS, "ready": ais.ready(), "feedback": feedback.settings()["on"], "update": update.about()}
 
 
 def plugin_text(root, doc, lang):
