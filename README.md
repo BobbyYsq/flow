@@ -18,6 +18,8 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 ## Getting started (about 10 minutes)
 
+(New to terminals? The [install page](https://bobbyysq.github.io/flow/) takes you through it step by step.)
+
 1. Open a terminal (Mac: ⌘ Space, type "Terminal"; Windows: search the Start menu for "PowerShell"), paste one line and press Enter:
    - Mac, Linux: `curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
    - Windows: `irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`

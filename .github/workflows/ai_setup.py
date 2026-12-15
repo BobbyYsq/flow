@@ -24,7 +24,7 @@ for ai in ("claude", "codex", "antigravity"):
     ok(f"{ai}: installed, next is signing in", r["said"] is None and r["state"] == "login", r)
 where = shutil.which("claude")
 if where and Path(where).resolve().is_relative_to(Path.home()):
-    os.remove(where)
+    os.rename(where, where + ".away")  # Windows does not delete a program while it runs
     ais_setup._from_mirror("@anthropic-ai/claude-code", "claude")
     ok("claude from the mirror runs", ais_setup.state("claude") == "login", shutil.which("claude"))
 sys.exit(bool(bad))

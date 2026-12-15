@@ -18,6 +18,8 @@
 
 ## 开始用（约 10 分钟）
 
+（不熟悉终端？打开 [安装说明页](https://bobbyysq.github.io/flow/)，一步步照着做。）
+
 1. 打开终端（Mac 按 ⌘ 空格，输入「终端」；Windows 在开始菜单搜「PowerShell」），粘贴一行，回车：
    - Mac、Linux：`curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`
    - Windows：`irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
