@@ -20,7 +20,7 @@ def ok(what, good, more=""):
 
 
 def api(data=None):
-    req = urllib.request.Request("http://127.99.0.1:8871/api/update", data=json.dumps(data).encode() if data else None,
+    req = urllib.request.Request("http://127.0.0.1:8871/api/update", data=json.dumps(data).encode() if data else None,
                                  headers={"Cookie": "flow3=" + (HOME / "token").read_text().strip(), "X-Flow-Board": "1", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read())
