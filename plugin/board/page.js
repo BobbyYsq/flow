@@ -1,6 +1,6 @@
 /* the page itself: draws everything (render), follows the address, reads the board's data and keeps it current; the entry the page loads */
 import {$, ICON, S, STATE, TABS, WIDE, ago, api, ask, bar, draft, esc, loadWords, openPage, orig, pending, seg, toast, tr} from "./core.js";
-import {addr, chatView, loadUsage, overviewView, quotaStrip} from "./overview.js";
+import {addr, chatView, loadUsage, overviewView, quotaStrip, took} from "./overview.js";
 import {docsView, drawGraph, structureView} from "./structure.js";
 import {SH, openTask} from "./sheets.js";
 import {grow, settle, slashMenu} from "./events.js";
@@ -123,10 +123,11 @@ export async function loadChat(reset){
   try{const since=S.chatN,r=await api(`/api/chat?p=${encodeURIComponent(S.pid)}&since=${since}`);if(!r.reset&&since!==S.chatN)return;
     if(r.reset)S.chat=r.entries;else if(r.entries.length)S.chat=S.chat.concat(r.entries);S.chatN=r.next;const had=pending.get();settle();
     const wch=JSON.stringify(r.with)!==JSON.stringify(S.with)||JSON.stringify(r.queue||[])!==JSON.stringify(S.queue);S.with=r.with;S.queue=r.queue||[];
-    const changed=wch||r.reset||r.entries.length||S.running!==r.running||S.open!==r.open||S.handover!==r.handover||had!==null&&!pending.get();S.running=r.running;S.open=r.open;S.handover=r.handover;
+    const changed=wch||r.reset||r.entries.length||S.running!==r.running||S.open!==r.open||S.handover!==r.handover||had!==null&&!pending.get();S.running=r.running;S.began=Date.now()-r.took*1000;S.open=r.open;S.handover=r.handover;
     if(S.view==="project"&&(reset||changed))render(reset)
   }catch(e){}}
 let beat=null;
+setInterval(()=>{const t=document.getElementById("took");if(t)t.textContent=took()},1000);
 function heartbeat(){clearTimeout(beat);beat=setTimeout(()=>{tick();heartbeat()},document.hidden?8000:(S.running?1000:2000))}
 async function tick(){
   if(S.ticking)return;S.ticking=true;/* one tick at a time; reads give up after 15 s, so it always ends */

@@ -130,6 +130,7 @@
   "readonly": "python3 {plugin}/scripts/quota.py codex && codex exec{model}{effort} --skip-git-repo-check --sandbox read-only -C \"{dir}\" \"{prompt}\" < /dev/null",
   "card": "prepend",
   "login": "codex login",
+  "login_away": "codex login --device-auth",
   "image_arg": [
    "-i",
    "{file}"

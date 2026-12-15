@@ -990,5 +990,7 @@
  "这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。": "flow on this computer was installed from its code folder, so it does not update by itself.",
  "现在更新到 {v}": "Update to {v} now",
  "看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。": "The board goes away for a moment and comes back. Your projects and chats are not affected; if the new version does not open, this one is put back.",
- "现在查一下": "Check now"
+ "现在查一下": "Check now",
+ "已经 {n} 秒": "{n} s so far",
+ "已经 {n} 分钟": "{n} min so far"
 }

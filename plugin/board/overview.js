@@ -56,6 +56,8 @@ export function overviewView(){
     if(open.length)h+=`<div class="sec">${tr("其他进行中的任务")}</div>`+list(open);
     if(closed.length)h+=`<details class="more" id="more-done"><summary><div class="sec"><span>${tr("做完的 {n} 件",{n:closed.length})}</span><span class="chev">›</span></div></summary>${list(closed)}</details>`}
   return h}
+/* how long it has been at it, so a long wait does not look like a standstill */
+export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   /* the bar on top: who the board talks to (tap: the chat's details) and that AI's quota ring (tap: its quota) */
@@ -81,7 +83,7 @@ export function chatView(){
   const p=pending.get();if(p)h+=`<div style="opacity:.55">${p.text?`<div class="msg him">${esc(p.text)}</div>`:""}${p.att?.length?`<div class="msg him-files">${tiles(p.att)}</div>`:""}</div><div class="msg note" style="text-align:right">${tr("发送中…")}</div>`;
   /* thinking (dots, stop button) only while it is really answering; held in his terminal or with work still running in
      the background, it is done answering: send stays, and sending asks first (like "use here" in a messaging app) */
-  if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span>${tr("{ai} 正在做，你可以离开，做完回来看。",{ai})}</div>`;
+  if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span>${tr("{ai} 正在做，你可以离开，做完回来看。",{ai})} <span id="took">${took()}</span></div>`;
   else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("AI 想把这个项目交接给新对话：等你在终端里退出这个对话就交接；或在上面的对话详情里点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
   else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("AI 想把这个项目交接给新对话：等它后台的事跑完就交接；或在上面的对话详情里点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
   /* what he sent while it was answering: kept by the board, handed over together when this round ends */

@@ -25,17 +25,19 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
    - Windows: `irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
 2. When it is done the board opens in your browser, and a flow icon is on your desktop: click it from then on. A Mac may first show a window asking to install Apple's developer tools; click Install.
    To use it on your phone: on the board's home page open settings (top right) → "Use on your phone", follow the steps, and at the end scan the code with your phone's camera.
-3. On the board's home page click "Add project", choose "Existing project" and enter the folder location, or "New project" and enter a name → the project appears in the list.
-4. After adding, the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
+3. The board's home page takes you through three steps: connect your AI, name the project, say what you want to make.
+4. If you already have a project: click "I already have a project" and enter the folder location → the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
 5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); you say "do it", it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
 
 ## On a rented server (optional)
 
 If you don't want your computer on all the time, flow can live on a Linux server you rent, opened at a web address; the phone needs nothing installed. You need a server and a web address (domain) of your own.
 
-1. At the domain, add an A record with the server's IP address; in your cloud company's firewall, let in ports 80 and 443.
+1. At the domain, add an A record with the server's IP address; in your cloud company's firewall, let in ports 80 and 443. To open web pages you make on your phone later, also let in "that page's port + 10000", e.g. 18787 for 8787.
 2. On the server, as an ordinary user, run the install line above, then `python3 ~/.flow3/plugin/install.py public your-address`.
 3. It prints an address and a password → open the address on your phone, enter the password: your board. Without working https or a password, this door does not open.
+
+Signing in to an AI subscription on a server: pick a server in a region that AI supports, keep one fixed IP address, one person per account. We found no official statement that this gets accounts banned, users report different things, and we cannot promise; if that worries you, use a coding plan or an API key.
 
 Your project files are then on that server. If you don't want them on someone else's machine, install flow on your own computer and use "Use on your phone".
 
@@ -44,7 +46,7 @@ Your project files are then on that server. If you don't want them on someone el
 - **Choosing AIs and models**: in project settings, choose one AI for building and one for checking, and which model each uses (leave blank for that provider's default). Checking is best done by a different provider from building.
 - **Progress**: the overview page has a progress bar and every step for each task; you can also just ask "progress".
 - **Rolling back**: say "undo that last change" or "roll back to 3.6.0", and the AI reverses the changes since then, adds a line to the version history; the rollback itself can be rolled back too.
-- **Backup**: when the project's remote repository is private, the AI pushes the development line automatically after each save; for a public repository it asks you first. Releases and version tags are pushed only with your OK.
+- **Backup** (optional): "Backup" in the project's settings takes a folder (a portable drive, say) or a private repository at GitHub, GitLab or Gitee, and every save is copied there. Nothing is pushed to a public repository.
 - **Quota**: the rings on the board show how much of each provider you've used; when one gets close to the limit, the AI stops and tells you, and you decide whether to switch.
 - **Feedback**: "Feedback" in the board's settings sends a line to flow's makers. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
 

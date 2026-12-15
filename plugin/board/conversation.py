@@ -76,7 +76,20 @@ def quiet():
 def busy(pid, rows=None):
     """Is the project's AI answering now (rows: his chat list if already read). Only then the page shows it thinking
     and offers stop instead of send."""
-    return turns.running(pid) or chat_state(pid, rows) == "working"
+    now = turns.running(pid) or chat_state(pid, rows) == "working"
+    if now:
+        BEGAN.setdefault(pid, time.time())
+    else:
+        BEGAN.pop(pid, None)
+    return now
+
+
+BEGAN = {}  # project -> when its AI was first seen answering this time (the board looks every second or two)
+
+
+def took(pid):
+    """For how many seconds its AI has been answering, 0 when it is not."""
+    return time.time() - BEGAN[pid] if pid in BEGAN else 0
 
 
 def held(pid, rows=None):

@@ -126,13 +126,14 @@ def _from_mirror(package, name):
 def login(ai):
     """Open the vendor's own sign-in in a terminal window on this computer. "": the window is open; else the line he runs
     in a terminal himself (a server, or no window possible here)."""
-    line = (ais.entries().get(ai) or {}).get("login", "")
+    entry = ais.entries().get(ai) or {}
+    line = entry.get("login", "")
     tip = words.word("浏览器会打开登录页，登录完回到看板。这个窗口可以关掉。")
     if WINDOWS:
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-NoExit", "-Command", f"Write-Host '{tip}'; {line}"], creationflags=subprocess.CREATE_NEW_CONSOLE)
         return ""
     if not MAC and (not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) or not shutil.which("x-terminal-emulator")):
-        return line
+        return entry.get("login_away", line)  # its own way to sign in with the browser of another device, where it has one
     f = flowhome.HOME / "login.command"
     f.write_text(f"#!/bin/bash\nexport PATH={shlex.quote(os.environ['PATH'])}\nclear\necho {shlex.quote(tip)}\n{line}\n", encoding="utf-8")
     f.chmod(0o700)

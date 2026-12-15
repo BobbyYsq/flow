@@ -271,6 +271,15 @@ PROBES = ais.HOME / "models.json"
 BUSY = re.compile(r"rate.?limit|overload|quota|usage limit|too many|try again|429|529|503", re.I)
 
 
+def shell(line):
+    """A command line of ais.json as arguments. They are written for the shell the AIs use: on Windows that is the bash
+    that comes with Git (cmd knows neither ~ nor /dev/null), never the bash of Windows itself (another system, WSL)."""
+    if os.name != "nt":
+        return ["/bin/sh", "-c", line]
+    git = Path(shutil.which("git") or "git").resolve()
+    return [next((str(b) for d in git.parents if (b := d / "bin" / "bash.exe").is_file()), "bash"), "-c", line]
+
+
 def probe(ai, model, effort=""):
     """Say one short line to this AI with this model and effort, read-only, in an empty folder: {s: ok | busy | bad,
     why, ms, at}, kept in ~/.flow3/models.json so the board shows it next time. A subscription AI: its quota (one short
@@ -280,10 +289,12 @@ def probe(ai, model, effort=""):
         cmd = readonly(ai, model, effort).replace("{dir}", d).replace("{prompt}", "Reply with OK.")
         t0 = time.time()
         try:
-            r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True, timeout=120, env={**os.environ, **tools.of(ais.entries()[ai]).once})
+            r = subprocess.run(shell(cmd), cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, env={**os.environ, **tools.of(ais.entries()[ai]).once})
             code, said = r.returncode, r.stdout.strip() or r.stderr or ""  # its answer first: beside it go the program's own notes
         except subprocess.TimeoutExpired:
             code, said = None, "no answer in 120 s"
+        except OSError as e:
+            code, said = None, str(e)
     said = ais.redact(said)
     s = "ok" if code == 0 else "busy" if BUSY.search(said) else "bad"
     lines = [x for x in said.strip().splitlines() if x.strip()]
