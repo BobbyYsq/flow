@@ -1,0 +1,90 @@
+{
+ "_doc": "What the board's 「/」 list shows him for each of flow's skills (plugin/skills/<id>): a short name and a short line, in Chinese (the board's words: other languages translate them), and the group, in this order. A skill not here shows its id, in the last group.",
+ "groups": [
+  {
+   "name": "常用",
+   "skills": [
+    {
+     "id": "plan",
+     "name": "出方案",
+     "desc": "要做一件事，先给你看完整方案"
+    },
+    {
+     "id": "quick",
+     "name": "小改",
+     "desc": "改个字、改个数"
+    },
+    {
+     "id": "fix",
+     "name": "修问题",
+     "desc": "找根本原因，不打补丁"
+    },
+    {
+     "id": "status",
+     "name": "进度",
+     "desc": "每件任务做到哪"
+    }
+   ]
+  },
+  {
+   "name": "做事中",
+   "skills": [
+    {
+     "id": "do",
+     "name": "按方案做",
+     "desc": "按批准的方案做到底"
+    },
+    {
+     "id": "next",
+     "name": "接手",
+     "desc": "从任务记录接着做"
+    },
+    {
+     "id": "check",
+     "name": "代码审查",
+     "desc": "另开一个只读的 AI 查"
+    },
+    {
+     "id": "done",
+     "name": "验收",
+     "desc": "做完交给你试"
+    }
+   ]
+  },
+  {
+   "name": "其他",
+   "skills": [
+    {
+     "id": "chats",
+     "name": "管对话",
+     "desc": "列出、改名、藏起对话"
+    },
+    {
+     "id": "setup",
+     "name": "接入项目",
+     "desc": "用 flow 管一个新的或已有的项目"
+    },
+    {
+     "id": "map",
+     "name": "重画模块和类",
+     "desc": "模块图、类图过时了就重画"
+    },
+    {
+     "id": "tidy",
+     "name": "整理记录",
+     "desc": "决策、经验、进度太长时合并压缩"
+    },
+    {
+     "id": "move",
+     "name": "换电脑",
+     "desc": "把项目和 flow 搬到另一台电脑"
+    },
+    {
+     "id": "language",
+     "name": "翻译",
+     "desc": "翻译看板和项目"
+    }
+   ]
+  }
+ ]
+}

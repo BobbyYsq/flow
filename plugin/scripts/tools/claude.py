@@ -1,0 +1,346 @@
+"""Claude Code: everything flow knows of how it behaves. A chat on his subscription runs as a background chat: Claude
+keeps it, he sees it in his own list, and flow asks about it at the moment it matters, keeping no copy of its state.
+One on a paid key is a turn the board runs (claude -p, its words going in on its input, so he can add some while it
+works)."""
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+import flowhome
+from msg import msg
+from tools.base import Tool, home, json_lines, mtime, tokens_of, utc
+
+
+SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
+CLAUDE_JSON = home(".claude.json")
+HIS = ("typed", "queued", "suggestion_accepted")  # promptSource of a person's words (typed, queued while busy, a suggestion he took);
+                                                  # measured on every record on this computer, the board's own sends included
+COMMAND = re.compile(r"^<command-message>[^<]*</command-message>\s*<command-name>(/[^<\s]+)</command-name>"
+                     r"(?:\s*<command-args>([\s\S]*?)</command-args>)?\s*$")
+
+
+def trust(folder):
+    """He added this folder to the board: that is his yes for Claude to work in it (approved 2026-12-11, task open-work).
+    Claude keeps that yes in ~/.claude.json (projects.<folder>.hasTrustDialogAccepted); a background chat cannot be
+    started in a folder without it. Written only when missing, in one replace, so Claude's own writes are not cut in half.
+    Claude may write the same file at the same moment: the file as it was is kept first (~/.flow3/claude-json-originals/,
+    the last five kept), and the replace happens only if the file did not change since it was read, else it is read again.
+    Claude itself replaces the file without a lock, so a write of Claude's in the same instant can still be lost; that
+    is why the originals are kept (said in flow/overview.md)."""
+    for _ in range(3):
+        try:
+            raw = CLAUDE_JSON.read_bytes()
+            seen = CLAUDE_JSON.stat().st_mtime_ns
+            data = json.loads(raw)
+        except (OSError, ValueError):
+            return
+        entry = data.setdefault("projects", {}).setdefault(str(Path(folder).resolve()), {})
+        if entry.get("hasTrustDialogAccepted") is True:
+            return
+        entry["hasTrustDialogAccepted"] = True
+        mode = CLAUDE_JSON.stat().st_mode & 0o777
+        olds = flowhome.HOME / "claude-json-originals"
+        olds.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for stale in sorted(olds.iterdir())[:-4]:
+            stale.unlink()
+        keep = olds / f"{time.time_ns()}.json"
+        tmp = CLAUDE_JSON.with_name(f".claude.json.flow-tmp-{os.getpid()}-{time.time_ns()}")  # its own name: two chats started at once must not share it
+        for path, body in ((keep, raw), (tmp, json.dumps(data, indent=2, ensure_ascii=False).encode())):
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)  # never readable by others, not even briefly
+            with os.fdopen(fd, "wb") as f:
+                f.write(body)
+        if CLAUDE_JSON.stat().st_mtime_ns == seen:
+            tmp.replace(CLAUDE_JSON)
+            return
+        tmp.unlink()
+
+
+def run(args, timeout=30, cwd=None):
+    try:
+        r = subprocess.run(["claude"] + args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL)
+        return r.stdout + r.stderr
+    except (OSError, subprocess.SubprocessError) as e:
+        return str(e)
+
+
+def step(name, inp):
+    """One of its tool uses, as the line he reads."""
+    inp = inp or {}
+    if name == "Bash":
+        return msg("运行：{t}", t=(inp.get("description") or inp.get("command", ""))[:120])
+    if name in ("Edit", "Write", "MultiEdit"):
+        return msg("修改：{t}", t=Path(inp.get("file_path", "")).name)
+    if name == "Read":
+        return msg("阅读：{t}", t=Path(inp.get("file_path", "")).name)
+    if name == "Skill":
+        return msg("使用技能：{t}", t=str(inp.get("skill", "")))
+    if name in ("Agent", "Task"):
+        return msg("请帮手：{t}", t=str(inp.get("description", ""))[:80])
+    if name in ("Grep", "Glob"):
+        return msg("查找：{t}", t=str(inp.get("pattern", ""))[:80])
+    return {"text": str(name)}
+
+
+class Claude(Tool):
+    name, format, events = "claude", "anthropic", "claude_stream"
+    records = home(".claude", "projects")
+    background = True
+    logins = ("CLAUDE_CODE_OAUTH_TOKEN",)
+
+    def __init__(self):
+        self._record = {}  # chat id -> its record file
+
+    # a turn's output (claude -p --output-format stream-json)
+
+    def read(self, ev, mem):
+        """system/init carries session_id; assistant messages carry text, tool_use blocks and their use so far (one
+        answer comes as several events, its output growing); result ends the turn (is_error, usage: the final word)."""
+        kind, m, out = ev.get("type", ""), ev.get("message") or {}, []
+        if ev.get("session_id") and mem.get("sid") != ev["session_id"]:
+            mem["sid"] = ev["session_id"]
+            out.append({"sid": ev["session_id"]})
+        if kind == "assistant":
+            seen = mem.setdefault("ids", {})
+            more = tokens_of(m.get("usage")) - seen.get(m.get("id"), 0) if m.get("id") else 0
+            if more > 0:
+                seen[m["id"]] = seen.get(m["id"], 0) + more
+                out.append({"used": more})
+            if not ev.get("error") and m.get("model") != "<synthetic>":
+                for b in m.get("content") or []:
+                    if b.get("type") == "text" and b.get("text", "").strip():
+                        out.append({"say": b["text"].strip()})
+                    elif b.get("type") == "tool_use":
+                        out.append({"do": step(b.get("name"), b.get("input"))})
+        elif kind == "result":
+            if ev.get("is_error") or ev.get("subtype") != "success":
+                out.append({"failed": ev.get("result") or ev.get("subtype")})
+            told = sum(mem.get("ids", {}).values())
+            total = max(told, tokens_of(ev.get("usage")))
+            out += [{"used": total - told}, {"end": total}]
+        return out
+
+    def input_line(self, text):
+        return (json.dumps({"type": "user", "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n").encode()
+
+    # a background chat
+
+    def running(self):
+        """`claude agents --json --all` (about 0.1 s): "status" is busy only while answering; "state" stays working
+        while background work it started runs; "pid" while a process holds it. Measured 2026-12-11 on Claude Code
+        2.1.345. The board once took all but idle for busy, so the stop button stayed while he only had the chat open.
+        A stopped chat he opens in a terminal (claude --resume) has two rows, the stopped one and the terminal's
+        (measured 2026-12-15, 2.1.347): one chat, told by the row a process holds."""
+        try:
+            rows = json.loads(run(["agents", "--json", "--all"]) or "[]")
+        except ValueError:
+            return None
+        if not isinstance(rows, list):
+            return None
+        chats = {}
+        for a in rows:
+            had = chats.get(a.get("sessionId") or a.get("id"), {})
+            chats[a.get("sessionId") or a.get("id")] = {**a, **had} if had.get("pid") else {**had, **a}
+        return [{"sid": a.get("sessionId"), "short": a.get("id"), "name": a.get("name") or "", "started": (a.get("startedAt") or 0) / 1000 or None,
+                 "held": bool(a.get("pid")), "shared": a.get("kind") != "interactive", "state": self._state(a)} for a in chats.values()]
+
+    def _state(self, a):
+        if a.get("status") == "busy":
+            return "working"
+        if not a.get("pid"):
+            return "off"
+        try:
+            unwatched = json.loads((SESSIONS / f"{a['pid']}.json").read_text()).get("unwatched") is True
+        except (OSError, ValueError):
+            unwatched = False
+        if not unwatched:
+            return "open"
+        return "background" if a.get("state") == "working" else "idle"
+
+    def stop(self, sid):
+        """`claude stop`, then wait until his list shows it let go (resuming before that starts a copy)."""
+        run(["stop", sid[:8]])
+        for _ in range(20):
+            rows = self.running()
+            if rows is not None and not (self.row(rows, sid) or {}).get("held"):  # an unreadable list proves nothing
+                return True
+            time.sleep(0.25)
+        return False
+
+    def remove(self, sid):
+        run(["rm", sid[:8]])
+
+    def send(self, root, sid, cmd, now):
+        """Resumes by the full id (a short id, or any other option, starts a copy), and only when no process holds it
+        (else a copy too): one the board's last turn left behind, which nobody has open, is stopped first."""
+        if sid and now == "idle":
+            self.stop(sid)
+        trust(root)
+        out = run(cmd[1:], timeout=120, cwd=root)
+        m = re.search(r"claude attach (\w+)", out)
+        if not m:
+            return None, {"text": out.strip()[-600:]} if out.strip() else msg("Claude 没有开起来。")
+        short = m.group(1)
+        if sid and sid.startswith(short):
+            return sid, None
+        full = short
+        for _ in range(20):  # a new chat: its full id is in his list as soon as it starts
+            a = self.row(self.running() or [], short)
+            if a and a["sid"]:
+                full = a["sid"]
+                break
+            time.sleep(0.25)
+        return full, (msg("接着发时 Claude 另开了一个对话；之后用新的这个。") if sid else None)
+
+    def attach(self, row):
+        return f"claude attach {row['short']}" if row["short"] and row["shared"] else ""
+
+    def record(self, sid):
+        """Looked up again whenever the known place is gone: Claude moves the record when the chat moves to another
+        folder (measured 2026-12-11: a chat that entered a worktree)."""
+        if sid and not (sid in self._record and self._record[sid].exists()):
+            found = list(self.records.glob(f"*/{sid}.jsonl"))
+            if found:
+                self._record[sid] = found[0]
+        return self._record.get(sid) if sid else None
+
+    def ran_with(self, sid):
+        """Each answer carries message.model and effort (a background chat keeps the ones it was started with): from
+        the last answer in its record."""
+        f = self.record(sid)
+        if not f:
+            return "", ""
+        try:
+            with open(f, "rb") as h:
+                end, tail = f.stat().st_size, b""
+                while end > 0:  # back from the end in parts, until an answer is found
+                    start = max(0, end - 400_000)
+                    h.seek(start)
+                    part = h.read(end - start) + tail
+                    lines = part.split(b"\n")
+                    tail, end = (lines.pop(0) if start else b""), start
+                    for line in reversed(lines):
+                        if b'"assistant"' not in line:
+                            continue
+                        try:
+                            d = json.loads(line)
+                        except ValueError:
+                            continue
+                        m = (d.get("message") or {}).get("model") if d.get("type") == "assistant" else ""
+                        if m and m != "<synthetic>":
+                            return m, str(d.get("effort") or "")
+        except OSError:
+            pass
+        return "", ""
+
+    def recorded(self, ev):
+        """Who said it comes from the record's own mark, never from how the text looks, and only what is marked as a
+        person's words counts (a list of what is his, not of what isn't): any other row (notifications, command output,
+        compaction summaries, "interrupted" marks, sdk calls, kinds added later) is not his. Two marks: promptSource
+        (his typed words), and Claude's command tags (a slash command, on the board or in his terminal: such rows carry
+        no promptSource, measured 2026-12-11)."""
+        if ev.get("isSidechain") or ev.get("isMeta"):
+            return []
+        kind, c = ev.get("type"), (ev.get("message") or {}).get("content")
+        if kind == "user":
+            text = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
+            cmd = COMMAND.match(text.strip())
+            if cmd:
+                return [{"his": cmd.group(2) or "", "command": cmd.group(1).replace("/flow:", "/", 1)}]
+            return [{"his": text}] if ev.get("promptSource") in HIS else []
+        if kind == "assistant":
+            return [{"say": x["text"]} if x.get("type") == "text" else {"do": step(x.get("name"), x.get("input"))}
+                    for x in c or [] if x.get("type") == "tool_use" or x.get("type") == "text" and x.get("text", "").strip()]
+        if kind == "system" and ev.get("subtype") == "turn_duration":
+            return [{"end": None}]
+        return []
+
+    # its chats
+
+    def chats(self, here):
+        """It names a folder's records after its path with every other character than A-Z, a-z, 0-9 made "-", so
+        ~/code/日常 and ~/code/灵感 share one: the record says where the chat ran."""
+        return sorted(map(str, (self.records / re.sub(r"[^A-Za-z0-9]", "-", here)).glob("*.jsonl")), key=mtime, reverse=True)
+
+    def summary(self, f):
+        """Also title (his /rename) and own (its own title). None for a checker's: its first permission mode is plan (a
+        chat that enters plan mode later is still his)."""
+        out = {"id": Path(f).stem, "program": self.name, "cwd": "", "started": None, "model": "", "said": []}
+        mode = ""
+        with open(f, encoding="utf-8", errors="replace") as h:
+            for i, line in enumerate(h):
+                if i > 200:
+                    break
+                try:
+                    d = json.loads(line)
+                except ValueError:  # the line being written now
+                    continue
+                out["cwd"] = out["cwd"] or d.get("cwd") or ""
+                if not out["model"]:
+                    mode = mode or d.get("permissionMode") or ""
+                    if mode == "plan":
+                        return None
+                out["started"] = out["started"] or utc(d.get("timestamp"))
+                if d.get("type") == "assistant" and not out["model"]:
+                    m = (d.get("message") or {}).get("model") or ""
+                    out["model"] = "" if m == "<synthetic>" else m
+                if d.get("type") == "user" and not d.get("isMeta"):
+                    c = (d.get("message") or {}).get("content")
+                    out["said"].append((c if isinstance(c, str) else next((x.get("text") for x in c or [] if isinstance(x, dict) and x.get("type") == "text"), "")) or "")
+            h.seek(0, 2)  # its titles (written again as they change): the last ones in the record's end, else its start
+            size = h.tell()
+            for key, field in (("customTitle", "title"), ("aiTitle", "own")):
+                for at in (max(0, size - 300_000), 0):
+                    h.seek(at)
+                    found = re.findall(r'"%s":"((?:[^"\\]|\\.)*)"' % key, h.read(300_000))
+                    if found:
+                        out[field] = json.loads('"' + found[-1] + '"')
+                        break
+        return out if out["started"] else None
+
+    # quota and use
+
+    def usage(self):
+        """Claude Code gives its quota only to its status line, which flow's keeps (scripts/statusline.py)."""
+        try:
+            got = json.loads((flowhome.HOME / "usage" / "claude.json").read_text())
+        except (OSError, ValueError):
+            got = {}
+        return {"five_hour": got.get("five_hour"), "seven_day": got.get("seven_day"), "at": got.get("at"),
+                "note": None if got else msg("还没有记录：在终端里开一个 Claude 对话说一句，底下那行会把额度记下来。")}
+
+    def spent(self, sid, since=0):
+        """The chat's record and its subagents/ folder, each answer once by message id; helpers' files not changed since
+        `since` are skipped (the same in both readings)."""
+        seen, total = set(), 0
+        for base in self.records.glob("*"):
+            for f in [base / f"{sid}.jsonl", *(x for x in (base / sid / "subagents").glob("*.jsonl") if mtime(x) >= since)]:
+                for d in json_lines(f):
+                    m = d.get("message")
+                    if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] not in seen and isinstance(m.get("usage"), dict):
+                        seen.add(m["id"])
+                        total += tokens_of(m["usage"])
+        return total
+
+    # with a paid key
+
+    def paid_entry(self, url):
+        base = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--dangerously-skip-permissions", "{model}", "{effort}"]
+        return {"chat_new": base, "chat_resume": base + ["--resume", "{sid}"], "events": self.events,
+                "model_arg": ["--model", "{model}"], "stream_input": True}
+
+    def paid_env(self, url, key, model):
+        own = "anthropic.com" in url
+        return {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY" if own else "ANTHROPIC_AUTH_TOKEN": key,
+                **({} if own else {"ENABLE_TOOL_SEARCH": "false"}),  # other vendors' addresses refuse the blocks of tools loaded on demand
+                **({"ANTHROPIC_MODEL": model} if model else {})}
+
+    def ask_cmd(self, url, words, prompt):
+        return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", *words]
+
+    def open_cmd(self, url, words, sid):
+        return ["claude", "--resume", sid, *words]

@@ -1,0 +1,254 @@
+{
+ "_doc": "Each AI is one entry of the same kind (root class 'AI'): how to run a chat turn, how to resume it, how to run a read-only check. {plugin} (where flow is installed, from flowhome) is filled in when the entry is read; {prompt} {sid} {dir} {chat_name} {model} {effort} are filled in ({chat_name}: the chat's name in his language); {images} becomes image_arg once per picture he attached ({file}: its path), or nothing (an AI without image_arg reads his attachments from the paths after his words). {model} becomes model_arg with the model he chose for that role ({model} inside it: its name), else the AI's default as ais.defaults finds it (own_settings: the AI's own settings file and the names of its model and effort keys, Codex's ~/.codex/config.toml, Claude's ~/.claude/settings.json with an effort per model; else default_model and default_effort; else the first model its list offers and that model's own effort), so the board shows what runs; nothing only when no default is known; {effort} becomes effort_arg with the effort he chose ({effort} inside it), else that default, or nothing; efforts: the levels it takes. models: the models the board offers when the AI has no models_cmd; models_cmd: the AI's own command that lists the models his account can use now (its output read by the tool), so the board offers only what really works for him. version_cmd: prints its version; latest_cmd: prints the newest version published (both shown in settings; an old program lists no new models). login_check: a command that tells whether he is signed in (ok: text its output has when he is; empty: exit status 0). The board asks these when he opens settings, and probes a model on his tap with the read-only command (scripts/ais.py). Add a vendor by adding an entry; nothing else changes. background: the program keeps the chat itself, as a background chat he can see in its own list (`claude agents`), and the board reads the chat's own record file; without it the board runs each turn and events names how its output is read (by its tool). skill_command: how one of flow's skills is typed for this AI ({skill}: its name); without it the request goes in words. login: the command he runs once in a terminal to sign in (said to him when a turn fails for want of it). card: how the status card reaches it each turn (hook = its own per-turn hook; prepend = the board puts the card before his words). A background chat keeps the options it was started with: its resume form must carry none, or Claude starts a copy. {settings} becomes the entry's settings as one JSON word, plus, when the entry has language_setting, his language under that name (Claude's own language setting: every line it writes, including the ones between tool calls, follows it; so the board's chats speak his language even for someone without that setting of his own). Claude's background chats are started with worktree.bgIsolation none: by default Claude makes a background chat edit in a separate copy of the project (a git worktree, measured 2026-12-11 with 2.1.345), where the board and the next chat cannot see the work; flow works in the project folder itself (rules). Claude's resume form carries no {model} (a background chat keeps the options it was started with), so a new model for the developer means a new chat (the board hands over, as when he changes the developer AI). resume_cmd: what he types in a terminal to open the same chat ({sid}: its id, {dir}: the project folder), the same kind for every AI (his rescue when the board fails); Codex's carries --no-daemon: its terminal program otherwise hands the chat to Codex's shared background server, which keeps holding it for minutes after he closes the terminal, so the board's next turn fails with \"already has an active writer\" (measured 2026-12-12, codex-cli 0.177.3); without it the chat is let go when he closes the terminal; a Claude background chat still running is opened by its short id instead (claude attach, from its chat list). runs_with: the tool that runs this entry (scripts/tools: what the program does is written there, once, whoever pays). untested: this AI was never run on this computer (not logged in): what it has shows as partly there. stream_input: the turn's words go in on the program's input as stream-json lines (claude -p --input-format stream-json; no {prompt} in its commands), the input stays open while the turn runs, so what he says meanwhile reaches the running turn (turns.interject), and closes at the turn's result. interject: \"no\" where the vendor's program has no way to take words mid-turn (measured 2026-12-12: codex queue is read only at the next turn), so the board queues them. interject_why: why it cannot take words mid-turn, for him (shown under the capability table). reads: the kinds of attached file the AI can see the content of, out of text, pdf, image (png, jpg, gif, webp), heic, sound, video, archive (zip and the like); the board's page sorts a file into one of these by its name (fileKind). A kind not listed cannot be attached: the phone's picker is told only the listed kinds and the board checks again before uploading. When an AI's program learns to pass a kind (e.g. Codex sound), add the word here and that kind can be picked: this list is the only place that says it.",
+ "claude": {
+  "runs_with": "claude",
+  "name": "Claude",
+  "chat_new": [
+   "claude",
+   "{model}",
+   "{effort}",
+   "--bg",
+   "-n",
+   "{chat_name}",
+   "--permission-mode",
+   "auto",
+   "--settings",
+   "{settings}",
+   "{prompt}"
+  ],
+  "resume_cmd": "cd \"{dir}\" && claude --resume {sid}",
+  "chat_resume": [
+   "claude",
+   "--bg",
+   "--resume",
+   "{sid}",
+   "{prompt}"
+  ],
+  "background": true,
+  "skill_command": "/flow:{skill}",
+  "readonly": "claude{model}{effort} -p --permission-mode plan \"{prompt}\" < /dev/null",
+  "card": "hook",
+  "login": "claude",
+  "model_arg": [
+   "--model",
+   "{model}"
+  ],
+  "models": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5",
+   "claude-fable-5-2",
+   "claude-haiku-5-5"
+  ],
+  "effort_arg": [
+   "--effort",
+   "{effort}"
+  ],
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "version_cmd": [
+   "claude",
+   "--version"
+  ],
+  "latest_cmd": [
+   "npm",
+   "view",
+   "@anthropic-ai/claude-code",
+   "version"
+  ],
+  "login_check": {
+   "cmd": [
+    "claude",
+    "auth",
+    "status"
+   ],
+   "ok": "\"loggedIn\": true"
+  },
+  "settings": {
+   "worktree": {
+    "bgIsolation": "none"
+   }
+  },
+  "language_setting": "language",
+  "default_model": "claude-opus-5-5",
+  "default_effort": "medium",
+  "own_settings": {
+   "file": "~/.claude/settings.json",
+   "model": "model",
+   "effort": "effortLevel",
+   "effort_per_model": "modelSettings.{model}.effortLevel"
+  },
+  "interject_why": "看板开的 Claude 后台对话，做事时收不到外面递进来的话（实测：接着说会另开一个副本；Claude 没有给程序用的递话办法），你的话排到这一轮做完再交给它。",
+  "reads": [
+   "text",
+   "pdf",
+   "image"
+  ]
+ },
+ "codex": {
+  "runs_with": "codex",
+  "name": "Codex",
+  "chat_new": [
+   "codex",
+   "exec",
+   "{model}",
+   "{effort}",
+   "{images}",
+   "--json",
+   "--skip-git-repo-check",
+   "--approve-for-me",
+   "-c",
+   "sandbox_workspace_write.network_access=true",
+   "{prompt}"
+  ],
+  "chat_resume": [
+   "codex",
+   "exec",
+   "--json",
+   "--skip-git-repo-check",
+   "--approve-for-me",
+   "-c",
+   "sandbox_workspace_write.network_access=true",
+   "resume",
+   "{model}",
+   "{effort}",
+   "{images}",
+   "{sid}",
+   "{prompt}"
+  ],
+  "events": "codex",
+  "readonly": "python3 {plugin}/scripts/quota.py codex && codex exec{model}{effort} --skip-git-repo-check --sandbox read-only -C \"{dir}\" \"{prompt}\" < /dev/null",
+  "card": "prepend",
+  "login": "codex login",
+  "image_arg": [
+   "-i",
+   "{file}"
+  ],
+  "model_arg": [
+   "-m",
+   "{model}"
+  ],
+  "effort_arg": [
+   "-c",
+   "model_reasoning_effort={effort}"
+  ],
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "version_cmd": [
+   "codex",
+   "--version"
+  ],
+  "latest_cmd": [
+   "npm",
+   "view",
+   "@openai/codex",
+   "version"
+  ],
+  "login_check": {
+   "cmd": [
+    "codex",
+    "login",
+    "status"
+   ],
+   "ok": "Logged in"
+  },
+  "models_cmd": {
+   "cmd": [
+    "codex",
+    "debug",
+    "models"
+   ]
+  },
+  "resume_cmd": "cd \"{dir}\" && codex resume --no-daemon {sid}",
+  "own_settings": {
+   "file": "~/.codex/config.toml",
+   "model": "model",
+   "effort": "model_reasoning_effort"
+  },
+  "interject": "no",
+  "interject_why": "Codex 这一轮做事时读不到新的话（实测：它的排队命令要到下一轮才读），你的话排到这一轮做完再交给它。",
+  "reads": [
+   "text",
+   "pdf",
+   "image"
+  ]
+ },
+ "antigravity": {
+  "runs_with": "antigravity",
+  "name": "Gemini (Antigravity)",
+  "login": "agy",
+  "chat_new": [
+   "agy",
+   "{model}",
+   "{effort}",
+   "-p",
+   "{prompt}",
+   "--output-format",
+   "stream-json",
+   "--dangerously-skip-permissions"
+  ],
+  "chat_resume": [
+   "agy",
+   "{model}",
+   "{effort}",
+   "-p",
+   "{prompt}",
+   "--output-format",
+   "stream-json",
+   "--dangerously-skip-permissions",
+   "--conversation",
+   "{sid}"
+  ],
+  "events": "antigravity",
+  "readonly": "cd \"{dir}\" && agy{model}{effort} -p \"{prompt}\" --mode plan < /dev/null",
+  "card": "prepend",
+  "model_arg": [
+   "--model",
+   "{model}"
+  ],
+  "effort_arg": [
+   "--effort",
+   "{effort}"
+  ],
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "version_cmd": [
+   "agy",
+   "--version"
+  ],
+  "login_check": {
+   "cmd": [
+    "agy",
+    "models"
+   ],
+   "ok": ""
+  },
+  "models_cmd": {
+   "cmd": [
+    "agy",
+    "models"
+   ]
+  },
+  "resume_cmd": "cd \"{dir}\" && agy --conversation {sid}",
+  "untested": true,
+  "interject_why": "Gemini 还没测过能不能中途收话，先排到这一轮做完。",
+  "reads": [
+   "text",
+   "pdf",
+   "image"
+  ]
+ }
+}

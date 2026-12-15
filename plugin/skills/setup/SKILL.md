@@ -1,0 +1,20 @@
+---
+name: setup
+description: Brings a project into flow (new or existing, however messy): reads it whole and writes the owner's decisions, how-we-build, lessons, overview, module and class cards, on a branch, then shows the owner one screen. Open this when the owner adds a project to flow (add it, bring it in, manage it with flow; 接入、加进来、用 flow 管这个项目) or you are working in a project that has no flow/ folder.
+---
+
+# Setup
+
+An AI starting on a project without knowing what was decided, how it runs and what is broken guesses, and old management records get followed as if they were rules. Setup reads everything once and writes the few files every later AI reads first.
+
+## How
+1. Read the whole project (helpers may read in parallel for large ones): code, docs, old rule files, notes, git history. Old management records are material to learn from, not rules to follow.
+2. `AGENTS.md` and `CLAUDE.md` (create if missing; keep their content; remove only lines pointing AIs at tools or files that no longer exist) get a short block: this project uses flow; first read `~/.flow3/plugin/RULES.md`, then `flow/decisions.md`. Never copy the rules into the project: a copy drifts from the real one.
+3. From the templates (two folders up): `flow/decisions.md` (only what the owner really decided, quoting the owner's words; existing ones carried as they are), `flow/how-we-build.md` (how to run, check, branch, merge), `flow/lessons.md` (real past lessons, tagged), `flow/overview.md`.
+4. Version history, `CHANGELOG.md` at the project root from `templates/changelog.md`, written whole from the project's own git record (complete on this computer; GitHub is only a copy): `git log --reverse`, `git tag`, merge commits, old release notes and records. A version tag becomes its own section with its own number and date, marked `已发布` (released). Stretches with no tag (between tags, after the last, or a project never tagged) are grouped by what was achieved that the owner could notice, each section marked `补记` (reconstructed) with the commit it ends at (`Git：<short hash>`); do not tag those afterwards. Say plainly what the record cannot show (work from before the first commit). A CHANGELOG already there in another shape (e.g. `## [1.2.0] - 2024-01-01`) is rewritten into this one, keeping every version it lists; the board only reads this shape. No git at all: one section for the project as it is today. How to group and what to write is your judgment; dates and counts come from git.
+5. Module and class cards: skill `map`.
+6. Problems found (broken commands, stale docs, secrets in the repo) go under found problems in `flow/overview.md`. Fix nothing silently: the owner decides what to do about the project.
+7. Commit on branch `flow-setup`; show the owner one screen: what the project is, what you found (classes that don't fit included), what you recommend next (for misfits: the restructure plan from skill `map`).
+
+## Next
+Merging into the project's main branches waits for the owner's yes. The first piece of work → skill `plan`.

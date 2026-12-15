@@ -1,0 +1,276 @@
+"""Install flow on this computer, or print the board's address.
+
+  python3 install.py          copy this plugin to ~/.flow3/plugin, install it into Claude Code, put the rules page and
+                              skills an AI reads in his language (where translated), link its
+                              skills for Codex and Antigravity, start the board at login (macOS launchd,
+                              Linux systemd user service, Windows Startup folder), and give Claude Code
+                              flow's status line if he has none (it keeps Claude's quota for the board)
+  python3 install.py url      print the board's addresses (with the access token)
+  python3 install.py remove   undo the install (project files are never touched)
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent
+sys.path.insert(0, str(SRC / "scripts"))
+import flowhome  # noqa: E402
+import tailnet  # noqa: E402
+from flowhome import HOME  # noqa: E402
+DEST = flowhome.PLUGIN
+LABEL = "ai.flow3.board"
+PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+UNIT = Path.home() / ".config" / "systemd" / "user" / "flow3-board.service"
+STARTUP = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "flow3-board.cmd"
+SKILL_DIRS = {"codex": Path.home() / ".agents" / "skills", "antigravity": Path.home() / ".gemini" / "skills"}  # a folder the Antigravity CLI reads (antigravity.google/docs/skills)
+MARKET = "flow3"
+
+
+def sh(*cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as e:  # the program is not on this system (launchctl on Linux, systemctl on a Mac)
+        return 127, str(e)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def copy_plugin():
+    HOME.mkdir(parents=True, exist_ok=True)
+    for d, _, names in os.walk(HOME):  # his chats and settings: readable by him only (older boards wrote them 644)
+        os.chmod(d, 0o700)
+        for n in names:
+            p = os.path.join(d, n)
+            if not os.path.islink(p):
+                os.chmod(p, os.stat(p).st_mode & 0o700)
+    if DEST.resolve() != SRC:
+        if DEST.exists():  # the previous copy is kept, not deleted: one step back if this one is wrong
+            old = HOME / "plugin.old"
+            if old.exists():
+                shutil.rmtree(old)
+            DEST.rename(old)
+        shutil.copytree(SRC, DEST, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (HOME / ".claude-plugin").mkdir(exist_ok=True)
+    (HOME / ".claude-plugin" / "marketplace.json").write_text(
+        '{"name": "%s", "owner": {"name": "flow"}, "plugins": [{"name": "flow", "source": "./plugin", '
+        '"description": "flow on this computer"}]}\n' % MARKET)
+
+
+def claude_install():
+    if not shutil.which("claude"):
+        return "claude not found: skipped"
+    sh("claude", "plugin", "marketplace", "add", str(HOME))
+    sh("claude", "plugin", "marketplace", "update", MARKET)
+    code, out = sh("claude", "plugin", "install", f"flow@{MARKET}")
+    if code != 0 and "already" not in out.lower():
+        return "claude plugin install failed: " + out[-300:]
+    sh("claude", "plugin", "update", f"flow@{MARKET}")
+    return "claude: flow@" + MARKET
+
+
+def skill_links():
+    """Each AI that reads skills from a folder of its own gets flow's skills there (Claude has them as a plugin).
+    A link where the system allows one, else a copy (Windows without developer mode)."""
+    said = []
+    for ai, folder in SKILL_DIRS.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("flow-*"):
+            if old.is_symlink():
+                old.unlink()
+            elif (old / ".flow-copy").exists():
+                shutil.rmtree(old)  # a copy an earlier install made (it carries the mark): made again below
+        for skill in sorted((DEST / "skills").iterdir()):
+            if (skill / "SKILL.md").exists():
+                try:
+                    (folder / f"flow-{skill.name}").symlink_to(skill, target_is_directory=True)
+                except OSError:
+                    shutil.copytree(skill, folder / f"flow-{skill.name}")
+                    (folder / f"flow-{skill.name}" / ".flow-copy").write_text("made by flow's install; replaced on update\n")
+        said.append(f"{ai}: {len(list(folder.glob('flow-*')))} skills")
+    return ", ".join(said)
+
+
+def his_language():
+    """flow's files an AI reads (the rules page, the chat rules, the skills) go into every installed copy in his
+    language, from this computer's translations (translations.render); English where none is current yet."""
+    import flowhome
+    import translations
+    moved = translations.adopt(translations.HOME / "translations") + sum(  # translations stamped the old way, into their record
+        translations.adopt(Path(p["path"]) / "flow" / "translations") for p in flowhome.projects() if Path(p["path"]).is_dir())
+    return f"his language: {translations.render()} of flow's files an AI reads" + (f" ({moved} translations' stamps moved into their record)" if moved else "")
+
+
+def project_keys():
+    """Each project's key file written again from his keys and switches (ais_keys), so switches made before this
+    version, and a file a test overwrote, hold what the board says."""
+    import ais_keys
+    ais_keys.write_project_files()
+    return f"project keys: {len(list(ais_keys.KEYS_DIR.glob('*.env')))} key files"
+
+
+def board_service():
+    """Start the board now and at every login, the way each system does it for one user's own program."""
+    server = DEST / "board" / "server.py"
+    path = os.pathsep.join(dict.fromkeys(
+        [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "git", "python3") if shutil.which(x)]
+        + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
+    if sys.platform == "darwin":
+        PLIST.parent.mkdir(parents=True, exist_ok=True)
+        PLIST.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>{LABEL}</string>
+<key>ProgramArguments</key><array><string>{sys.executable}</string><string>{server}</string></array>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string><key>HOME</key><string>{Path.home()}</string></dict>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>StandardOutPath</key><string>{HOME / 'board.log'}</string><key>StandardErrorPath</key><string>{HOME / 'board.log'}</string>
+</dict></plist>
+""")
+        uid = os.getuid()
+        sh("launchctl", "bootout", f"gui/{uid}/{LABEL}")
+        for _ in range(10):  # bootout finishes asynchronously; bootstrap fails until it has
+            code, out = sh("launchctl", "bootstrap", f"gui/{uid}", str(PLIST))
+            if code == 0:
+                return "board: started"
+            time.sleep(1)
+        return "board: " + out
+    if os.name == "nt":
+        STARTUP.parent.mkdir(parents=True, exist_ok=True)
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        exe = pyw if pyw.exists() else Path(sys.executable)
+        STARTUP.write_text(f'@echo off\r\nset "PATH={path};%PATH%"\r\nstart "" "{exe}" "{server}"\r\n')
+        subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return "board: started (Startup folder)"
+    UNIT.parent.mkdir(parents=True, exist_ok=True)
+    UNIT.write_text(f"""[Unit]
+Description=flow board
+
+[Service]
+ExecStart="{sys.executable}" "{server}"
+Environment=PATH={path}
+Restart=always
+
+[Install]
+WantedBy=default.target
+""")
+    sh("systemctl", "--user", "daemon-reload")
+    code, out = sh("systemctl", "--user", "enable", "--now", "flow3-board.service")
+    sh("systemctl", "--user", "restart", "flow3-board.service")
+    return "board: started (systemd user service)" if code == 0 else "board: " + out
+
+
+CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
+STATUSLINE = f"python3 {flowhome.tilde(flowhome.PLUGIN / 'scripts' / 'statusline.py')}"  # the same text as installs before, so his is recognized
+
+
+def claude_statusline(install=True):
+    """Claude gives its 5-hour and weekly quota only to the status line, so flow's status line keeps the numbers for
+    the board's rings (his yes, 2026-12-11). Added only when he has no status line of his own; removed only if it is
+    flow's. The rest of his Claude settings is kept as it is."""
+    try:
+        cfg = json.loads(CLAUDE_SETTINGS.read_text()) if CLAUDE_SETTINGS.exists() else {}
+    except ValueError:
+        return "Claude settings unreadable: status line left alone (the board shows Claude's quota as unknown)"
+    mine = (cfg.get("statusLine") or {}).get("command") == STATUSLINE
+    if install and not cfg.get("statusLine"):
+        cfg["statusLine"] = {"type": "command", "command": STATUSLINE}
+    elif not install and mine:
+        del cfg["statusLine"]
+    else:
+        return "status line: " + ("flow's" if mine else "his own, left alone (the board shows Claude's quota as unknown)")
+    CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CLAUDE_SETTINGS.with_name("settings.json.flow-tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+    os.replace(tmp, CLAUDE_SETTINGS)
+    return "status line: flow's " + ("added" if install else "removed")
+
+
+CODEX_HOOKS = Path.home() / ".codex" / "hooks.json"
+CODEX_STEP = f'python3 "{DEST / "scripts" / "card.py"}" step'  # what flow up to 3.20 added there
+
+
+def codex_hooks(install=True):
+    """flow adds nothing to Codex's hooks: what every AI must keep reaches it through what every AI gets (the status
+    card, the rules page, the skills). Earlier versions added a line after every tool call (card.py step); it is taken
+    out here, on install and on uninstall alike. His own hooks there are kept."""
+    try:
+        cfg = json.loads(CODEX_HOOKS.read_text()) if CODEX_HOOKS.exists() else {}
+    except ValueError:
+        return "Codex hooks file unreadable: left alone"
+    hooks = cfg.get("hooks") or {}
+    groups = hooks.get("PostToolUse", [])
+    kept = [g for g in groups if not any(h.get("command") == CODEX_STEP for h in g.get("hooks", []))]
+    if kept == groups:
+        return "codex: no flow hook"
+    hooks = {**hooks, "PostToolUse": kept}
+    if not kept:
+        del hooks["PostToolUse"]
+    tmp = CODEX_HOOKS.with_name("hooks.json.flow-tmp")
+    tmp.write_text(json.dumps({**cfg, "hooks": hooks}, ensure_ascii=False, indent=2) + "\n")
+    os.replace(tmp, CODEX_HOOKS)
+    return "codex: flow's old hook removed"
+
+
+def board_https(install=True):
+    """The board also at https://<this computer's Tailscale name>/: a phone's share panel (save to Files, to Photos) opens
+    only for https pages. Tailscale's own serve hands the board on, with Tailscale's certificate, reachable only from his
+    own devices as before (not Funnel: nothing is open to the internet); the board still asks for its token."""
+    sys.path.insert(0, str(DEST / "board"))
+    from server import PORT  # noqa: E402
+    if not install:
+        done, _ = tailnet.serve(443, on=False)
+        return "board https: " + ("removed" if done else "nothing to remove")
+    done, said = tailnet.serve(443, target=PORT)
+    return "board https: " + said
+
+
+def url():
+    token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
+    sys.path.insert(0, str(DEST / "board"))
+    from server import PORT, addresses  # noqa: E402
+    name = tailnet.https_name(fresh=True)
+    r = name and tailnet.tailscale("serve", "status")
+    if r and f"127.0.0.1:{PORT}" in r[1]:
+        print(f"https://{name}/?token={token}")
+    for a in addresses():
+        print(f"http://{a}:{PORT}/?token={token}")
+
+
+def remove():
+    if sys.platform == "darwin":
+        sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
+        PLIST.unlink(missing_ok=True)
+    elif os.name == "nt":
+        STARTUP.unlink(missing_ok=True)
+    else:
+        sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
+        UNIT.unlink(missing_ok=True)
+    sh("claude", "plugin", "uninstall", f"flow@{MARKET}")
+    print(claude_statusline(install=False))
+    print(codex_hooks(install=False))
+    print(board_https(install=False))
+    for folder in SKILL_DIRS.values():
+        for old in folder.glob("flow-*"):
+            if old.is_symlink():
+                old.unlink()
+            elif (old / ".flow-copy").exists():
+                shutil.rmtree(old)
+    print("removed (projects and ~/.flow3 data kept)")
+
+
+def main(args):
+    if args[:1] == ["url"]:
+        return url() or 0
+    if args[:1] == ["remove"]:
+        return remove() or 0
+    copy_plugin()
+    for step in (claude_install, his_language, project_keys, claude_statusline, skill_links, codex_hooks, board_service, board_https):
+        print(step())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,200 @@
+"""Codex (OpenAI's command line, open source): everything flow knows of how it behaves. Its commands are facts in
+ais.json; with a paid key of OpenAI format they are made here, since they carry the key's address."""
+import json
+import os
+import re
+import time
+
+from msg import msg
+from tools.base import Tool, home, json_lines, mtime, tokens_of, utc, window
+
+
+class Codex(Tool):
+    name = events = "codex"
+    format = "openai"
+    records = home(".codex", "sessions")
+    index = home(".codex", "session_index.jsonl")  # its own thread names (the chats he opens in Codex)
+
+    def __init__(self):
+        self._names = (None, {})
+
+    def _files(self, pattern="rollout-*.jsonl"):
+        return sorted(map(str, self.records.glob(f"*/*/*/{pattern}")), key=mtime, reverse=True)
+
+    # a turn's output
+
+    def read(self, ev, mem):
+        """codex exec --json: thread.started (thread_id), item.completed (messages, commands, file changes), error
+        (also while it retries, so only the turn's end decides whether it failed), turn.failed, turn.completed (usage)."""
+        kind, item = ev.get("type", ""), ev.get("item") or {}
+        if kind == "thread.started" and ev.get("thread_id"):
+            return [{"sid": ev["thread_id"]}]
+        if kind == "item.completed":
+            it = item.get("type") or item.get("item_type")
+            if it in ("agent_message", "assistant_message") and item.get("text"):
+                return [{"say": item["text"]}]
+            if it == "command_execution":
+                return [{"do": msg("运行：{t}", t=str(item.get("command", ""))[:120])}]
+            if it == "file_change":
+                return [{"do": msg("修改文件")}]
+        elif kind == "error":
+            mem["error"] = str(ev.get("message") or "")
+        elif kind == "turn.failed":
+            said = (ev.get("error") or {}).get("message") or ev.get("message") or mem.get("error")
+            return [{"failed": said}, {"end": None}]
+        elif kind == "turn.completed":
+            used = tokens_of(ev.get("usage"))
+            return [{"used": used}, {"end": used}]
+        return []
+
+    def explain(self, text):
+        if re.search(r"already has an active writer", text):  # held elsewhere: its app, a terminal, its background server
+            return msg("{err}\n\n这个对话还在别处开着（Codex App、终端，或 Codex 自己的后台服务）。关掉那边再发；Codex 的后台服务过几分钟会自己放开。", err=text)
+        return None
+
+    # its chats
+
+    def chats(self, here):
+        return self._files()  # its folders are by date, not by project: the record says where the chat ran
+
+    def summary(self, f):
+        """None too for `codex exec` read-only: a checker's."""
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            meta = json.loads(fh.readline()).get("payload") or {}
+            if not meta.get("id"):
+                return None
+            by_exec = meta.get("source") == "exec" or not isinstance(meta.get("source"), str)
+            sandbox, model, said = "", "", []
+            for i, line in enumerate(fh):
+                if i > 80:
+                    break
+                turn, his = '"turn_context"' in line, '"role":"user"' in line
+                if not turn and not his:
+                    continue
+                try:
+                    p = json.loads(line).get("payload") or {}
+                except ValueError:  # the line being written now
+                    continue
+                if turn:
+                    model = model or str(p.get("model") or "")
+                    sp = p.get("sandbox_policy")
+                    sandbox = sandbox or str((sp or {}).get("type") if isinstance(sp, dict) else sp or "")
+                if p.get("role") == "user":
+                    said.append(next((c.get("text") for c in p.get("content") or [] if isinstance(c, dict)), "") or "")
+        if by_exec and sandbox in ("read-only", ""):
+            return None
+        return {"id": meta["id"], "program": self.name, "cwd": meta.get("cwd") or "", "started": utc(meta.get("timestamp")),
+                "model": model, "said": said}
+
+    def names(self):
+        """Read again only when its index changes."""
+        at = mtime(self.index)
+        if self._names[0] != at:
+            self._names = (at, {d["id"]: d["thread_name"] for d in json_lines(self.index) if d.get("id") and d.get("thread_name")})
+        return self._names[1]
+
+    # quota and use
+
+    def _limits(self):
+        """The last rate-limit numbers Codex itself wrote into its session files; None when there are none."""
+        for f in self._files("*.jsonl")[:5]:
+            try:
+                with open(f, encoding="utf-8", errors="replace") as h:
+                    found = re.findall(r'"rate_limits":(\{.*?"plan_type":[^}]*\})', h.read())
+            except OSError:
+                continue
+            if found:
+                try:
+                    return json.loads(found[-1])
+                except ValueError:
+                    continue
+        return None
+
+    def usage(self):
+        r, files = self._limits(), self._files("*.jsonl")
+        first, second = (r or {}).get("primary") or {}, (r or {}).get("secondary") or {}
+        return {"five_hour": window(first.get("used_percent"), first.get("resets_at")),
+                "seven_day": window(second.get("used_percent"), second.get("resets_at")),
+                "at": os.path.getmtime(files[0]) if files else None,
+                "note": None if r else msg("还没有记录：Codex 在这台电脑上跑过一次以后就有。")}
+
+    def refuse(self, line):
+        """Signed in with his account it charges his credits past its quota, so it stops near its line. No numbers: go."""
+        r = self._limits()
+        if not r:
+            return None
+        for key in ("primary", "secondary"):
+            w = r.get(key) or {}
+            if w.get("resets_at", 0) > time.time() and w.get("used_percent", 0) >= line:
+                p, when = f"{w['used_percent']:.0f}", time.strftime("%H:%M", time.localtime(w["resets_at"]))
+                if key == "primary":
+                    return msg("Codex 5 小时额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
+                return msg("Codex 每周额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
+        if r.get("rate_limit_reached_type"):
+            return msg("Codex 额度已用完，再用会花你的 credits（那是钱），所以没有开始。等额度恢复，或在项目设置里换别家 AI。")
+        return None
+
+    def spent(self, sid, since=0):
+        """The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each
+        one's last running total. Helpers' files not changed since `since` are skipped (the same in both readings)."""
+        threads, files = {sid}, []
+        for f in self._files():
+            if f.endswith(sid + ".jsonl"):
+                files.append((f, sid, sid))
+            elif mtime(f) >= since:
+                meta = next(json_lines(f), {}).get("payload")
+                if isinstance(meta, dict) and isinstance(meta.get("parent_thread_id"), str):
+                    files.append((f, meta.get("id"), meta["parent_thread_id"]))
+        grew = True
+        while grew:  # a helper of a helper belongs to the chat too
+            grew = False
+            for _, tid, parent in files:
+                if parent in threads and tid not in threads:
+                    threads.add(tid)
+                    grew = True
+        total = 0
+        for f in [f for f, tid, _ in files if tid in threads]:
+            last = 0
+            for d in json_lines(f):
+                p = d.get("payload")
+                if isinstance(p, dict) and p.get("type") == "token_count":
+                    try:
+                        last = int(p["info"]["total_token_usage"]["total_tokens"])
+                    except (KeyError, TypeError, ValueError):
+                        pass
+            total += last
+        return total
+
+    def models(self, said, levels):
+        """`codex debug models`: its catalog, the models it shows this account."""
+        try:
+            rows = json.loads(said).get("models") or []
+        except ValueError:
+            return []
+        return [{"id": m["slug"], "efforts": [x.get("effort") for x in m.get("supported_reasoning_levels") or [] if x.get("effort")] or levels,
+                 "def": m.get("default_reasoning_level") or ""}
+                for m in rows if isinstance(m, dict) and m.get("slug") and m.get("visibility") == "list"]
+
+    # with a paid key
+
+    def _provider(self, url):
+        """Sends its requests to the key's address, with the key from FLOW_API_KEY."""
+        prov = f'model_providers.flowapi={{name="flowapi",base_url="{url}",env_key="FLOW_API_KEY",wire_api="responses"}}'
+        return ["-c", prov, "-c", 'model_provider="flowapi"']
+
+    def paid_entry(self, url):
+        base = ["codex", "exec", "--json", "--skip-git-repo-check", "--approve-for-me", *self._provider(url), "{model}", "{effort}"]
+        # pictures go right after exec (its -i takes several files, so the next word must be an option, never his
+        # words) and right after resume (one file per -i there), as in ais.json's Codex entry
+        return {"chat_new": base[:2] + ["{images}"] + base[2:] + ["{prompt}"],
+                "chat_resume": base + ["resume", "{images}", "{sid}", "{prompt}"],
+                "events": self.events, "model_arg": ["-m", "{model}"], "image_arg": ["-i", "{file}"]}
+
+    def paid_env(self, url, key, model):
+        return {"FLOW_API_KEY": key}
+
+    def ask_cmd(self, url, words, prompt):
+        return ["codex", "exec", "--json", "--skip-git-repo-check", *self._provider(url), *words, "--sandbox", "read-only", prompt]
+
+    def open_cmd(self, url, words, sid):
+        return ["codex", *self._provider(url), *words, "resume", "--no-daemon", sid]  # let go when closed: see ais.json resume_cmd

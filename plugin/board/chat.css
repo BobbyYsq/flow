@@ -1,0 +1,20 @@
+/* a chat project's page (chat.js, module chat-project): every class here begins cp-, so none is shared with the rest of the board */
+.cp-about{display:block;width:calc(100% - 32px);margin:4px 16px 12px;text-align:left;color:var(--text);font-size:15px;line-height:1.5}
+.cp-about.cp-ph{color:var(--sub)}
+.cp-about p{margin:0 0 6px}
+.cp-btns{display:flex;gap:10px;margin:0 16px 8px}
+.cp-btns button{flex:1;background:var(--card);border-radius:12px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.cp-btns button:active{background:var(--press)}
+.cp-btns b{font-size:15px;font-weight:600}
+.cp-btns span{font-size:12px;color:var(--sub)}
+.cp-chat{padding-right:4px}
+.cp-chat .main{text-align:left;min-width:0}
+.cp-chat .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-more{flex:none;width:40px;height:40px;font-size:20px;color:var(--sub);border-radius:20px}
+.cp-more:active{background:var(--press)}
+.cp-fab{position:absolute;right:20px;bottom:calc(var(--safe-b) + 24px);width:56px;height:56px;border-radius:28px;background:var(--blue);color:#fff;font-size:30px;line-height:56px;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:6}
+.cp-fab:active{opacity:.8}
+.cp-text{width:100%;border:0;background:none;resize:vertical;min-height:180px;padding:12px 16px;font-size:16px;line-height:1.5}
+.row .cp-rm{width:auto;flex:none;margin:0;padding:6px 12px;color:var(--red)}
+.cp-left{text-align:left}
+.cp-hid{display:block;width:calc(100% - 32px);margin:12px 16px;color:var(--sub)}

@@ -1,0 +1,27 @@
+{
+  "description": "flow only prints: the rules page and the status card at chat start, the status card every turn. It never blocks anything.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/card.py\" start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/card.py\" turn",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

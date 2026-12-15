@@ -1,0 +1,26 @@
+---
+name: do
+description: Builds an approved plan to the end in this chat, one step at a time, leaving a commit and a progress line per step. Open this right after the owner says yes to a plan waiting for a yes (go, yes, do it; 做、好、可以、行、开始、就这么做), and again whenever you resume building an approved plan that is not paused (a paused one resumes only when the owner plainly says to go on).
+---
+
+# Do
+
+Once the owner says yes, the owner should not have to watch. Two things go wrong without care: work cut off halfway that no other chat could pick up, and work that drifted from what was approved. So build exactly the approved 设计, and leave the files so any AI can continue from the last step.
+
+## How
+
+1. **Check it is in the plan.** What you are about to build must be in the last numbered list of `## 设计` (the board shows the owner those steps, nothing else). Something approved but shown only in the chat → skill `plan` first, to write it there.
+2. **Record the yes** (rework of fix steps only needs none: write "fix steps only" instead): date and the owner's words in `## 进度`. Several plans approved at once: in each, header `state: queued` and `queue:` its place in the owner's order, `needs-him: -`; then start the first (rules: tasks are built one at a time, in turn). Header of the one you start: `state: in-progress`, `ai:` you, `chat:` the status card's "This chat" value (and your name if you have one): the board shows the owner on the task who is doing it, with a way to the chat to talk to you.
+3. **Re-read** the task file, `flow/decisions.md`, and the lessons tagged with the modules in `## 设计`. If the plan would break a decision, stop and tell the owner.
+4. **Work on a branch named after the task.** For each step of `## 设计` not done yet (after the first `<steps done>` of `step:`):
+   - Read every file of the module you change, and every place that uses it, in full before changing it. Most breakage comes from changing a function without reading its callers. Name what you read in 进度.
+   - Build it, keeping the rules' engineering principles. Before committing run `python3 ~/.flow3/plugin/scripts/health.py <project> --base <branch the task started from>`: every "worse" line is yours to settle now: in the code; in the card when the plan says the new call is right (a card changed to fit is judged at the check); a file already past the size line that grew: as the note under the principles' table says. Files it lists as not measured (a language it cannot read) you read yourself. The progress line says what it showed.
+   - Update the module cards (`flow/map/`) and class cards (`flow/classes/`) in the same commit, so the cards never describe code that is gone (a card marked `broken` that this step fixes goes back to `ok`). For each module you changed, judge again whether it keeps every engineering principle and write it on its card (`fits`, `gap`, as the template says): the board's health page shows what you write, and principles no program can measure (one job, one home for a fact…) are seen only there. How far each module and class got, the board counts from your commits and changed files; don't write it anywhere.
+   - Read the whole diff top to bottom: nothing deleted or changed that you did not mean to.
+   - Walk what the owner will really do with it, with the real AI (`flow/how-we-build.md`; never fake AIs: a fake AI can pass while the real one fails).
+   - Commit, and write one line in `## 进度`: date, step n, done, next, anything half-done; keep header `step:` and `line:` true. This line is what the next chat starts from.
+   - When `## 进度` passes ~20 lines, rewrite `## 总结` (decided, built, open) so a new AI can read 总结 plus the last 5 lines.
+5. **Do the whole task in this chat** (to change chats, see "Changing chats" in the rules). Helpers may read or search; they never build, because two builders change the same things their own way.
+
+## Next
+Something built is wrong → skill `fix`, then continue. The plan itself is wrong, or the owner adds a requirement → skill `plan` (the owner sees the whole new plan). Need the owner for one of the five kinds → header `state: stuck`, `needs-him:` in plain words, tell the owner, wait. All steps done → skill `check` when the rules' table, row "Fresh eyes", calls for one (at most once per task), then skill `done`.

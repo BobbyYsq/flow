@@ -1,0 +1,158 @@
+"""Hook output for Claude Code (and anything else that wants it). It only prints; it never blocks.
+
+  card.py start   (SessionStart)      the status card, then the rules page (in a chat project: the chat rules, his
+                                      instructions and what the AI remembers, never the rules page)
+  card.py turn    (UserPromptSubmit)  the short status card, every turn
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
+import ais  # noqa: E402
+import ais_models  # noqa: E402
+import flowfiles  # noqa: E402
+import flowhome  # noqa: E402
+import home  # noqa: E402
+from language import chosen_language  # noqa: E402
+import words  # noqa: E402
+
+
+def word(key, **values):
+    """A sentence of the card in his language; English until he picks one on the board (the board's own first
+    language is Chinese, but an AI told nothing should not be pulled toward Chinese)."""
+    return words.word(key, _in=chosen_language() or "English", **values)
+
+PLUGIN = Path(__file__).resolve().parents[1]
+
+
+def project_root():
+    """The project this chat works in: a folder with flow's records, or a chat project on the board (it has none)."""
+    d = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
+    for p in (d, *d.parents):
+        if (p / "flow").is_dir() and ((p / "flow" / "decisions.md").exists() or (p / "flow" / "tasks").is_dir()):
+            return p
+        if is_chat(p):
+            return p
+    return None
+
+
+def is_chat(root):
+    """A chat project (his decision 38): its AI follows the chat rules, not flow's process."""
+    return flowhome.kind(flowhome.project_at(root)) == "chat"
+
+
+CHAT_READ = ("flow/instructions.md", "flow/memory.md", "flow/about.md")  # what a chat project's AI reads first (plugin/CHAT.md)
+
+
+def chat_card(root, chat=""):
+    """A chat project's card: his language, this chat, who answers, and what to read. No skills line, no tasks: none
+    of flow's process runs here."""
+    r, m, e = roles(root)
+    model, effort = ais_models.pick(r["developer"], m["developer"], e["developer"], listed=False)
+    lines = ["[flow status card]", word("你作为 {ai} 回答", ai=", ".join(x for x in (r["developer"], model, effort) if x))]
+    if chat:
+        lines.append(word("这个对话：{chat}", chat=chat))
+    lines.append(language_line())
+    lines.append(word("这是聊天项目：照聊天规矩（{rules}）做，不照 flow 的规则页；没有技能、任务、方案和交接。每个对话第一次回答前，先读这个文件夹里的 {files}；负责人在那里写的指令优先。",
+                      rules=PLUGIN / "CHAT.md", files=", ".join(CHAT_READ)))
+    return "\n".join(lines)
+
+
+def chat_start(root):
+    """At a chat project's chat start: the chat rules, then his instructions, what is remembered and the about text
+    as they are now (each said to be in the folder, where the AI keeps memory up to date)."""
+    out = [f"[flow: {PLUGIN / 'CHAT.md'}]", (PLUGIN / "CHAT.md").read_text(encoding="utf-8")]
+    for rel in CHAT_READ:
+        try:
+            text = (Path(root) / rel).read_text(encoding="utf-8").strip()
+        except OSError:
+            text = ""
+        out.append(f"[{rel}]\n" + (text or word("（空的）")))
+    return "\n\n".join(out)
+
+
+def language_line():
+    """His language as a value; what it covers is written once, in the rules (Talking to the owner) and the chat rules. The card
+    itself is in his language (the board's word lists), like the rules page and skills an AI is given (translations.render)."""
+    chosen = chosen_language()
+    return word("负责人的语言：{lang}（负责人读到的一切都用它，工具之间的短句也算）", lang=chosen) if chosen \
+        else word("负责人的语言：还没在看板上选，用负责人写字的语言（负责人读到的一切都用它，工具之间的短句也算）")
+
+
+def roles(root):
+    """(roles, models, efforts) of the project in folder root, as the board keeps them (module board-home); the
+    defaults when the folder is not on the board."""
+    p = flowhome.project_at(root)
+    if p:
+        return home.roles(p["id"]), home.models(p["id"]), home.efforts(p["id"])
+    none = {"developer": "", "checker": ""}
+    return ais.with_defaults({}), none, dict(none)
+
+
+def status_card(root, chat=""):
+    """chat: which chat this card goes to (a Claude chat's id from its hook, or the board's chat for an AI the board
+    runs); the chat writes it as the task's `chat:` when it takes the task, so the board shows who is doing it.
+    A chat project gets its own card (chat_card): every way an AI gets the card (Claude's hook, the card the board puts
+    before an AI's turn) goes through here."""
+    if is_chat(root):
+        return chat_card(root, chat)
+    lines = ["[flow status card]"]
+    r, m, e = roles(root)
+    try:
+        ro = ais_models.readonly(r["checker"], m["checker"], e["checker"], listed=False)  # every turn: no AI's command is run for it
+    except (OSError, ValueError):
+        ro = ""
+
+    def named(k):  # what runs, his choice or the AI's default (ais_models.pick: the same names the board shows him)
+        model, effort = ais_models.pick(r[k], m[k], e[k], listed=False)
+        how = ", ".join(x for x in ((word("模型 {m}", m=model) if model else word("它默认的模型")), (word("强度 {e}", e=effort) if effort else ""),
+                                   ("" if m[k] or not model else word("它的默认"))) if x)
+        return f"{r[k]} ({how})"
+    lines.append(word("负责人选的角色：开发 = {dev}；检查 = {chk}", dev=named("developer"), chk=named("checker"))
+                 + (word("（只读运行：{cmd}）", cmd=ro) if ro else ""))
+    if chat:
+        lines.append(word("这个对话：{chat}（接任务时把它写进任务表头的 `chat:`）", chat=chat))
+    lines.append(language_line())
+    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（plan、do、fix、check、done、quick、status、next、setup、map、move、tidy、language、chats），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。"))  # both lines before the task list: a long list must never push them past what a cut-short output shows
+    open_tasks = [t for t in flowfiles.tasks(root) if t["state"] not in ("done", "stopped")]
+    if not open_tasks:
+        lines.append(word("没做完的任务：没有"))
+    for t in open_tasks:  # in the order they are worked on: the one being built, then those queued in his order
+        bar = f" {t['done']}/{t['total']}" if t["total"] else ""
+        turn = word("（排第 {n}）", n=t["turn"]) if t["state"] == "queued" else ""
+        checked = word(" | 已查 {n} 次（做好的东西每件任务最多查一次：规则表「Fresh eyes」那一行）", n=t["checks"]) if t["checks"] else ""
+        needs = word(" | 要负责人做：{x}", x=t["needs"]) if t["needs"] not in ("", "-") else ""
+        hold = word(" | 负责人暂停了它：负责人明说接着做之前，这件任务什么都不改（规则表：负责人说停）") if t["state"] == "paused" else ""
+        lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{needs}{hold}")
+    return "\n".join(lines)
+
+
+def main(mode):
+    """The status card first, then (at start) the rules page: Claude Code shows an AI only the first ~2KB of a long hook
+    output and keeps the rest in a file (measured 2026-12-12: 16.7KB at a compaction, the card at line 128 never seen,
+    the chat went on in English). The card is short and is what this chat must know now (his language, roles, tasks);
+    the rules say themselves to read the whole page, and where it is."""
+    root = project_root()
+    chat = ""
+    try:  # Claude gives a hook its chat's id on stdin
+        if not sys.stdin.isatty():
+            chat = str(json.loads(sys.stdin.read() or "{}").get("session_id") or "")
+    except (ValueError, OSError):
+        pass
+    if root:
+        print(status_card(root, chat))
+    elif mode == "start":
+        print("[flow] " + word("这个文件夹还不是 flow 项目。负责人要用 flow 管它，就用 setup 技能。"))
+    if mode == "start" and root and is_chat(root):
+        print("\n" + chat_start(root))
+    elif mode == "start":
+        print("\n[flow] " + word("规则页全文在 {path}；这里显示不全就去那里读。", path=PLUGIN / "RULES.md") + "\n")
+        print((PLUGIN / "RULES.md").read_text(encoding="utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "turn"))

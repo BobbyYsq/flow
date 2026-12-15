@@ -1,0 +1,249 @@
+"""Every AI flow can use, as entries of one kind (root class 'AI'): the subscription AIs in plugin/ais.json, and the
+paid-API entries he fills on the board (~/.flow3/apikeys.json, readable only by him): the table of entries, how each
+runs (its commands, its environment), the vendors he can add a key for. A paid entry runs the program of its format
+with his key and none of his subscription logins, so it spends the API's money and never subscription quota; a
+subscription entry runs without any paid key (ai_env). Module ais. Offered to the modules beside it: the entries, the
+default roles (with_defaults), and writing a file only he can read under one lock (jsave_private, locked)."""
+import contextlib
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import words  # noqa: E402
+from msg import msg  # noqa: E402
+import tools  # noqa: E402
+
+PLUGIN = Path(__file__).resolve().parent.parent
+import flowhome  # noqa: E402
+from flowhome import HOME  # noqa: E402
+
+
+KEYS = HOME / "apikeys.json"
+APIRUN = flowhome.tilde(flowhome.PLUGIN / "scripts" / "apirun.py")  # what a paid entry's commands run
+
+
+SUB_LOGINS = {x for t in tools.ALL.values() for x in t.logins}  # an AI's own subscription login kept in his environment: never given to a paid run
+
+
+SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN", re.I)
+
+
+def ai_env(ai, env=None):
+    """The settings an AI that flow starts may see (the board's chats, checkers, a paid chat he opens in his terminal):
+    everything except names with KEY, SECRET or TOKEN (paid API keys usually; the same rule Codex applies to its own
+    commands). A subscription AI keeps its own login; a paid entry gets none of his subscription logins and only its own
+    key (paid_env). Keys for a project's own program are never here: the program reads its key file (ais_keys). The one
+    place this is decided (decision 11)."""
+    env = {k: v for k, v in (os.environ if env is None else env).items() if not SECRET_NAME.search(k) or k in SUB_LOGINS}
+    if ai.startswith("api:"):
+        env = paid_env(ai[4:], env) or env  # an entry gone: its run says so (apirun)
+    return env
+
+
+def env_name(e):
+    """The name by which a project's program reads paid entry e's key from its key file (ais_keys), fixed for the
+    entry so it never moves to another key: a listed vendor's own sheet (id = vendor) gets the vendor's usual name (the
+    table); another entry of that vendor gets it with the entry's name added (ANTHROPIC_API_KEY_B); "other" is made
+    from the name he gave it. A name with no Latin letters or digits uses the entry's id instead."""
+    def tag(x):
+        return re.sub(r"[^A-Z0-9]+", "_", str(x or "").upper()).strip("_")
+    n = PRESETS.get(e.get("vendor") or "", {}).get("env")
+    if n:
+        return n if e.get("id") == e.get("vendor") else f"{n}_{tag(e.get('name')) or tag(e.get('id'))}"
+    base = tag(e.get("name"))
+    return (base if re.match(r"[A-Z]", base) else "OTHER_" + tag(e.get("id"))) + "_API_KEY"
+
+
+# The vendors he can add a key for: the one place a vendor is described (the board shows these names, in his language).
+# format: which program runs it (anthropic → Claude Code, openai → Codex, google → Antigravity); url: where it answers;
+# models_url: where it lists the models a key can use (only asked when on the same site as url); models_auth: how that
+# address takes the key (bearer, anthropic: x-api-key, google: x-goog-api-key); efforts: the reasoning efforts it takes
+# ([]: it offers none). Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
+_CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["low", "medium", "high", "xhigh"]
+
+
+PRESETS = {
+    "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-5",
+                  "models_url": "https://api.anthropic.com/v1/models", "models_auth": "anthropic", "efforts": _CLAUDE_EFFORTS},
+    "openai": {"name": msg("OpenAI"), "env": "OPENAI_API_KEY", "format": "openai", "url": "https://api.openai.com/v1", "model": "",
+               "models_url": "https://api.openai.com/v1/models", "models_auth": "bearer", "efforts": _CODEX_EFFORTS},
+    "google": {"name": msg("Google Gemini"), "env": "GEMINI_API_KEY", "format": "google", "url": "https://generativelanguage.googleapis.com", "model": "",
+               "models_url": "https://generativelanguage.googleapis.com/v1beta/models", "models_auth": "google", "efforts": []},
+    "deepseek": {"name": msg("DeepSeek"), "env": "DEEPSEEK_API_KEY", "format": "anthropic", "url": "https://api.deepseek.com/anthropic", "model": "deepseek-flash",
+                 "models_url": "https://api.deepseek.com/models", "models_auth": "bearer", "efforts": [],
+                 "no_images": True},  # its models read text only (its own app turns files into text first)
+    "glm": {"name": msg("智谱 GLM（国内站）"), "env": "ZHIPUAI_API_KEY", "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "",
+            "models_url": "https://open.bigmodel.cn/api/paas/v4/models", "models_auth": "bearer", "efforts": []},
+    "zai": {"name": msg("智谱 GLM（国际站 Z.ai）"), "env": "ZAI_API_KEY", "format": "anthropic", "url": "https://api.z.ai/api/anthropic", "model": "",
+            "models_url": "https://api.z.ai/api/paas/v4/models", "models_auth": "bearer", "efforts": []},
+    "kimi": {"name": msg("Kimi（国内站）"), "env": "MOONSHOT_API_KEY", "format": "anthropic", "url": "https://api.moonshot.cn/anthropic", "model": "",
+             "models_url": "https://api.moonshot.cn/v1/models", "models_auth": "bearer", "efforts": []},
+    "kimi-intl": {"name": msg("Kimi（国际站）"), "env": "MOONSHOT_API_KEY", "format": "anthropic", "url": "https://api.moonshot.ai/anthropic", "model": "",
+                  "models_url": "https://api.moonshot.ai/v1/models", "models_auth": "bearer", "efforts": []},
+    "qwen": {"name": msg("通义千问（国内站）"), "env": "DASHSCOPE_API_KEY", "format": "anthropic", "url": "https://dashscope.aliyuncs.com/apps/anthropic", "model": "",
+             "models_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/models", "models_auth": "bearer", "efforts": []},
+    "qwen-intl": {"name": msg("通义千问（国际站）"), "env": "DASHSCOPE_API_KEY", "format": "anthropic", "url": "https://dashscope-intl.aliyuncs.com/apps/anthropic", "model": "",
+                  "models_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", "models_auth": "bearer", "efforts": []},
+    "minimax": {"name": msg("MiniMax（国内站）"), "env": "MINIMAX_API_KEY", "format": "anthropic", "url": "https://api.minimaxi.com/anthropic", "model": "",
+                "models_url": "https://api.minimaxi.com/v1/models", "models_auth": "bearer", "efforts": []},
+    "minimax-intl": {"name": msg("MiniMax（国际站）"), "env": "MINIMAX_API_KEY", "format": "anthropic", "url": "https://api.minimax.io/anthropic", "model": "",
+                     "models_url": "https://api.minimax.io/v1/models", "models_auth": "bearer", "efforts": []},
+    "openrouter": {"name": msg("OpenRouter"), "env": "OPENROUTER_API_KEY", "format": "anthropic", "url": "https://openrouter.ai/api", "model": "",
+                   "models_url": "https://openrouter.ai/api/v1/models", "models_auth": "bearer", "efforts": []},
+    "other": {"name": msg("其他"), "format": "openai", "url": "", "model": "", "models_url": "", "models_auth": "bearer", "efforts": []},
+}
+
+
+AUTH = {"bearer": lambda k: {"Authorization": f"Bearer {k}"}, "anthropic": lambda k: {"x-api-key": k, "anthropic-version": "2023-06-01"},
+        "google": lambda k: {"x-goog-api-key": k}}
+
+
+FORMATS = tuple(t.format for t in tools.ALL.values())
+
+
+def jload(p, default):
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def jsave_private(p, data):
+    """Write a file only he can read (it holds keys or what they spent)."""
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=1))
+    os.replace(tmp, p)
+
+
+def paid():
+    """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens}]."""
+    return [e for e in jload(KEYS, {}).get("entries", []) if isinstance(e, dict) and e.get("id")]
+
+
+def address(e):
+    """Where a paid entry's requests go: its own address, else its vendor's in the table (the one place to ask)."""
+    return e.get("url") or PRESETS.get(e.get("vendor") or "", {}).get("url") or ""
+
+
+def shown(e):
+    """An entry as the page may see it: the key only by its last four characters."""
+    k = str(e.get("key") or "")
+    return {**{x: e.get(x) for x in ("id", "vendor", "format", "url", "model", "daily_tokens")}, "name": entry_name(e),
+            "key_end": k[-4:] if len(k) >= 8 else ""}
+
+
+def redact(text):
+    """Text from a paid run, with every key he saved blotted out (a vendor may echo a key in an error): before it is
+    shown to him or kept."""
+    text = str(text or "")
+    for e in paid():
+        k = str(e.get("key") or "")
+        if len(k) >= 8:
+            text = text.replace(k, "••••" + k[-4:])
+    return text
+
+
+def entries():
+    """id -> entry: ais.json's subscription AIs, then one per paid-API entry (id api:<his id>)."""
+    out = {k: {**v, "readonly": v["readonly"].replace("{plugin}", flowhome.tilde(flowhome.PLUGIN))} if "readonly" in v else v
+           for k, v in jload(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}
+    for e in paid():
+        tool = tools.speaking(e.get("format"))
+        if not tool:
+            continue
+        own = next((v for v in out.values() if v["runs_with"] == tool.name and not v.get("paid")), {})  # the same program on his subscription
+        vendor, runs = PRESETS.get(e.get("vendor") or "", {}), tool.paid_entry(address(e))
+        out["api:" + e["id"]] = {
+            "name": f"{entry_name(e)} · API", **runs, "runs_with": tool.name, "model_default": e.get("model") or "",
+            "effort_arg": own.get("effort_arg", []), "efforts": vendor.get("efforts", []),
+            # the effort its program uses by itself, when the vendor takes efforts at all (the Claude API: Claude's)
+            "default_effort": own.get("default_effort", "") if vendor.get("efforts") else "",
+            "readonly": f'python3 {APIRUN} {e["id"]}{{model}}{{effort}} "{{dir}}" "{{prompt}}"',
+            **({} if tool.no_open else {"resume_cmd": f'cd "{{dir}}" && python3 {APIRUN} --open {e["id"]}{{model}}{{effort}} {{sid}}'}),
+            "reads": [k for k in own.get("reads", ["text"]) if not (k == "image" and vendor.get("no_images"))],
+            "card": "prepend", "paid": e["id"],
+            **({} if runs.get("stream_input") else {k: own[k] for k in ("interject", "interject_why") if k in own})}
+    return out
+
+
+def entry_name(e):
+    """What a paid entry is called: the name he gave it ("other"), else its vendor's from the table in his language now."""
+    m = PRESETS.get(e.get("vendor") or "", {}).get("name")
+    if e.get("name") or not m:
+        return e.get("name") or e.get("id") or ""
+    return words.word(m["key"])
+
+
+VENDORS = [k for k in jload(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
+
+
+def with_defaults(roles):
+    """His roles with the defaults filled in: the one place they are defined. The first AI of ais.json develops; the
+    checker is the first that is not the developer (his decision 30: a check is best re-done by another vendor's AI)."""
+    r = dict(roles or {})
+    r.setdefault("developer", VENDORS[0])
+    r.setdefault("checker", next(k for k in VENDORS if k != r["developer"]))
+    return r
+
+
+MODEL_NAME = tools.base.MODEL_NAME  # offered to the modules that take a model name from him
+
+
+def model_words(entry, model):
+    """What {model} becomes in an entry's commands: its model_arg with the model he chose, else the entry's own
+    (model_default: the model saved with a paid entry), else nothing (the AI's own default)."""
+    model = model or entry.get("model_default", "")
+    return [a.replace("{model}", model) for a in entry.get("model_arg", [])] if model else []
+
+
+def effort_words(entry, effort):
+    """What {effort} becomes in an entry's commands: its effort_arg with the effort he chose, or nothing (its default)."""
+    return [a.replace("{effort}", effort) for a in entry.get("effort_arg", [])] if effort else []
+
+
+def paid_env(eid, env):
+    """The environment for a run of paid entry eid (env: what ai_env let through): without his subscription logins,
+    plus his key for its program. None if the entry is gone."""
+    e = next((r for r in paid() if r["id"] == eid), None)
+    if not e:
+        return None
+    env = {k: v for k, v in env.items() if k not in SUB_LOGINS}
+    key = str(e.get("key") or "")
+    env.update(tools.speaking(e["format"]).paid_env(address(e), key, e.get("model") or ""))
+    return env
+
+
+@contextlib.contextmanager
+def locked(path, wait=10):
+    """Hold a lock file while a counter or his keys are read, changed and written; works on every system (creating a
+    file that must not exist yet is atomic everywhere). A lock left by a crash is taken over after `wait` seconds, so
+    waiting always ends; nothing is ever written without the lock (two runs ending together must both count: his
+    daily limit is money)."""
+    fd = None
+    while fd is None:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(path) > wait:
+                    os.remove(path)
+                    continue
+            except OSError:
+                continue
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
