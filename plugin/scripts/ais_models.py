@@ -34,7 +34,8 @@ def why_not(entry):
 def can(ai, entry):
     """Each of FEATURES for one AI: yes | part | no | todo."""
     paid = bool(entry.get("paid"))
-    out = {"chat": "yes", "keep": "yes" if entry.get("chat_resume") else "todo", "quota": "yes",
+    out = {"chat": "yes", "keep": "yes" if entry.get("chat_resume") else "todo",
+           "quota": "yes" if paid or entry and tools.of(entry).usage() else "no",
            "model": "yes" if entry.get("model_arg") else "no",
            "effort": "yes" if entry.get("efforts") and entry.get("effort_arg") else "no",
            "list": "yes" if entry and tools.of(entry).records else "todo",
@@ -112,17 +113,29 @@ def pick(ai, model="", effort="", listed=True):
     return model or dm, effort or de
 
 
-def _run(cmd, timeout=20):
-    """Run one of an AI's own commands: (exit status, its output, its warnings and notes), or (None, "", why) when it
+def _run(cmd, timeout=20, lines=()):
+    """Run one of an AI's own commands (lines: what it is given on its input): (exit status, its output, its warnings and notes), or (None, "", why) when it
     cannot run. Kept apart: an answer to parse is only in the output (Codex writes warnings beside its model list),
     while some say what we look for among the notes (Codex's "Logged in")."""
     if not shutil.which(cmd[0]):
         return None, "", "not installed"
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        given = "".join(x.replace("{tmp}", json.dumps(tempfile.gettempdir())[1:-1]) + "\n" for x in lines)
+        r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, input=given)
         return r.returncode, r.stdout or "", r.stderr or ""
     except (OSError, subprocess.SubprocessError) as e:
         return None, "", str(e)[:160]
+
+
+def signed_in(entry):
+    """Is he signed in to this AI, as its own command says now: True, False, or None (it cannot be asked)."""
+    check = entry["login_check"]
+    code, said, notes = _run(check["cmd"], 30, check.get("input", ()))
+    if code is None:
+        return None
+    if check.get("no"):
+        return check["no"] not in said + notes
+    return check["ok"] in said + notes if check.get("ok") else code == 0
 
 
 _CACHE, _CACHE_LOCK = {}, threading.Lock()
@@ -163,10 +176,8 @@ def available(ai):
             code, said, _ = _run(entry["latest_cmd"], 15)
             m = VERSION.search(said) if code == 0 else None
             out["latest"] = m.group(0) if m else ""
-        check = entry.get("login_check")
-        if check:
-            code, said, notes = _run(check["cmd"], 30)
-            out["logged_in"] = None if code is None else (check["ok"] in said + notes if check.get("ok") else code == 0)
+        if entry.get("login_check"):
+            out["logged_in"] = signed_in(entry)
             if out["logged_in"] is False:
                 out["why"] = "not logged in"
         return out
@@ -201,7 +212,7 @@ def model_list(ai, ask=True):
         levels = entry.get("efforts", [])
         mc = entry.get("models_cmd")
         if mc:
-            code, said, _ = _run(mc["cmd"], 30)
+            code, said, _ = _run(mc["cmd"], 30, mc.get("input", ()))
             if code != 0:
                 return []
             return tools.of(entry).models(said, levels)

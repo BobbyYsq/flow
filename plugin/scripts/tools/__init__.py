@@ -1,12 +1,14 @@
-"""The AI tools flow can drive (Codex, Claude Code, Antigravity): one class each, all with the same interface
+"""The AI tools flow can drive (Codex, Claude Code, Antigravity, GitHub Copilot, Grok): one class each, all with the same interface
 (base.Tool). An AI entry (ais.json, or a paid key) says which tool runs it (runs_with); who pays and with which login is
 the entry's, what the program does is the tool's, so one tool runs many accounts. Add a tool: one class here, its facts
 in ais.json. Module ai-tools. This package knows nothing of flow's board or entries: it is given what it needs."""
 from tools.antigravity import Antigravity
 from tools.claude import Claude
 from tools.codex import Codex
+from tools.copilot import Copilot
+from tools.grok import Grok
 
-ALL = {t.name: t for t in (Codex(), Claude(), Antigravity())}  # the order the board's quota rings show them in
+ALL = {t.name: t for t in (Codex(), Claude(), Antigravity(), Copilot(), Grok())}  # the order the board's quota rings show them in
 
 
 def get(name):

@@ -92,11 +92,19 @@ PRESETS = {
                 "models_url": "https://api.minimaxi.com/v1/models", "models_auth": "bearer", "efforts": []},
     "minimax-intl": {"name": msg("MiniMax（国际站）"), "env": "MINIMAX_API_KEY", "format": "anthropic", "url": "https://api.minimax.io/anthropic", "model": "",
                      "models_url": "https://api.minimax.io/v1/models", "models_auth": "bearer", "efforts": []},
+    "xai": {"name": msg("Grok（xAI）"), "env": "XAI_API_KEY", "format": "openai", "url": "https://api.x.ai/v1", "model": "",
+            "models_url": "https://api.x.ai/v1/models", "models_auth": "bearer", "efforts": []},
+    "ark": {"name": msg("豆包（火山方舟）"), "env": "ARK_API_KEY", "format": "anthropic", "url": "https://ark.cn-beijing.volces.com/api/compatible", "model": "",
+            "models_url": "https://ark.cn-beijing.volces.com/api/v3/models", "models_auth": "bearer", "efforts": []},
+    "siliconflow": {"name": msg("硅基流动"), "env": "SILICONFLOW_API_KEY", "format": "anthropic", "url": "https://api.siliconflow.cn", "model": "",
+                    "models_url": "https://api.siliconflow.cn/v1/models", "models_auth": "bearer", "efforts": []},
     "openrouter": {"name": msg("OpenRouter"), "env": "OPENROUTER_API_KEY", "format": "anthropic", "url": "https://openrouter.ai/api", "model": "",
                    "models_url": "https://openrouter.ai/api/v1/models", "models_auth": "bearer", "efforts": []},
     # subscriptions paid by the month, for coding tools only: run by Claude Code with the plan's own key, no daily limit of
     # flow's. Addresses, models and rules read on the vendors' own pages on 2026-12-15. Kimi's plan is left out: its rules
-    # allow only use by a person at the keyboard ("仅限交互式使用"), and flow also works on while he is away.
+    # allow only use by a person at the keyboard ("仅限交互式使用"), and flow also works on while he is away; Baidu Qianfan's
+    # Token Plan says the same ("仅限在兼容的 AI 编程工具和智能体工具中交互式使用", cloud.baidu.com/doc/qianfan/s/mmt8h5mfp).
+    # plan.tried: somebody has used it here with a real key (none yet): the page says so until then.
     "glm-plan": {"name": msg("智谱 GLM 编程套餐"), "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
                  "plan": {"buy": "https://bigmodel.cn/glm-coding", "key": "https://bigmodel.cn/apikey/coding-plan-per", "price": msg("Lite 档够一个项目用，价格看购买页"), "tip": msg("密钥要在「个人编程套餐」里新建，普通的 API 密钥不能用。")}},
     "minimax-plan": {"name": msg("MiniMax M Plan"), "format": "anthropic", "url": "https://api.minimax.cn/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
@@ -105,6 +113,12 @@ PRESETS = {
                  "plan": {"buy": "https://www.volcengine.com/activity/codingplan", "key": "https://ark.volcengine.com/region:cn-beijing/apikey", "price": msg("每月 40 元起"), "tip": msg("用哪个模型在火山的控制台里选。")}},
     "bailian-plan": {"name": msg("阿里云百炼 Coding Plan"), "format": "anthropic", "url": "https://coding.dashscope.aliyuncs.com/apps/anthropic", "model": "qwen3.7-plus", "models": ["qwen3.7-plus"], "efforts": [],
                      "plan": {"buy": "https://help.aliyun.com/zh/model-studio/coding-plan", "key": "https://bailian.console.aliyun.com/", "price": msg("每月 200 元"), "tip": msg("用套餐专用的密钥，开头是 sk-sp-。")}},
+    "tencent-plan": {"name": msg("腾讯云 Token Plan"), "format": "anthropic", "url": "https://tokenhub.tencentmaas.com/plan/anthropic", "model": "tc-code-latest", "models": ["tc-code-latest", "glm-5.4", "deepseek-v4.1-flash-1214", "minimax-m4"], "efforts": [],
+                     "plan": {"buy": "https://console.cloud.tencent.com/tokenhub/tokenplan/common", "key": "https://console.cloud.tencent.com/tokenhub/tokenplan/common", "price": msg("每月 39 元起"), "tip": msg("买「通用 Token Plan」，用它专用的密钥，普通的 API 密钥不能用。")}},
+    "zai-plan": {"name": msg("智谱国际站 Z.ai 编程套餐"), "format": "anthropic", "url": "https://api.z.ai/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
+                 "plan": {"abroad": True, "buy": "https://z.ai/subscribe", "key": "https://z.ai/manage-apikey/apikey-list", "price": msg("每月 18 美元起"), "tip": msg("密钥要在「Personal Coding Plan」里新建，普通的 API 密钥不能用。")}},
+    "minimax-intl-plan": {"name": msg("MiniMax 国际站 M Plan"), "format": "anthropic", "url": "https://api.minimax.io/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
+                          "plan": {"abroad": True, "buy": "https://platform.minimax.io/docs/guides/pricing-token-plan", "key": "https://platform.minimax.io/console/plan", "price": msg("价格看购买页"), "tip": msg("用「M Plan API key」，普通的 API 密钥不能用。")}},
     "other": {"name": msg("其他"), "format": "openai", "url": "", "model": "", "models_url": "", "models_auth": "bearer", "efforts": []},
 }
 
@@ -113,7 +127,7 @@ AUTH = {"bearer": lambda k: {"Authorization": f"Bearer {k}"}, "anthropic": lambd
         "google": lambda k: {"x-goog-api-key": k}}
 
 
-FORMATS = tuple(t.format for t in tools.ALL.values())
+FORMATS = tuple(t.format for t in tools.ALL.values() if t.format)
 
 
 def jload(p, default):

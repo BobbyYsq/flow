@@ -13,7 +13,7 @@
 ## 你需要什么
 
 - 一台 Mac、Linux 或 Windows 10/11 电脑。缺的 Git 和 Python，安装时会自动装。
-- 至少一家 AI 的订阅：Claude、ChatGPT（Codex）、谷歌 Gemini（Antigravity），或国内的编程套餐（智谱 GLM、MiniMax、火山方舟、阿里云百炼）。看板的「AI 账号」一页会帮你装好、登录或粘贴密钥，再真问一句确认能用。用的是订阅额度，不另花钱。也可以填按量付费的 API 密钥（会花钱，有每天上限）。
+- 至少一家 AI 的订阅：Claude、ChatGPT（Codex）、谷歌 Gemini（Antigravity）、GitHub Copilot、Grok，或编程套餐（国内：智谱 GLM、MiniMax、火山方舟、阿里云百炼、腾讯云；海外：Z.ai、MiniMax 国际站）。还没有人用真账号试过的，页面上会标出来。看板的「AI 账号」一页会帮你装好、登录或粘贴密钥，再真问一句确认能用。用的是订阅额度，不另花钱。也可以填按量付费的 API 密钥（会花钱，有每天上限）。
 - 想在手机上用：一个 Tailscale 账号。它是别家的产品，把你的电脑和手机连成一个只有你能进的网络，个人非商业使用免费；用它赚钱或给公司干活，请看它的[付费方案](https://tailscale.com/pricing)。看板会带你装。
 
 ## 开始用（约 10 分钟）
@@ -55,4 +55,4 @@
 - 插件本体：`plugin/`（规则页 `plugin/RULES.md`、技能 `plugin/skills/`、看板 `plugin/board/`、AI 清单 `plugin/ais.json`）。
 - 每个程序和技能开头都写着它管什么、为什么这样；加一种 AI 工具，看 `plugin/scripts/tools/base.py`。
 - 许可：Apache-2.0（`LICENSE`）；用到的别人的东西写在 `NOTICE`。
-- 卸载：`python3 ~/.flow3/plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。
+- 卸载：看板设置 →「卸载 flow」。看板打不开时运行 `python3 ~/.flow3/plugin/install.py remove all`（Windows 的 PowerShell：`python3 "$HOME\.flow3\plugin\install.py" remove all`）；去掉 `all` 就留着设置和密钥。项目都不动。

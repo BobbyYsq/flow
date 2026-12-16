@@ -21,6 +21,7 @@ jobs:
           git archive --prefix=flow/ -o ../pack/flow.zip HEAD
           py=$(command -v python3 || command -v python)
           $py -c "import hashlib;open('../pack/latest','w',newline='\n').write('0.0.0-test\n'+hashlib.sha256(open('../pack/flow.zip','rb').read()).hexdigest()+'\n')"
+          cp -r ../pack ../pack-whole  # update_walk.py leaves a spoilt package behind
           git config --global --unset user.name || true
           git config --global --unset user.email || true
       - name: install (Mac, Linux)
@@ -33,14 +34,17 @@ jobs:
           python3 .github/workflows/after_install.py
           python3 .github/workflows/update_walk.py ../pack
           python3 .github/workflows/ai_setup.py
+          python3 .github/workflows/tools_walk.py
           if [ "$RUNNER_OS" = Linux ]; then python3 .github/workflows/server_door.py; fi
           if [ "$RUNNER_OS" = Linux ]; then
             python3 -c 'import sys,os; sys.path.insert(0,os.path.expanduser("~/.flow3/plugin/scripts")); import remote; print(remote.LINUX_INSTALL)' > ../line
             cat ../line; (bash ../line > ../tailscale.log 2>&1 &)
             python3 .github/workflows/phone_steps.py || { cat ../tailscale.log; exit 1; }
           fi
-          python3 ~/.flow3/plugin/install.py remove
-          ! curl -s -o /dev/null http://127.0.0.1:8871/
+          python3 .github/workflows/uninstall_walk.py keep
+          cp ../pack-whole/* ../pack/
+          cat install.sh | bash   # back again, with what was kept
+          python3 .github/workflows/uninstall_walk.py all
       - name: install (Windows PowerShell 5.1, no Git, no Python)
         if: runner.os == 'Windows'
         shell: powershell
@@ -74,9 +78,15 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\ai_setup.py
           if ($LASTEXITCODE) { exit 1 }
+          python3 .github\workflows\tools_walk.py
+          if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\phone_steps.py install
           if ($LASTEXITCODE) { exit 1 }
-          python3 $HOME\.flow3\plugin\install.py remove
-          Start-Sleep 2
-          try { Invoke-WebRequest http://127.0.0.1:8871/icon-180.png -UseBasicParsing | Out-Null; Write-Host 'FAIL the board still runs after remove'; exit 1 } catch { Write-Host 'PASS the board is stopped by remove' }
+          & $py .github\workflows\uninstall_walk.py keep
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item ..\pack-whole\* ..\pack -Force
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\uninstall_walk.py all
+          if ($LASTEXITCODE) { exit 1 }
           exit 0
