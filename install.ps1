@@ -11,12 +11,49 @@ function Install-Flow {
   $flow = if ($env:FLOW3_HOME) { $env:FLOW3_HOME } else { Join-Path $HOME '.flow3' }
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('flow-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
 
-  function Get-First($urls, $file, $sum) {  # the first address that gives the file, unchanged when its fingerprint is known
-    foreach ($u in $urls) {
+  # Whatever takes longer than a moment shows something that moves: in a window the same line again and again, in a log a line now and then
+  $show = @{ live = -not [Console]::IsOutputRedirected; at = [DateTime]::MinValue; wide = 0 }
+  function Show-Moving($text) {
+    $now = [DateTime]::UtcNow
+    if (($now - $show.at).TotalSeconds -lt $(if ($show.live) { 0.25 } else { 5 })) { return }
+    $show.at = $now
+    if ($show.live) { Write-Host ("`r   " + $text.PadRight($show.wide)) -NoNewline; $show.wide = $text.Length } else { Write-Host "   $text" }
+  }
+  function End-Moving { if ($show.live -and $show.wide) { Write-Host ("`r" + ' ' * ($show.wide * 2 + 3) + "`r") -NoNewline }; $show.wide = 0; $show.at = [DateTime]::MinValue }
+  function Wait-Moving($p, $zhText, $enText) {  # until this program ends: -Wait would also wait for the board it starts, which never ends
+    $null = $p.Handle; $t = [Diagnostics.Stopwatch]::StartNew(); $turn = 0
+    while (-not $p.WaitForExit(250)) {
+      $turn++; $s = [int]$t.Elapsed.TotalSeconds
+      Show-Moving ('|/-\'[$turn % 4] + ' ' + $(if ($zh) { "$zhText，已经 $s 秒" } else { "$enText, $s s" }))
+    }
+    End-Moving
+  }
+  function Get-File($url, $file, $least) {  # with a bar; gives up where nothing comes for 20 seconds, or less than $least bytes a second
+    $q = [Net.HttpWebRequest]::Create($url); $q.Timeout = 20000; $q.ReadWriteTimeout = 20000; $q.UserAgent = 'flow'
+    $r = $q.GetResponse(); $in = $null; $out = $null
+    try {
+      $all = $r.ContentLength; $in = $r.GetResponseStream(); $out = [IO.File]::Create($file)
+      $buf = New-Object byte[] 65536; $got = 0L; $t = [Diagnostics.Stopwatch]::StartNew(); $from = 0L; $since = 0.0; $speed = 0.0
+      while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+        $out.Write($buf, 0, $n); $got += $n; $s = $t.Elapsed.TotalSeconds
+        if ($s - $since -ge 15) { $speed = ($got - $from) / ($s - $since); $from = $got; $since = $s; if ($speed -lt $least) { throw 'slow' } }
+        if ($s -gt 0.2) {
+          $v = ($got / $s / 1MB).ToString('0.0'); $mb = ($got / 1MB).ToString('0.0')
+          if ($all -gt 0) { $c = [int](20 * $got / $all); Show-Moving ('[' + '#' * $c + '-' * (20 - $c) + "] $([int](100 * $got / $all))%  $mb / $(($all / 1MB).ToString('0.0')) MB  $v MB/s") }
+          else { Show-Moving "$mb MB  $v MB/s" }
+        }
+      }
+      if ($all -gt 0 -and $got -ne $all) { throw 'cut short' }
+    } finally { if ($out) { $out.Close() }; if ($in) { $in.Close() }; $r.Close(); End-Moving }
+  }
+  function Get-First($urls, $file, $sum) {  # the first address that gives the file at a fair speed, unchanged when its fingerprint is known; else the first at any speed
+    $urls = @($urls)
+    $tries = @($urls | ForEach-Object { , @($_, 200000) }); if ($urls.Count -eq 1) { $tries = @() }
+    foreach ($try in $tries + @($urls | ForEach-Object { , @($_, 0) })) {
       try {
-        Invoke-WebRequest $u -OutFile $file -UseBasicParsing -TimeoutSec 900
+        Get-File $try[0] $file $try[1]
         if (-not $sum -or (Get-FileHash $file -Algorithm SHA256).Hash -eq $sum) { return $true }
-      } catch { }
+      } catch { Say '   这个下载地址不通或太慢，换一个再试' '   This address does not answer or is too slow, trying again' }
     }
     return $false
   }
@@ -39,7 +76,7 @@ function Install-Flow {
   function Reload-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine') }
 
   try {
-    Say '安装 flow，大约 5～10 分钟。' 'Installing flow, about 5 to 10 minutes.'
+    Say '安装 flow，大约 5～10 分钟。下面一直有东西在动，就是还在装；不动了，按一下回车。' 'Installing flow, about 5 to 10 minutes. While something below keeps moving, it is working; if it stops, press Enter.'
     $arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
 
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -49,7 +86,7 @@ function Install-Flow {
       $exe = Join-Path $tmp 'git.exe'
       if (-not (Get-First @("https://github.com/git-for-windows/git/releases/download/$tag/$name", "https://registry.npmmirror.com/-/binary/git-for-windows/$tag/$name") $exe $null)) { throw (&{ if ($zh) { 'Git 下载不下来' } else { 'Git could not be downloaded' } }) }
       if ((Get-AuthenticodeSignature $exe).Status -ne 'Valid') { throw 'the Git installer is not signed as it should be' }
-      Start-Process $exe -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -Wait
+      Wait-Moving (Start-Process $exe -ArgumentList '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES', '/CURRENTUSER' -PassThru) '正在装 Git' 'installing Git'
       Reload-Path
       if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw (&{ if ($zh) { 'Git 没装上' } else { 'Git did not install' } }) }
     }
@@ -91,7 +128,7 @@ function Install-Flow {
     Say '→ 装好看板，接上你电脑里已有的 AI 工具' '→ Setting up the board and the AI tools you already have'
     $log = Join-Path $flow 'install.log'
     $p = Start-Process $python -ArgumentList ('"' + (Join-Path $tmp 'flow\plugin\install.py') + '"') -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-    $null = $p.Handle; $p.WaitForExit()  # only this program: -Wait would also wait for the board it starts, which never ends
+    Wait-Moving $p '正在装' 'setting up'
     if ($p.ExitCode) { Get-Content $log, "$log.err" -Encoding UTF8 -Tail 20; throw (&{ if ($zh) { '安装中途出错了' } else { 'the install stopped with an error' } }) }
     & $python (Join-Path $flow 'plugin\install.py') open
     if ($LASTEXITCODE) { throw (&{ if ($zh) { '看板没有打开' } else { 'the board did not open' } }) }

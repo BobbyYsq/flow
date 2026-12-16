@@ -47,15 +47,22 @@ mac_tools() {  # Apple's own package holds both git and python3
 linux_tools() {
   say "→ 装 Git 和 Python（可能要输一次你的电脑密码）" "→ Installing Git and Python (it may ask for your password)"
   local up=""; [ "$(id -u)" = 0 ] || up=sudo
-  if command -v apt-get >/dev/null; then $up apt-get update -qq && $up apt-get install -y -qq git python3 curl ca-certificates
-  elif command -v dnf >/dev/null; then $up dnf install -y -q git python3 curl
+  if command -v apt-get >/dev/null; then $up apt-get update -q && $up apt-get install -y -q git python3 curl ca-certificates
+  elif command -v dnf >/dev/null; then $up dnf install -y git python3 curl
   elif command -v pacman >/dev/null; then $up pacman -S --noconfirm --needed git python curl
   elif command -v zypper >/dev/null; then $up zypper -n install git python3 curl
   elif command -v apk >/dev/null; then $up apk add git python3 curl
-  fi </dev/tty 2>&1 | tail -3
+  fi </dev/tty 2>&1
   ready || stop "没装上 Git 和 Python（要 3.9 以上）。请先装好它们，再运行同一行命令。" "Git and Python (3.9 or newer) could not be installed. Install them, then run the same line again."
 }
 
+bar() {  # a download he watches
+  if [ -t 2 ]; then curl -fL --progress-bar --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; else get "$1" "$2"; fi; }
+moving() {  # $1: what it is doing; the rest is run, with something that moves until it ends
+  local what="$1" pid s=0; shift; "$@" & pid=$!
+  while kill -0 "$pid" 2>/dev/null; do [ -t 1 ] && printf '\r  %s %s s ' "$what" "$s"; sleep 1; s=$((s+1)); done
+  [ -t 1 ] && printf '\r\033[K'; wait "$pid"
+}
 get() { curl -fsSL --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; }
 
 download() {  # the first place that gives both the version and a whole, unchanged package
@@ -71,7 +78,7 @@ download() {  # the first place that gives both the version and a whole, unchang
       *) zip="$place/flow.zip" ;;
     esac
     say "→ 下载 flow $version" "→ Downloading flow $version"
-    get "$zip" "$TMP/flow.zip" || continue
+    bar "$zip" "$TMP/flow.zip" || continue
     python3 - "$TMP" "$sum" <<'PY' && return
 import hashlib, sys, zipfile
 folder, want = sys.argv[1:]
@@ -97,7 +104,8 @@ main() {
   download
   say "→ 装好看板，接上你电脑里已有的 AI 工具" "→ Setting up the board and the AI tools you already have"
   local home="${FLOW3_HOME:-$HOME/.flow3}"; mkdir -p "$home"
-  if ! python3 "$TMP/flow/plugin/install.py" >"$home/install.log" 2>&1; then
+  put_in() { python3 "$TMP/flow/plugin/install.py" >"$home/install.log" 2>&1; }
+  if ! moving "$(say "正在装" "setting up")" put_in; then
     tail -20 "$home/install.log"; stop "安装中途出错了。" "The install stopped with an error."
   fi
   python3 "$home/plugin/install.py" open || stop "看板没有打开。" "The board did not open."

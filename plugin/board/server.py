@@ -372,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
             e, why = ais_keys.from_page(body)
             return self.send(400, {"error": why["text"], "said": why}) if why else self.send(200, {"result": "ok", "entry": ais.shown(e)})
         if url.path == "/api/account":  # 「AI 账号」: install, sign in, or one real question (module ais-setup)
-            return self.send(200, ais_setup.act(str(body.get("ai") or ""), str(body.get("do") or "")))
+            return self.send(200, ais_setup.pressed(body))
         if url.path == "/api/feedback":  # 「反馈」: his yes or no, his own words, one taken back (module feedback)
             return self.send(200, feedback.act(body))
         if url.path == "/api/update":
