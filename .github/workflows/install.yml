@@ -21,6 +21,7 @@ jobs:
           git archive --prefix=flow/ -o ../pack/flow.zip HEAD
           py=$(command -v python3 || command -v python)
           $py -c "import hashlib;open('../pack/latest','w',newline='\n').write('0.0.0-test\n'+hashlib.sha256(open('../pack/flow.zip','rb').read()).hexdigest()+'\n')"
+          cp -r ../pack ../pack-whole  # update_walk.py leaves a spoilt package behind
           git config --global --unset user.name || true
           git config --global --unset user.email || true
       - name: install (Mac, Linux)
@@ -40,6 +41,7 @@ jobs:
             python3 .github/workflows/phone_steps.py || { cat ../tailscale.log; exit 1; }
           fi
           python3 .github/workflows/uninstall_walk.py keep
+          cp ../pack-whole/* ../pack/
           cat install.sh | bash   # back again, with what was kept
           python3 .github/workflows/uninstall_walk.py all
       - name: install (Windows PowerShell 5.1, no Git, no Python)
@@ -79,6 +81,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           & $py .github\workflows\uninstall_walk.py keep
           if ($LASTEXITCODE) { exit 1 }
+          Copy-Item ..\pack-whole\* ..\pack -Force
           Invoke-Expression $script
           if ($LASTEXITCODE) { exit 1 }
           & $py .github\workflows\uninstall_walk.py all

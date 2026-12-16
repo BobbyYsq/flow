@@ -60,7 +60,10 @@ def clean(everything):
         subprocess.run(["powershell", "-NoProfile", "-Command", "$m = [Environment]::GetEnvironmentVariable('Path', 'User'); "
                         f"[Environment]::SetEnvironmentVariable('Path', (($m -split ';' | Where-Object {{ $_ -and $_ -ne {q(HOME / 'bin')} }}) -join ';'), 'User')"],
                        capture_output=True)
-        line = (f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; foreach ($p in {', '.join(map(q, gone)) or '@()'}) {{ "
+        line = (f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; "
+                # a program still running on flow's own Python keeps its files in use: it ends with flow
+                f"Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith({q(str(home) + os.sep)}, 'OrdinalIgnoreCase') }} | "
+                f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; foreach ($p in {', '.join(map(q, gone)) or '@()'}) {{ "
                 "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p); $i++) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 1 } }")
         subprocess.Popen(["powershell", "-NoProfile", "-Command", line], cwd=Path.home(), creationflags=subprocess.CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
