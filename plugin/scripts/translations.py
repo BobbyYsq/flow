@@ -131,6 +131,12 @@ def flow_files():
     return {**PLUGIN_DOCS, **{SKILL + f.parent.name: f"skills/{f.parent.name}/SKILL.md" for f in sorted(skills.glob("*/SKILL.md"))}}
 
 
+def flow_file(doc):
+    """The path in the plugin of one of flow's own files, None for a project's document (asked for every document of a
+    list: the skills folder is only looked at for an id that can be flow's)."""
+    return flow_files().get(doc) if doc in PLUGIN_DOCS or doc.startswith(SKILL) else None
+
+
 def ai_files(files):
     """Of flow's own files, the ones an AI reads: the rules page, the chat rules, the skills (not principles.md)."""
     return {k: v for k, v in files.items() if k in (RULES, CHAT_RULES) or k.startswith(SKILL)}
@@ -141,8 +147,8 @@ path_of = documents.path_of
 
 def source(root, doc):
     """The original a translation is made from (an installed copy keeps flow's originals apart: render())."""
-    if doc in flow_files():
-        rel = flow_files()[doc]
+    rel = flow_file(doc)
+    if rel:
         return PLUGIN / ORIGINALS / rel if (PLUGIN / ORIGINALS / rel).is_file() else PLUGIN / rel
     return Path(root) / path_of(doc)
 
@@ -150,13 +156,13 @@ def source(root, doc):
 def rel(doc):
     """A translation's path inside its language's folder: the source's path (flow's own: in the plugin), and a PDF's
     as a web page beside it (a PDF's words cannot be put back into its pages)."""
-    r = flow_files().get(doc) or path_of(doc)
+    r = flow_file(doc) or path_of(doc)
     return r + ".html" if r.lower().endswith(".pdf") else r
 
 
 def base(root, doc):
     """Where the language folders of a document's translations are: this computer's for flow's own, else the project's."""
-    return HOME / "translations" if doc in flow_files() else Path(root) / "flow" / "translations"
+    return HOME / "translations" if flow_file(doc) else Path(root) / "flow" / "translations"
 
 
 def target(root, doc, lang):
@@ -182,12 +188,10 @@ def record(folder):
 
 def languages(root, doc):
     """{language: {"stale": bool}} for the translations of one document."""
-    out = {}
-    src, b = fingerprint(source(root, doc)), base(root, doc)
-    for d in sorted(b.iterdir()) if b.is_dir() else ():
-        if (d / rel(doc)).is_file():
-            out[d.name] = {"stale": record(d).get(rel(doc)) != src}
-    return out
+    b, r = base(root, doc), rel(doc)
+    has = [d for d in sorted(b.iterdir()) if (d / r).is_file()] if b.is_dir() else []
+    src = fingerprint(source(root, doc)) if has else ""
+    return {d.name: {"stale": record(d).get(r) != src} for d in has}
 
 
 def langs_at(root, doc, v):

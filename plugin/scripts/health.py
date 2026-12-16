@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from health_cards import class_kinds, class_rows, count, field, module_classes, owners_of, tracked, uses_of, verdict
+from health_cards import class_kinds, class_rows, count, field, module_classes, owners_of, tracked, uses_of, verdict, waits
 from health_code import CODE, VENDOR, calls, cycles, dups, ext_of, lines_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
@@ -52,7 +52,7 @@ def measure(root, files=None):
         for mid, card in cards.items():
             out["modules"][mid] = {"declared": sorted(uses_of(card)), "actual": {}, "lines": 0, "files": 0, "oversize": [],
                                    "unread": [], "broken": field(card, "state").startswith("broken"),
-                                   "fits": verdict(field(card, "fits")), "gap": field(card, "gap")}
+                                   "fits": verdict(field(card, "fits")), "gap": field(card, "gap"), "waits": waits(card)}
         for f in files:
             owners = mod_of.get(f, set())
             if not owners:
@@ -138,6 +138,11 @@ def label(h):
         c["reasons"] = [w for _, w in r]
         c["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
     return h
+
+
+def who(x):
+    """Who settles a module's or class's problem: "" (no problem), "owner" (its card says what waits for his decision), "ai"."""
+    return "" if x["label"] != "problem" else "owner" if x["waits"] else "ai"
 
 
 def broken_principles(gap):
@@ -279,7 +284,7 @@ def main():
     bad = {k: v for k, v in [*h["modules"].items(), *h["classes"].items()] if v.get("label") != "ok"}
     print(f"\nlabels: {len(bad)} modules or classes not ok")
     for k, v in bad.items():
-        print(f"  {k}: {v['label']}: {', '.join(v['reasons'])}")
+        print(f"  {k}: {v['label']}: {', '.join(v['reasons'])}" + {"": "", "ai": "; yours to repair", "owner": f"; waits for the owner: {v['waits']}"}[who(v)])
     print("\ncalls between modules (principle 3: a module uses only what its card's uses: names):")
     for mid, m in h["modules"].items():
         for other, where in m["extra"].items():

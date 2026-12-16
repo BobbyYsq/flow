@@ -7,7 +7,7 @@ import {KIND_VIEWS, loadChat, loadProject, render} from "./page.js";
 import {adoptChat, chatView} from "./overview.js";
 import {closeSheet, sheet} from "./sheets.js";
 import {KINDS, setTab} from "./events.js";
-import {outputRows, outputs} from "./files.js";
+import {listPage, outRow, outputs} from "./files.js";
 import {viewFile} from "./viewer.js";
 
 const P=()=>S.proj||{};
@@ -19,7 +19,7 @@ function chatRows(){const all=P().chats||[],C=all.filter(c=>!c.hidden),H=all.fil
 /* the page itself (phone: a screen of its own; computer: the right-hand column) */
 function body(){const p=P();
   return `<div class="large">${esc(p.name||"")}</div>
-  ${p.about?.trim()?`<button class="cp-about md" data-cp="about">${md(p.about)}</button>`:`<button class="cp-about cp-ph" data-cp="about">${tr("写一段说明：这个项目是用来聊什么的")}</button>`}
+  ${p.about?.trim()?`<button class="cp-about md" data-cp="about">${md(p.about,true)}</button>`:`<button class="cp-about cp-ph" data-cp="about">${tr("写一段说明：这个项目是用来聊什么的")}</button>`}
   <div class="cp-btns"><button data-cp="instructions"><b>${tr("指令")}</b><span>${p.instructions?.trim()?tr("已写"):tr("未写")}</span></button><button data-cp="files"><b>${tr("文件")}</b><span>${tr("{n} 个",{n:(p.outputs||[]).length+(p.files||[]).length})}</span></button><button data-cp="memory"><b>${tr("记忆")}</b><span>${tr("{n} 条",{n:(p.memory||"").split("\n").filter(l=>l.trim().startsWith("-")).length})}</span></button></div>
   <div class="sec">${tr("最近")}</div>${chatRows()}`}
 function page(){const name=P().name||"";
@@ -49,11 +49,11 @@ function openDocSheet(which){const [title,why]=DOCS[which];
         if(r.result!=="ok")throw new Error(r.result);await loadProject();closeSheet();toast(tr("已保存"))}catch(err){toast(err.message);e.target.disabled=false}}})}
 /* the files he put in: open one, take one out, put more in (only kinds the AI answering now can read, as attachments) */
 const size=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
-function filesHTML(){const F=P().files||[],O=outputs().length;
-  return (O?`<div class="sec">${tr("输出文件")}</div>`+outputRows()+`<div class="sec">${tr("你放的")}</div>`:"")+(F.length?`<div class="group">`+F.map(f=>`<div class="row"><button class="main cp-left" data-cpopen="${esc(f.name)}"><div class="t" style="overflow-wrap:anywhere">${esc(f.name)}</div><div class="s">${esc(size(f.size)+" · "+ago(f.t))}</div></button><button class="btn plain cp-rm" data-cprm="${esc(f.name)}">${tr("移除")}</button></div>`).join("")+`</div>`
-    :`<div class="empty">${tr("还没有文件。")}</div>`)+`<button class="btn" data-cpadd>＋ ${tr("放进文件")}</button>`}
+const fileRow=f=>`<div class="row"><button class="main cp-left" data-cpopen="${esc(f.id)}"><div class="t" style="overflow-wrap:anywhere">${esc(f.id)}</div><div class="s">${esc(size(f.size)+" · "+ago(f.t))}</div></button><button class="btn plain cp-rm" data-cprm="${esc(f.id)}">${tr("移除")}</button></div>`;
+const drawers=()=>[{id:"output",name:tr("输出文件"),items:outputs(),row:outRow},{id:"put",name:tr("你放的"),items:(P().files||[]).map(f=>({...f,id:f.name,path:f.name})),row:fileRow,empty:tr("还没有文件。")}];
+const filesHTML=()=>listPage("chatfiles",drawers)+`<button class="btn" data-cpadd>＋ ${tr("放进文件")}</button>`;
 function openFiles(){
-  sheet(tr("文件"),`<div class="large">${tr("文件")}</div><div class="explain" style="margin-top:0">${tr("你放进来的资料，这个项目里的对话都能读，只能放 AI 看得了的种类。AI 给你做的东西在「输出文件」里，最新的在上。")}</div><div id="cpfiles">${filesHTML()}</div>`,sh=>{
+  sheet(tr("文件"),`<div class="large">${tr("文件")}</div><div class="explain" style="margin-top:0">${tr("你放进来的资料，这个项目里的对话都能读，只能放 AI 看得了的种类。AI 给你做的东西在「输出文件」里。")}</div><div id="cpfiles">${filesHTML()}</div>`,sh=>{
     const redraw=async()=>{await loadProject();$("#cpfiles",sh).innerHTML=filesHTML()};
     sh.addEventListener("click",async e=>{const t=e.target.closest("[data-cpopen],[data-cprm],[data-cpadd]");if(!t)return;const d=t.dataset;
       if(d.cpopen)return viewFile("chat-file",d.cpopen,d.cpopen);

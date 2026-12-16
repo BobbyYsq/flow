@@ -29,6 +29,10 @@ TEXT = (".md", ".markdown", ".html", ".htm", ".txt", ".docx", ".pdf")  # documen
 WORDS = (".md", ".markdown", ".html", ".htm", ".txt")  # of those, the ones the page shows from their text (the others it draws from the file)
 PICTURES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
             ".svg": "image/svg+xml"}  # the pictures a document can carry: listed under it, put into it when shown or kept
+TABLES = (".csv", ".tsv", ".xlsx", ".xls", ".pptx", ".ppt", ".doc")  # documents too: tables, slides, old Word
+MEDIA = (".mp3", ".m4a", ".wav", ".mp4", ".mov", ".webm")
+OUTWARD = "flow/outward.md"  # which files are for others, as the project's AI judged: one path (a file or a folder) per "- " line
+FOR_AIS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "SKILL.md")  # instructions to AIs, not documents of his
 HISTORY = 60  # versions listed for one document, newest first
 
 
@@ -38,6 +42,61 @@ def files_in(root, folder):
         return []
     return sorted(str(f.relative_to(root)) for f in (root / folder).rglob("*")
                   if f.is_file() and not any(x.startswith(".") for x in f.relative_to(root).parts))
+
+
+_TIMES = {}
+
+
+def changed(root):
+    """A function path -> when that file last changed: its newest commit (a copied or cloned project gives every file
+    the day of the copy), or the file's own time while it has changes not committed yet, or outside git."""
+    root = Path(root)
+    head = git(root, "rev-parse", "HEAD").strip()
+    if _TIMES.get(str(root), ("",))[0] != head or not head:
+        times, t = {}, 0
+        for line in git(root, "-c", "core.quotepath=off", "log", "--format=@%ct", "--name-only", "--no-renames").splitlines() if head else []:
+            if re.fullmatch(r"@\d+", line):
+                t = int(line[1:])
+            elif line:
+                times.setdefault(line, t)
+        _TIMES[str(root)] = (head, times)
+    times = _TIMES[str(root)][1]
+    dirty = {x[3:] for x in git(root, "status", "--porcelain", "-z", "-uno", "--no-renames").split("\0")}
+    return lambda path: times[path] if path in times and path not in dirty else (root / path).stat().st_mtime
+
+
+def outward(root):
+    """The paths of the documents for others: what flow/outward.md names (the AI's judgment), else README and docs/.
+    Only kinds he can read, look at or listen to: no program file, no leftovers of one."""
+    root = Path(root)
+    try:
+        names = re.findall(r"^\s*[-*]\s+`?([^`\n（]+?)`?\s*(?:（.*)?$", (root / OUTWARD).read_text(encoding="utf-8"), re.M)  # not shown to him
+    except OSError:
+        names = ["README.md", "docs"]
+    out = []
+    for n in names:
+        n = n.strip().strip("/")
+        inside = (root / n).resolve().is_relative_to(root.resolve())
+        out += [] if not inside else [n] if (root / n).is_file() else files_in(root, n)
+    return [p for p in dict.fromkeys(out) if p.lower().endswith((*TEXT, *TABLES, *PICTURES, *MEDIA))]
+
+
+def rest(root):
+    """Every other document of the project, wherever it sits: the kinds of TEXT and TABLES among the files git knows
+    or would take (nothing ignored), without flow's own records, what docs() lists, and instructions to AIs. A big
+    project has over a thousand, so the board asks for these only when he opens Documents."""
+    root = Path(root)
+    listed = {d["path"] for d in docs(root)}
+    names = git(root, "ls-files", "-z", "-co", "--exclude-standard").split("\0")
+    when = changed(root)
+    return [{"id": p, "path": p, "group": "rest", "text": is_text(p), "t": when(p)} for p in sorted(set(names))
+            if p.lower().endswith((*TEXT, *TABLES)) and p not in listed and not p.startswith(("flow/", OUTPUT + "/"))
+            and p.split("/")[-1] not in FOR_AIS and (root / p).is_file() and not (root / p).is_symlink()]
+
+
+def has(root, doc):
+    """Whether doc is one of his documents, by the id the lists give it: what the board may open."""
+    return any(d["id"] == doc for d in docs(root)) or any(d["id"] == doc for d in rest(root))
 
 
 def path_of(doc):
@@ -53,33 +112,34 @@ def is_text(doc):
 def docs(root):
     """His documents (the board's pages only draw what this says):
     group: the version history (CHANGELOG.md, shown first), what AIs made for him (output: output/, newest first),
-    the agreed records (agreed) or the documents for others (outward: README and docs/);
+    the agreed records (agreed) or the documents for others (outward()); every other one is in rest();
     text: made to be read as words (is_text); flow: one of flow's own documents (it lives in the plugin);
-    t: when it last changed (files in the project).
+    t: when it last changed (changed()).
     A document for others carries the pictures beside it: pictures in the same folder as one or more documents in
     words belong to them (pics on the document, of on the picture) and are not listed on their own; a picture in a
     folder without one is a document by itself. What AIs made for him is each one thing on its own."""
     root = Path(root)
+    when = changed(root)
     out = [{"id": "CHANGELOG.md", "path": "CHANGELOG.md", "group": "history"}] if (root / "CHANGELOG.md").is_file() else []
-    out += sorted(({"id": p, "path": p, "group": "output"} for p in files_in(root, OUTPUT)), key=lambda d: -(root / d["path"]).stat().st_mtime)
+    out += sorted(({"id": p, "path": p, "group": "output"} for p in files_in(root, OUTPUT)), key=lambda d: -when(d["path"]))
     out += [{"id": k, "path": v, "group": "agreed"} for k, v in AGREED.items() if (root / v).is_file()]
     out += [{"id": k, "path": v, "group": "agreed", "flow": True} for k, v in PLUGIN_DOCS.items()]
-    outward = [{"id": p, "path": p, "group": "outward"} for p in (["README.md"] if (root / "README.md").is_file() else []) + files_in(root, "docs")]
+    others = [{"id": p, "path": p, "group": "outward"} for p in outward(root)]
     texts = {}
-    for d in outward:
+    for d in others:
         if is_text(d["id"]):
             texts.setdefault(str(Path(d["path"]).parent), []).append(d["id"])
-    for d in outward:
+    for d in others:
         folder = str(Path(d["path"]).parent)
         if Path(d["path"]).suffix.lower() in PICTURES and texts.get(folder):
             d["of"] = texts[folder]
         elif d["id"] in texts.get(folder, []):
-            d["pics"] = [x["id"] for x in outward if str(Path(x["path"]).parent) == folder and Path(x["path"]).suffix.lower() in PICTURES]
-    out += outward
+            d["pics"] = [x["id"] for x in others if str(Path(x["path"]).parent) == folder and Path(x["path"]).suffix.lower() in PICTURES]
+    out += others
     for d in out:
         d["text"] = is_text(d["id"])
         if not d.get("flow"):
-            d["t"] = (root / d["path"]).stat().st_mtime
+            d["t"] = when(d["path"])
     return out
 
 

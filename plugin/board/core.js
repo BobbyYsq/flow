@@ -82,13 +82,24 @@ export function pill(state,map=STATE){const [t,c]=map[state]||[state||"—","p-g
 export function bar(k){if(!k.total)return"";const p=Math.round(100*Math.min(k.done,k.total)/k.total);return `<div class="bar" aria-label="${p}%"><i style="width:${p}%"></i></div><div class="s" style="font-size:12px;margin-top:4px">${tr("第 {a} / {b} 步",{a:k.done,b:k.total})}</div>`}
 export function seg(items,on,attr,style){const i=Math.max(0,items.findIndex(([k])=>k===on));
   return `<div class="seg" style="--n:${items.length};--i:${i};${style||""}"><span class="thumb"></span>`+items.map(([k,t])=>`<button class="${k===on?"on":""}" ${attr}="${esc(k)}">${esc(t)}</button>`).join("")+`</div>`}
+/* text to the clipboard, true when it got there: the browser's clipboard where it allows (https, localhost), else the
+   old select-and-copy (the board's plain http address), inside the open sheet when there is one */
+export async function copyText(text){
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}}catch(_){}
+  const t=document.createElement("textarea");t.value=text;t.setAttribute("readonly","");t.style.cssText="position:fixed;top:0;left:0;opacity:0";
+  ([...document.querySelectorAll(".sheet")].pop()||document.body).append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch(_){}t.remove();return ok}
+export const copyFailed=()=>toast(tr("没复制上，长按文字自己选吧"));
 /* ---------- markdown (small, safe) ---------- */
 /* a picture in markdown shows only when it is in the text itself (boarddata.with_pictures put it there) or on https */
 function inline(s){return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<i>$2</i>").replace(/!\[([^\]]*)\]\((data:image\/[\w.+-]+;base64,[\w+/=]+|https:[^)\s]+)\)/g,'<img src="$2" alt="$1" style="max-width:100%">').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')}
-export function md(src){
+/* text between two lines of ``` (or ~~~): wrapped, never wider than the screen, with a copy button that gives exactly
+   what stands between them. plain: without the button, where a tap cannot reach it (the viewer's canvas, a kept file) */
+const boxed=(lines,plain)=>{const pre=`<pre><code>${esc(lines.join("\n"))}</code></pre>`;return plain?pre:`<div class="cbox"><button class="cbcopy" data-cbcopy>${tr("复制")}</button>${pre}</div>`};
+export function md(src,plain){
   const L=String(src||"").replace(/\r/g,"").split("\n");let h="",i=0;
   while(i<L.length){const l=L[i];
-    if(/^\s*```/.test(l)){let b=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))b.push(L[i++]);i++;h+=`<pre><code>${esc(b.join("\n"))}</code></pre>`;continue}
+    const f=l.match(/^(\s*)(`{3,}|~{3,})(?!.*`)/);  /* it ends at a line of the same marks, at least as many: text about ``` stays whole */
+    if(f){const b=[],end=new RegExp(`^\\s*${f[2][0]}{${f[2].length},}\\s*$`),indent=new RegExp(`^\\s{0,${f[1].length}}`);i++;while(i<L.length&&!end.test(L[i]))b.push(L[i++].replace(indent,""));i++;h+=boxed(b,plain);continue}
     if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){h+="<hr>";i++;continue}
     let m=l.match(/^(#{1,4})\s+(.*)/);if(m){const n=Math.min(m[1].length+0,3);h+=`<h${n}>${inline(m[2])}</h${n}>`;i++;continue}
     if(/^\s*\|/.test(l)&&i+1<L.length&&/^\s*\|?\s*:?-{2,}/.test(L[i+1])){const row=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
@@ -97,7 +108,7 @@ export function md(src){
     if(/^\s*[-*]\s+/.test(l)){h+="<ul>";while(i<L.length&&/^\s*[-*]\s+/.test(L[i]))h+=`<li>${inline(L[i++].replace(/^\s*[-*]\s+/,""))}</li>`;h+="</ul>";continue}
     if(/^\s*\d+[.)]\s+/.test(l)){h+="<ol>";while(i<L.length&&/^\s*\d+[.)]\s+/.test(L[i]))h+=`<li>${inline(L[i++].replace(/^\s*\d+[.)]\s+/,""))}</li>`;h+="</ol>";continue}
     if(!l.trim()){i++;continue}
-    let p=[];while(i<L.length&&L[i].trim()&&!/^(#|\s*```|\s*[-*]\s|\s*\d+[.)]\s|\s*\||\s*(-{3,}|\*{3,}|_{3,})\s*$)/.test(L[i]))p.push(L[i++]);
+    let p=[];while(i<L.length&&L[i].trim()&&!/^(#|\s*(```|~~~)|\s*[-*]\s|\s*\d+[.)]\s|\s*\||\s*(-{3,}|\*{3,}|_{3,})\s*$)/.test(L[i]))p.push(L[i++]);
     if(!p.length)p.push(L[i++]);h+=`<p>${p.map(inline).join("<br>")}</p>`}
   return h}
 /* ---------- drawing the page ----------

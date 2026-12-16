@@ -8,3 +8,4 @@ links: <other classes it works with that are not its parent, each with how, e.g.
 instances: <every concrete thing of this kind in the project (file, record, config entry…), comma-separated>
 fits: yes
 gap: <if fits is no: which instances break which rule, the owner's language; else ->
+waits: <as on a module card: what the owner must decide before the fault can be repaired; else ->

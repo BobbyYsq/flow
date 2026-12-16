@@ -1,7 +1,7 @@
 /* 「在手机上用」: from this computer to his phone in a few steps, each shown only when it is his turn (the computer says
    which: /api/remote, module remote). While the page is open it asks again every few seconds, so it moves on by itself
    when he has signed in, agreed, or added the phone. */
-import {$, api, ask, esc, said, toast, tr} from "./core.js";
+import {$, api, ask, copyFailed, copyText, esc, said, toast, tr} from "./core.js";
 import {SH, sheet} from "./sheets.js";
 const PHONE="https://tailscale.com/download";  /* Tailscale's own page: an iPhone is sent to the App Store, Android to Google Play */
 const APK="https://pkgs.tailscale.com/stable/tailscale-android-universal-latest.apk";  /* the same app from Tailscale itself, for phones without Google Play */
@@ -39,7 +39,7 @@ export async function openRemote(){
   let s;try{s=await api("/api/remote")}catch(e){return toast(e.message)}
   let timer=0,busy=false;const title=tr("在手机上用");
   const bind=el=>{
-    el.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.dataset.cp).then(()=>toast(tr("已复制")),()=>toast(tr("没复制成，长按上面的字自己复制"))));
+    el.querySelectorAll("[data-cp]").forEach(b=>b.onclick=async()=>await copyText(b.dataset.cp)?toast(tr("已复制")):copyFailed());
     const show=$("#rshow",el);if(show)show.onclick=async()=>{try{const r=await api("/api/remote",{do:"address"});$("#rqr",el).innerHTML=await code(r.url)}catch(e){toast(e.message)}};
     const out=$("#rout",el);if(out)out.onclick=async()=>{if(!await ask(tr("所有设备都要重新输密码，包括这一台。"),tr("全部退出"),true))return;try{await api("/api/remote",{do:"signout"})}catch(e){return toast(e.message)}location.reload()};
     const go=$("#rgo",el);if(go)go.onclick=async()=>{busy=true;go.disabled=true;go.textContent=go.dataset.do==="install"?tr("正在下载、安装，约 1～3 分钟…"):tr("请稍等…");

@@ -1,6 +1,6 @@
 /* 「反馈」: what goes wrong with flow, sent to its makers (module feedback). Asked once on the home page; his own words
    any time; every note is seen here before and after it goes. The page's own errors become notes too. */
-import {$, api, ago, esc, S, toast, tr} from "./core.js";
+import {$, api, ago, copyFailed, copyText, esc, S, toast, tr} from "./core.js";
 import {sheet} from "./sheets.js";
 import {loadHome} from "./page.js";
 const PROMISE=()=>tr("只发 flow 的问题，不发代码和聊天，随时能关。");
@@ -31,8 +31,7 @@ function body(d){const w=waiting(d),gone=d.notes.filter(n=>n.state!=="waiting");
       <div class="explain">${!d.open?tr("作者的收件地址还没开通，先存在这台电脑上。"):d.on?tr("过几分钟自动发；网络不通就过一会儿再试。"):tr("你没打开自动发，这些只留在这台电脑上。")}</div>
       ${d.open&&(d.on||w.some(n=>n.source==="owner"))?`<button class="btn plain" id="fbagain">${tr("现在发")}</button>`:""}<button class="btn plain" id="fbcopy">${tr("复制出来，用微信发")}</button>`:"")+
     (gone.length?`<details class="more"><summary><div class="sec"><span>${tr("发出去的 {n} 条",{n:gone.length})}</span><span class="chev">›</span></div></summary><div class="group">${gone.map(n=>row(n)).join("")}</div></details>`:"")}
-function copy(text){const old=()=>{const t=document.createElement("textarea");t.value=text;(document.querySelector(".sheet")||document.body).append(t);t.select();const ok=document.execCommand("copy");t.remove();return ok};
-  const said=ok=>toast(ok?tr("复制好了"):tr("没复制上，长按文字自己选吧"));navigator.clipboard?.writeText?navigator.clipboard.writeText(text).then(()=>said(true),()=>said(old())):said(old())}
+const copy=async text=>await copyText(text)?toast(tr("复制好了")):copyFailed();
 /* an error of the page itself: said once a visit; the same one again is the same note */
 const told=new Set();
 function pageError(e){const t=[e?.message||String(e),...String(e?.stack||"").split("\n").map(l=>l.replace(/https?:\/\/[^/]+/,"").trim())].join("\n").slice(0,1500);

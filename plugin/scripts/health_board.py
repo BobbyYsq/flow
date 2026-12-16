@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import flowhome
-from health import RULERS, at, broken_principles, measure, numbers, reason
+from health import RULERS, at, broken_principles, measure, numbers, reason, who
 
 def tags(root, n=6):
     """The newest n version tags on this computer (the versions he accepted), newest first."""
@@ -191,12 +191,14 @@ def board(root, stamp="", rules="", explain=""):
         if cid in new_roots:
             x["reasons"] = x["reasons"] + [reason("新加的根类")]
             x["label"] = "warn" if x["label"] == "ok" else x["label"]
+        x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
         classes[cid] = x
     now = numbers({**h, "classes": classes})
     ex = explained(explain)
     return {"modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
                               "extra": {k: v[:3] for k, v in m["extra"].items()}, "matches": m["matches"],
                               "unread": m["unread"], "label": m["label"], "reasons": m["reasons"],
+                              "waits": m["waits"], "who": who(m),
                               "checks": checks(mid, m, h)}
                         for mid, m in h["modules"].items()},
             "classes": classes, "cycles": h["cycles"], "dups": h["dups"][:20],

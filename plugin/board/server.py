@@ -52,7 +52,7 @@ from chatlog import chat_entries, log_append  # noqa: E402
 from home import (IMAGES, UPLOAD_COUNT, UPLOAD_DAYS, UPLOAD_MAX, add_project as home_add_project, project_key, set_web, cleaner, drop_ai, efforts, models, project,  # noqa: E402
                   projects, remove_project, roles, save_upload, set_role, session, shown_name, token,
                   upload_path)
-from boarddata import (BOARD, ai_states, doc as doc_text, doc_file, home_data, langs, language_preview, project_data,  # noqa: E402
+from boarddata import (BOARD, ai_states, doc as doc_text, doc_file, home_data, langs, language_preview, project_data, project_files,  # noqa: E402
                        version, board_words)
 from msg import msg  # noqa: E402
 
@@ -90,14 +90,14 @@ ROLES = ("developer", "checker")
 def his_file(kind, pid, f):
     """One of his files by what the page calls it, or None: an attachment he sent (file), a file he put into a chat
     project (chat-file), one of his documents exactly as the document list names it, made by an AI for him (output/)
-    or written for others (README, docs/) (doc)."""
+    written for others, or any other document of the project (doc)."""
     if kind == "file":
         return upload_path(pid, f) if project(pid) else None
     if kind == "chat-file":
         return chatproj.file_path(pid, f) if chatproj.is_chat(pid) else None
     if kind == "doc-file":
         p = project(pid)
-        ok = p and f in {d["id"] for d in documents.docs(p["path"]) if not d.get("flow")}
+        ok = p and f not in documents.PLUGIN_DOCS and documents.has(p["path"], f)
         return Path(p["path"]) / f if ok else None
     return None
 
@@ -213,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
             p = project(pid)
             d = q.get("d", [""])[0]
             lang, v = q.get("lang", [""])[0], q.get("v", [""])[0]
-            if not p or d not in {x["id"] for x in documents.docs(p["path"])} or (v and not documents.version_ok(v)):
+            if not p or not documents.has(p["path"], d) or (v and not documents.version_ok(v)):
                 return self.send(404, {"error": "no such doc"})
             return self.send(200, doc_text(p["path"], d, lang, v))
         if url.path == "/api/versions":  # a document's versions, newest first
@@ -246,8 +246,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ais": ai_states()})
         if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
             return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
-        about = {"/api/accounts": ais_setup.accounts, "/api/feedback": feedback.page, "/api/update": update.about, "/api/uninstall": uninstall.about}.get(url.path)
-        if about:  # a settings page whose module says it all
+        about = {"/api/files": lambda: {"files": project_files(pid)}, "/api/accounts": ais_setup.accounts, "/api/feedback": feedback.page, "/api/update": update.about, "/api/uninstall": uninstall.about}.get(url.path)
+        if about:  # a page whose module says it all
             return self.send(200, about())
         if url.path == "/api/backup":
             return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})

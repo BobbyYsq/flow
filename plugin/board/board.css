@@ -36,6 +36,12 @@ input,textarea,select{font:inherit;color:var(--text)}
 .group{background:var(--card);border-radius:10px;margin:0 16px;overflow:hidden}
 .row{display:flex;align-items:center;gap:12px;padding:11px 16px;min-height:44px;position:relative;width:100%;text-align:left;transition:background-color .25s}
 .row.more{color:var(--blue);font-size:15px}
+.hwhy{font-size:14px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+/* the one list of files (files.js): search and order on top, drawers that fold */
+.ltools{margin:4px 16px 0}.lq{width:100%;box-sizing:border-box;border:0;border-radius:10px;background:var(--fill);color:var(--text);font-size:16px;padding:10px 12px;outline:none;-webkit-appearance:none}.ltools .filters{margin:10px 0 0;padding:0}
+.lhead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 20px 8px;margin-top:14px;min-height:44px;box-sizing:border-box}.lhead .chev{flex:none;transition:transform .2s}.lhead[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.lhead .ln{flex:1;min-width:0;font-size:17px;font-weight:600;overflow-wrap:anywhere}.lhead .lc{color:var(--sub);font-size:15px}.lhead:active{opacity:.6}
+.lsub .lhead{margin-top:0;padding-left:32px}.lsub .ln{font-size:15px;font-weight:400}
 .secbtn{background:none;border:0;padding:0;font:inherit;font-size:15px;color:var(--blue)}.secbtn:active{opacity:.5}
 .prow-edit{gap:12px}.minus{flex:none;width:22px;height:22px;border-radius:50%;background:var(--red);border:0;padding:0;display:flex;align-items:center;justify-content:center;animation:popin .25s var(--ease)}
 .minus i{display:block;width:10px;height:2px;border-radius:1px;background:#fff}.minus:active{opacity:.6}.prow-edit .s{overflow-wrap:anywhere}
@@ -44,6 +50,7 @@ input,textarea,select{font:inherit;color:var(--text)}
 .lgp[aria-pressed="false"] .ck{background:none;border-color:var(--gray);color:transparent}.lgp[aria-pressed="false"] .main{opacity:.55}.row[hidden]{display:none}
 button.row:active,label.row:active,.kcard:active,button.needs:active,.card:active{background:var(--press);transition:none}
 .row+.row::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--line)}
+.swrow+.swrow>.row::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--line)}
 .row .main{flex:1;min-width:0}
 .row .t{font-size:17px;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .row .s{font-size:14px;color:var(--sub);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -153,7 +160,9 @@ html{touch-action:manipulation}  /* no double-tap zoom: iOS ignores user-scalabl
 .md th,.md td{border:.5px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;min-width:6em;max-width:22em;overflow-wrap:normal;word-break:normal}
 .md th{background:var(--fill)}
 .md code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--fill);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
-.md pre{background:var(--fill);padding:10px;border-radius:8px;overflow-x:auto;font-size:13px}
+.md pre{background:var(--fill);padding:10px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.cbox{background:var(--fill);border-radius:8px;margin:8px 0}.cbox pre{background:none;margin:0;padding-top:0}
+.cbcopy{display:block;margin-left:auto;padding:8px 12px;font-size:13px;color:var(--blue)}.cbcopy:active{opacity:.5}
 .md pre code{background:none;padding:0}
 .md ul,.md ol{padding-left:22px;margin:.4em 0}.md hr{border:0;border-top:.5px solid var(--line);margin:.8em 0}
 .kv{display:grid;grid-template-columns:72px 1fr;gap:8px 12px;font-size:15px}

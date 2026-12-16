@@ -15,6 +15,7 @@ The owner accepts work by trying it, not by reading code. A handback that says "
 5. Show it to the owner, one screen.
 
 ## Next
+Nothing `queued` → the project's other faults: run the ruler on the whole project and do as the rules say under "Who repairs a fault, and when" (one short plan for what you can repair, what waits for the owner named apart; nothing to repair: say nothing).
 A task is `queued` → open skill `do` for the one with the lowest `queue:` now, without waiting for acceptance (rules: tasks are built one at a time, in turn); acceptance of this one is handled when it comes.
 The owner accepts (accept, yes, fine; 收、好、可以) → merge per `flow/how-we-build.md` and push `develop` as backup (rules, Backup; pushing `main` or tags, or releasing, needs the owner's approval), header `state: done`, update `flow/overview.md`, module cards `state: ok`. Then record a version, so the owner can always see which version is in use and what each one brought:
 - `CHANGELOG.md` at the project root (no file yet, or no version section in it yet: write the whole history first, as skill `setup` says). Move the lines under `## 还没收进版本的` into a new section `## <x.y.z> · <date> · 已收` (accepted) on top, with 2–4 lines on what the owner can now do or see, and `任务：<task-id>`.

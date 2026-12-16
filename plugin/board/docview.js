@@ -8,9 +8,10 @@
 import {S, LANGS, api, ask, docName, esc, md, myLang, toast, tr} from "./core.js";
 import {DRAW, PHONE, bytes, give, kindOf, script, show, viewFile} from "./viewer.js";
 import {sayTo, sayWhy} from "./say.js";
+import {loadOthers, others} from "./files.js";
 
 const enc=encodeURIComponent,base=f=>(f||"").split("/").pop();
-const docOf=id=>(S.proj?.docs||[]).find(x=>x.id===id);
+const docOf=id=>[...(S.proj?.docs||[]),...others()].find(x=>x.id===id);
 const fileUrl=(id,lang,v)=>`/api/doc-file?p=${enc(S.pid)}&f=${enc(id)}${lang?"&lang="+enc(lang):""}${v?"&v="+enc(v):""}`;
 const getDoc=(id,lang,v)=>api(`/api/doc?p=${enc(S.pid)}&d=${enc(id)}&lang=${enc(lang||"")}${v?"&v="+enc(v):""}`);
 const day=t=>{const d=new Date(t*1000),z=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`};
@@ -77,7 +78,7 @@ async function keep(el,d,st){const steps=el.querySelector(".vsteps"),go=el.query
   try{const want=st.lang===d.own?"":st.lang;
     if(want&&!has(d,st.doc).includes(want)){steps.innerHTML=line("①",tr("AI 翻译中…"),1)+line("②",tr("生成文件"))+line("③",tr("好了 · 存下来"));
       if(!await translate(d,want))return steps.innerHTML="";
-      await until(()=>{const l=docOf(d.id)?.langs?.[want];return l&&!l.stale},el);
+      await until(()=>{if(d.group==="rest")loadOthers(true);const l=docOf(d.id)?.langs?.[want];return l&&!l.stale},el);
       if(!el.isConnected)return}
     steps.innerHTML=(want&&steps.innerHTML?line("①",tr("翻好了")):"")+line(want&&steps.innerHTML?"②":"①",tr("生成文件…"),1);
     const r=await getDoc(d.id,want,st.v),file=await make(d,r,st.f);
@@ -102,7 +103,7 @@ async function make(d,r,f){const title=docName(d).replace(/\.[a-z0-9]{1,5}$/i,""
 /* one web page with everything inside it, drawn as the viewer draws the kind */
 async function pageFor(title,kind,r,url){
   if(kind==="page")return r.text;
-  if(kind==="md")return pageOf(title,md(r.text));
+  if(kind==="md")return pageOf(title,md(r.text,true));
   if(kind==="plain")return pageOf(title,`<pre style="white-space:pre-wrap">${esc(r.text)}</pre>`);
   if(kind==="word")return pageOf(title,(await DRAW.word({url})).innerHTML,true);
   if(kind==="table"){await script("/xlsx.js");const buf=await bytes(url);const wb=/\.(csv|tsv)$/i.test(r.file)?XLSX.read(new TextDecoder().decode(buf),{type:"string"}):XLSX.read(buf,{type:"array"});
