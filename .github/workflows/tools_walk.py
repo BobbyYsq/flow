@@ -72,14 +72,14 @@ def turn(ai, text, sid, env):
 ais_setup.find_programs()
 threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), Model).serve_forever, daemon=True).start()
 for ai in sys.argv[1:] or ("copilot", "grok"):
-    WORK = Path(tempfile.mkdtemp(dir=Path.home()))  # not in the system's temporary folder, where a checker may write
+    WORK = Path(tempfile.mkdtemp(dir=Path.home()))
     chats.clear()
     made = WORK / "made.txt"
     if not os.environ.get("FLOW_PLUGIN"):
         r = ais_setup.act(ai, "install")
         ok(f"{ai}: installed, next is signing in", r["said"] is None and r["state"] == "login", r)
         said = ais_setup.act(ai, "try")["said"]
-        ok(f"{ai}: really asked, it says nobody is signed in", "auth" in str(said).lower() or "signed in" in str(said).lower(), said)
+        ok(f"{ai}: really asked, it says nobody is signed in", "auth" in str(said).lower() or "login" in str(said).lower(), said)
     env = {**os.environ, "COPILOT_OFFLINE": "true", "COPILOT_PROVIDER_BASE_URL": f"http://127.0.0.1:{PORT}/v1", "COPILOT_MODEL": "mock", "MOCKKEY": "none"}
     if ai == "grok":
         conf = Path.home() / ".grok" / "config.toml"
