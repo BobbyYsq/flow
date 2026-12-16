@@ -21,7 +21,7 @@ function Install-Flow {
     return $false
   }
   function Send-Error($why) {  # his yes first; the reason, the system and the end of the install's own log, without his folder and name
-    $sites = if ($env:FLOW_FEEDBACK) { $env:FLOW_FEEDBACK } else { '' }
+    $sites = if ($env:FLOW_FEEDBACK) { $env:FLOW_FEEDBACK } else { 'https://feedback.bobbyysq.com' }
     if ($sites -notlike 'http*') { return }
     try {
       $yes = Read-Host (&{ if ($zh) { '把这个错误发给 flow 的作者吗？只有错误本身和系统版本。[回车 = 发，n = 不发]' } else { "Send this error to flow's makers? Only the error and your system's version. [Enter = send, n = no]" } })

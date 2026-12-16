@@ -5,7 +5,7 @@
 # says what it sets up. Nothing is sent anywhere, except when it fails and you say yes to telling flow's makers. Run again to repair or update. Everything is in a function called on
 # the last line, so a download cut short runs nothing.
 set -u
-REPORT="${FLOW_FEEDBACK:-}"  # where a failed install can be told
+REPORT="${FLOW_FEEDBACK:-https://feedback.bobbyysq.com}"  # where a failed install can be told
 
 case "${LC_ALL:-${LANG:-}} $(defaults read -g AppleLocale 2>/dev/null)" in *zh*) ZH=1 ;; *) ZH= ;; esac
 say() { if [ -n "$ZH" ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
