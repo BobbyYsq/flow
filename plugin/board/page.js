@@ -54,12 +54,13 @@ document.addEventListener("dblclick",e=>{const s=e.target.closest(".dsplit");if(
 function deskView(){
   const H=S.home,ps=H?H.projects:[];const needs=ps.flatMap(p=>p.needs.map(t=>({p,t})));
   let l=`<aside class="dleft"><div class="nav"><h1 style="text-align:left"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></h1><div class="side r"><button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-dleft"><div class="pad">`;
-  l+=quotaStrip();
+  if(ps.length)l+=quotaStrip();
   if(!H)l+=`<div class="empty">${tr("载入中…")}</div>`;
   if(needs.length)l+=`<div class="sec">${tr("待你处理")}</div>`+needs.map(({p,t})=>`<button class="needs" style="display:block;width:calc(100% - 24px);margin:6px 12px;text-align:left" data-open="${esc(p.id)}" data-task="${esc(t.id)}"><b>${orig(t)}${esc(p.name)} · ${esc(t.title)}</b><div class="s">${esc(t.needs)}</div></button>`).join("");
-  if(H)l+=projSec()+groups(ps,false,"margin:0 12px")+`<button class="btn plain" data-act="add" style="width:calc(100% - 24px);margin:12px">＋ ${tr("添加项目")}</button>`;
+  if(ps.length)l+=notices()+projSec()+groups(ps,false,"margin:0 12px")+`<button class="btn plain" data-act="add" style="width:calc(100% - 24px);margin:12px">＋ ${tr("添加项目")}</button>`;
   l+=`</div></div></aside>`;
   const P=S.proj;
+  if(H&&!ps.length)return `<div class="desk">${l}<main class="dmid" style="margin-left:6px"><div class="scroll" id="sc-first"><div class="pad first">${firstHome()}</div></div></main></div>`;
   if(!P)return desk(l,`<main class="dmid"><div class="empty" style="margin:auto">${S.pid?tr("载入中…"):tr("左边选一个项目，或者添加一个。")}</div></main>`,`<section class="dright"></section>`);
   const m=`<main class="dmid"><div class="nav"><div class="side"></div><h1>${esc(P.name)}</h1><div class="side r"><button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}</main>`;
   if(kindView())return desk(l,m,`<section class="dright">${kindView().desk()}</section>`);
@@ -82,6 +83,10 @@ function projectRow(p,chev){if(S.editP)return `<div class="row prow-edit"><butto
   const sub=p.kind==="chat"?(p.running?tr("AI 正在回答…"):p.last?`${p.last.name} · ${ago(p.last.last)}`:tr("还没有对话"))
     :!p.flow?tr("还没接入 flow"):p.translating?tr("正在翻译…"):p.running?tr("AI 正在做事…"):cur?tr("{a}：{b}",{a:STATE[cur.state]?.[0]||cur.state,b:cur.line}):tr("没有进行中的任务");
   return `<button class="row${!chev&&p.id===S.pid?" sel":""}" data-open="${esc(p.id)}" title="${esc(p.path||"")}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(sub)}</div>${cur?bar(cur):""}</div>${p.running?`<span class="pill p-blue">${tr("在做")}</span>`:""}${chev?`<span class="chev">›</span>`:""}</button>`}
+/* what the home page says, the same on a phone and a computer: each view only decides where it stands. notices: flow was
+   updated, may problems be told to its makers; firstHome: no project yet, the three steps */
+const notices=()=>updatedCard()+(S.home.feedback==null?askFeedback():"");
+const firstHome=()=>firstRunView()+notices();
 function homeView(){
   const H=S.home;
   const ps=H?H.projects:[];
@@ -91,11 +96,7 @@ function homeView(){
   if(!H)h+=`<div class="empty">${tr("载入中…")}</div>`;
   if(needs.length){h+=`<div class="sec">${tr("待你处理")}</div>`;
     h+=needs.map(({p,t})=>`<button class="needs" style="display:block;width:calc(100% - 32px);text-align:left" data-open="${esc(p.id)}" data-task="${esc(t.id)}"><b>${orig(t)}${esc(p.name)} · ${esc(t.title)}</b><div class="s">${esc(t.needs)}</div></button>`).join("")}
-  if(H){h+=updatedCard();if(ps.length)h+=projSec();
-    h+=ps.length?groups(ps,true):firstRunView();
-    if(H.feedback==null)h+=askFeedback();
-    if(ps.length)h+=`<button class="btn plain" data-act="add">＋ ${tr("添加项目")}</button>`;
-    if(ps.length)h+=`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`}
+  if(H)h+=ps.length?notices()+projSec()+groups(ps,true)+`<button class="btn plain" data-act="add">＋ ${tr("添加项目")}</button><div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`:firstHome();
   return h+`</div></div>`}
 const VIEWS={overview:overviewView,structure:structureView,docs:docsView};
 const tabTitle=k=>(TABS.find(t=>t[0]===k)||[,""])[1];
