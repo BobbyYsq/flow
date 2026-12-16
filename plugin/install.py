@@ -143,7 +143,7 @@ def board_service():
     """Start the board now and at every login, the way each system does it for one user's own program."""
     server = DEST / "board" / "server.py"
     path = os.pathsep.join(dict.fromkeys(
-        [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "git", "python3") if shutil.which(x)]
+        [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "copilot", "grok", "git", "python3") if shutil.which(x)]
         + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
     if sys.platform == "darwin":
         PLIST.parent.mkdir(parents=True, exist_ok=True)

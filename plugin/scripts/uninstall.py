@@ -17,7 +17,7 @@ from flowhome import HOME
 from msg import msg
 
 PROGRAM = ("plugin", "plugin.old", "python", "bin", ".claude-plugin")  # flow itself; the rest of HOME is his: settings, keys, attachments
-USED = {"git": "Git", "claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "tailscale": "Tailscale"}
+USED = {"git": "Git", "claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "copilot": "GitHub Copilot", "grok": "Grok", "tailscale": "Tailscale"}
 
 
 def _projects_inside():

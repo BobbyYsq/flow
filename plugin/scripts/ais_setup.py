@@ -35,7 +35,7 @@ def program(ai):
 def find_programs():
     """Let this program find what the vendors' installers put in his own folders, without waiting for a new sign-in."""
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home())
-    own = [Path.home() / ".local" / "bin"] + ([local / "Programs/OpenAI/Codex/bin", local / "agy/bin"] if WINDOWS else [])
+    own = [Path.home() / ".local" / "bin"] + ([local / "Programs/OpenAI/Codex/bin", local / "agy/bin", local / "Microsoft/WinGet/Links", Path.home() / ".grok" / "bin"] if WINDOWS else [])
     now = os.environ.get("PATH", "").split(os.pathsep)
     os.environ["PATH"] = os.pathsep.join(now + [str(d) for d in own if str(d) not in now])
 
@@ -47,9 +47,7 @@ def state(ai):
         return "install"
     if e.get("paid") or not e.get("login_check"):
         return "ready"
-    code, said, notes = ais_models._run(e["login_check"]["cmd"], 30)
-    ok = e["login_check"].get("ok")
-    return "ready" if (ok in said + notes if ok else code == 0) else "login"
+    return "ready" if ais_models.signed_in(e) else "login"
 
 
 def accounts():
@@ -61,8 +59,8 @@ def accounts():
         t.start()
     for t in threads:
         t.join(40)
-    return {"logins": [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "ready": k in ready, "buy": known[k].get("buy", "")} for k in known if k in asked],
-            "plans": [{"vendor": v, "name": p["name"], **p["plan"], "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
+    return {"logins": [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "ready": k in ready, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", "")} for k in known if k in asked],
+            "plans": [{"vendor": v, "name": p["name"], **p["plan"], "untried": not p["plan"].get("tried"), "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
                        "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p]}
 
 
@@ -151,6 +149,6 @@ def try_it(ai):
             ais.jsave_private(READY, rows + [ai])
         return None
     name = (ais.entries().get(ai) or {}).get("name", ai)
-    if ai.startswith("api:") and re.search(r"401|403|authenticat|unauthori[sz]ed|invalid.{0,12}key", r["why"], re.I):
+    if ai.startswith("api:") and re.search(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", r["why"], re.I):
         return msg("{name} 不认这把密钥。看看是不是复制全了、是不是这个套餐的密钥。", name=name)
     return msg("{name} 现在很忙，过一会儿再试。", name=name) if r["s"] == "busy" else msg("{name} 没答上来：{why}", name=name, why=r["why"])

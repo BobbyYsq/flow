@@ -54,8 +54,9 @@ def usage():
     entries = {e["runs_with"]: (ai, e) for ai, e in ais.entries().items() if not e.get("paid")}
     for name, tool in tools.ALL.items():
         if name in entries:
-            ai, e = entries[name]
-            rows.append({"ai": ai, "name": e["name"], **tool.usage()})
+            (ai, e), said = entries[name], tool.usage()
+            if said:  # one that cannot say has no ring
+                rows.append({"ai": ai, "name": e["name"], **said})
     for e in ais.paid():
         if ais.is_plan(e):
             rows.append({"ai": "api:" + e["id"], "name": ais.entry_name(e), "at": now, "note": msg("这家没有给程序读额度的办法，到它的网站上看。")})
