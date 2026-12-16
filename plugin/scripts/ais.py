@@ -62,7 +62,9 @@ def env_name(e):
 # format: which program runs it (anthropic → Claude Code, openai → Codex, google → Antigravity); url: where it answers;
 # models_url: where it lists the models a key can use (only asked when on the same site as url); models_auth: how that
 # address takes the key (bearer, anthropic: x-api-key, google: x-goog-api-key); efforts: the reasoning efforts it takes
-# ([]: it offers none); window: how much of a chat its model holds, as the vendor says, when it is more than 200,000 tokens. Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
+# ([]: it offers none); ask: what someone who knows no vendor calls it, and what to tell him when he picks that name (an
+# AI he signs in to has the same in ais.json); start: for one paid by use, where he puts money in and makes a key (a
+# plan has the same in plan), the ones the board leads him through step by step; window: how much of a chat its model holds, as the vendor says, when it is more than 200,000 tokens. Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
 _CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["low", "medium", "high", "xhigh"]
 
 
@@ -75,17 +77,23 @@ PRESETS = {
                "models_url": "https://generativelanguage.googleapis.com/v1beta/models", "models_auth": "google", "efforts": []},
     "deepseek": {"name": msg("DeepSeek"), "env": "DEEPSEEK_API_KEY", "format": "anthropic", "url": "https://api.deepseek.com/anthropic", "model": "deepseek-flash",
                  "models_url": "https://api.deepseek.com/models", "models_auth": "bearer", "efforts": [],
+                 "ask": {"name": msg("DeepSeek"), "why": msg("用多少付多少，先充一点钱就能用。和手机上聊天的 DeepSeek 是同一家，但这里要单独充值。")},
+                 "start": {"buy": "https://platform.deepseek.com/top_up", "key": "https://platform.deepseek.com/api_keys", "tip": "", "tried": True},
                  "no_images": True},  # its models read text only (its own app turns files into text first)
     "glm": {"name": msg("智谱 GLM（国内站）"), "env": "ZHIPUAI_API_KEY", "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "",
             "models_url": "https://open.bigmodel.cn/api/paas/v4/models", "models_auth": "bearer", "efforts": []},
     "zai": {"name": msg("智谱 GLM（国际站 Z.ai）"), "env": "ZAI_API_KEY", "format": "anthropic", "url": "https://api.z.ai/api/anthropic", "model": "",
             "models_url": "https://api.z.ai/api/paas/v4/models", "models_auth": "bearer", "efforts": []},
     "kimi": {"name": msg("Kimi（国内站）"), "env": "MOONSHOT_API_KEY", "format": "anthropic", "url": "https://api.moonshot.cn/anthropic", "model": "",
-             "models_url": "https://api.moonshot.cn/v1/models", "models_auth": "bearer", "efforts": []},
+             "models_url": "https://api.moonshot.cn/v1/models", "models_auth": "bearer", "efforts": [],
+             "ask": {"name": msg("Kimi"), "why": msg("用多少付多少，先充钱再用。Kimi 的编程套餐只许本人坐在电脑前用，flow 会在你离开时接着做，所以要用这一种。")},
+             "start": {"buy": "https://platform.kimi.com/console/recharge", "key": "https://platform.kimi.com/console/api-keys", "tip": ""}},
     "kimi-intl": {"name": msg("Kimi（国际站）"), "env": "MOONSHOT_API_KEY", "format": "anthropic", "url": "https://api.moonshot.ai/anthropic", "model": "",
                   "models_url": "https://api.moonshot.ai/v1/models", "models_auth": "bearer", "efforts": []},
     "qwen": {"name": msg("通义千问（国内站）"), "env": "DASHSCOPE_API_KEY", "format": "anthropic", "url": "https://dashscope.aliyuncs.com/apps/anthropic", "model": "",
-             "models_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/models", "models_auth": "bearer", "efforts": []},
+             "models_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/models", "models_auth": "bearer", "efforts": [],
+             "ask": {"name": msg("通义千问（阿里云百炼）"), "why": msg("用多少付多少，从阿里云账户里扣。以前买过百炼的人，用原来的阿里云账号登录就行。")},
+             "start": {"buy": "", "key": "https://bailian.console.aliyun.com/?tab=model#/api-key", "tip": msg("第一次进去要先同意开通百炼，阿里云账户里要有钱。")}},
     "qwen-intl": {"name": msg("通义千问（国际站）"), "env": "DASHSCOPE_API_KEY", "format": "anthropic", "url": "https://dashscope-intl.aliyuncs.com/apps/anthropic", "model": "",
                   "models_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", "models_auth": "bearer", "efforts": []},
     "minimax": {"name": msg("MiniMax（国内站）"), "env": "MINIMAX_API_KEY", "format": "anthropic", "url": "https://api.minimaxi.com/anthropic", "model": "",
@@ -106,11 +114,13 @@ PRESETS = {
     # Token Plan says the same ("仅限在兼容的 AI 编程工具和智能体工具中交互式使用", cloud.baidu.com/doc/qianfan/s/mmt8h5mfp).
     # plan.tried: somebody has used it here with a real key (none yet): the page says so until then.
     "glm-plan": {"name": msg("智谱 GLM 编程套餐"), "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
+                 "ask": {"name": msg("智谱清言（GLM）"), "why": msg("聊天用的智谱清言不能替你写程序。同一家公司另有给写程序用的套餐，要另外买。")},
                  "plan": {"buy": "https://bigmodel.cn/glm-coding", "key": "https://bigmodel.cn/apikey/coding-plan-per", "price": msg("Lite 档够一个项目用，价格看购买页"), "tip": msg("密钥要在「个人编程套餐」里新建，普通的 API 密钥不能用。")}},
     "minimax-plan": {"name": msg("MiniMax M Plan"), "format": "anthropic", "url": "https://api.minimax.cn/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
                      "plan": {"buy": "https://code.minimax.cn/about", "key": "https://platform.minimax.cn/subscribe/coding-plan", "price": msg("每月 49 元起；天天用选 119 元那档"), "tip": msg("用「订阅 Key」，普通的 API 密钥不能用。")}},
     "ark-plan": {"name": msg("火山方舟 Coding Plan"), "format": "anthropic", "url": "https://ark.cn-beijing.volces.com/api/coding", "model": "ark-code-latest", "models": ["ark-code-latest"], "efforts": [],
-                 "plan": {"buy": "https://www.volcengine.com/activity/codingplan", "key": "https://ark.volcengine.com/region:cn-beijing/apikey", "price": msg("每月 40 元起"), "tip": msg("用哪个模型在火山的控制台里选。")}},
+                 "ask": {"name": msg("豆包"), "why": msg("手机上聊天的豆包 App 不能替你写程序。同一家公司（字节跳动）另有给写程序用的豆包，叫「火山方舟」，要另外买。买了它，flow 就能用。")},
+                 "plan": {"buy": "https://www.volcengine.com/activity/codingplan", "key": "https://ark.volcengine.com/region:cn-beijing/apikey", "price": msg("每月约 40 元起，以购买页为准"), "tip": msg("用哪个模型在火山的控制台里选。")}},
     "bailian-plan": {"name": msg("阿里云百炼 Coding Plan"), "format": "anthropic", "url": "https://coding.dashscope.aliyuncs.com/apps/anthropic", "model": "qwen3.7-plus", "models": ["qwen3.7-plus"], "efforts": [],
                      "plan": {"buy": "https://help.aliyun.com/zh/model-studio/coding-plan", "key": "https://bailian.console.aliyun.com/", "price": msg("每月 200 元"), "tip": msg("用套餐专用的密钥，开头是 sk-sp-。")}},
     "tencent-plan": {"name": msg("腾讯云 Token Plan"), "format": "anthropic", "url": "https://tokenhub.tencentmaas.com/plan/anthropic", "model": "tc-code-latest", "models": ["tc-code-latest", "glm-5.4", "deepseek-v4.1-flash-1214", "minimax-m4"], "efforts": [],

@@ -30,7 +30,7 @@ input,textarea,select{font:inherit;color:var(--text)}
 .quota{display:flex;gap:4px;overflow-x:auto;margin:0 12px 8px;padding:2px 0;-webkit-overflow-scrolling:touch}.qring{display:flex;flex-direction:column;align-items:center;min-width:64px;font-size:11px;color:var(--sub);background:none;border:0;padding:2px;border-radius:10px;line-height:1.25}.qring svg{color:var(--text)}.qring:active{background:var(--press)}
 .scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .pad{padding:8px 0 calc(var(--safe-b) + 24px)}
-.explain{color:var(--sub);font-size:13px;margin:6px 20px 8px;line-height:1.35}
+.explain{color:var(--sub);font-size:13px;margin:6px 20px 8px;line-height:1.35}.explain.say{color:var(--text);font-size:16px;line-height:1.5;margin-top:12px}
 .sec{color:var(--sub);font-size:13px;text-transform:none;margin:22px 20px 6px;letter-spacing:.1px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .sec button{color:var(--blue);font-size:13px}
 .group{background:var(--card);border-radius:10px;margin:0 16px;overflow:hidden}
@@ -135,7 +135,8 @@ details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{trans
 .att .afile span{display:block;max-width:100%;font-size:9px;line-height:1.2;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:11px}
 .att.gone img,.att.gone a{display:none}.att.gone::after{content:attr(data-gone);font-size:11px;color:var(--sub);text-align:center;padding:4px}
-.att .spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite}
+.spin{display:inline-block;vertical-align:-4px;margin-right:8px}.att .spin{display:block;margin:0}.btn .spin{border-color:#fff6;border-top-color:#fff}
+.spin{width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 
 .send{flex:none;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center}

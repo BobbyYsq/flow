@@ -18,12 +18,15 @@ import urllib.request
 from pathlib import Path
 
 import ais
+import ais_keys
 import ais_models
 import flowhome
+import language
 import words
 from msg import msg
 
 MIRROR = "https://registry.npmmirror.com/"  # the same published packages, reachable in mainland China
+REFUSED = re.compile(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", re.I)  # a vendor does not know this key
 READY = flowhome.HOME / "ready.json"  # the AIs that answered when he set them up, in that order (ais.with_defaults)
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
@@ -51,17 +54,50 @@ def state(ai):
 
 
 def accounts():
-    """Everything 「AI 账号」 shows: the AIs he signs in to, the monthly plans he pastes a key for, where he is with each."""
-    known, ready, saved = ais.entries(), ais.jload(READY, []), {e.get("vendor"): e for e in ais.paid() if ais.is_plan(e)}
+    """Everything 「AI 账号」 shows: the AIs he signs in to, the ones he pastes a key for (a monthly plan, or paid by use),
+    where he is with each, and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
+    known, ready = ais.entries(), ais.jload(READY, [])
+    saved = {e.get("vendor"): e for e in sorted(ais.paid(), key=lambda e: e["id"] == e.get("vendor"))}  # a vendor's own entry before one he named
     asked = {}
     threads = [threading.Thread(target=lambda k=k: asked.update({k: state(k)})) for k, e in known.items() if not e.get("paid")]
     for t in threads:
         t.start()
     for t in threads:
         t.join(40)
-    return {"logins": [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "ready": k in ready, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", "")} for k in known if k in asked],
-            "plans": [{"vendor": v, "name": p["name"], **p["plan"], "untried": not p["plan"].get("tried"), "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
-                       "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p]}
+    chinese = language.language() == "中文"  # not shown to him
+    logins = [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "ready": k in ready, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", ""),
+               "ask": {"name": msg(known[k]["ask"]), "why": msg("要有它的账号，多数要付月费。它不对中国大陆提供服务。")} if known[k].get("ask") else None} for k in known if k in asked]
+    keyed = [{"vendor": v, "name": p["name"], "ask": p.get("ask"), "plan": "plan" in p, "price": msg("用多少付多少"), **(p.get("plan") or p["start"]), "untried": not (p.get("plan") or p["start"]).get("tried"),
+              "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
+              "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p or "start" in p]
+    return {"logins": logins, "keyed": keyed, "near": "key" if chinese else "login",
+            "pick": {"id": "deepseek", "why": msg("推荐 DeepSeek：不用按月买，充一点钱就能开始，在国内能直接用。")} if chinese
+            else {"id": "claude", "why": msg("推荐 Claude：写程序很强，flow 用得最多的就是它。要付月费。")}}
+
+
+def with_key(vendor, key):
+    """He pasted a key for a vendor: save it and ask it one real question. What act says, and "ai", the entry. A key that
+    did not work never takes the place of one he had; one the vendor refused is not kept at all."""
+    eid = ais_keys.entry_id(vendor, "")
+    had = next((e for e in ais.paid() if e["id"] == eid), None)
+    e, why = ais_keys.from_page({"vendor": vendor, "key": key, "model": (had or {}).get("model") or ""})
+    if why:
+        return {"said": why, "state": "login", "line": "", "ai": ""}
+    ai = "api:" + e["id"]
+    out = {**act(ai, "try"), "ai": ai}
+    if out["said"] and had:
+        ais_keys.save_entry(had)
+    elif out["said"] and REFUSED.search(ais_models.probes(ai).get("|", {}).get("why", "")):
+        ais_keys.delete_entry(e["id"])
+        out["ai"] = ""
+    return out
+
+
+def pressed(body):
+    """What the page sent: a key pasted for a vendor, or a button of one AI."""
+    if body.get("do") == "key":
+        return with_key(str(body.get("vendor") or ""), str(body.get("key") or ""))
+    return act(str(body.get("ai") or ""), str(body.get("do") or ""))
 
 
 def act(ai, do):
@@ -80,7 +116,7 @@ def act(ai, do):
 
 def install(ai):
     """Install its program: from the vendor's own installer, and where there is a mirror in China, from that too: first
-    for a Chinese plan (he is there), else when the vendor's site does not answer. None when it is there, else the
+    for one he pastes a key for (mostly vendors in China), else when the vendor's site does not answer. None when it is there, else the
     sentence to show him."""
     e = ais.entries().get(ai) or {}
     if not shutil.which(program(ai)):
@@ -92,7 +128,7 @@ def install(ai):
             return (r.stderr or r.stdout).strip()
         ways = [vendor] + ([lambda: _from_mirror(how["mirror"], program(ai))] if how.get("mirror") else [])
         said = ""
-        for way in reversed(ways) if ais.is_plan(e) else ways:
+        for way in reversed(ways) if e.get("paid") else ways:
             try:
                 said = way() or said
             except (OSError, ValueError, KeyError, StopIteration, tarfile.TarError, subprocess.TimeoutExpired) as err:
@@ -152,6 +188,8 @@ def try_it(ai):
             ais.jsave_private(READY, rows + [ai])
         return None
     name = (ais.entries().get(ai) or {}).get("name", ai)
-    if ai.startswith("api:") and re.search(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", r["why"], re.I):
-        return msg("{name} 不认这把密钥。看看是不是复制全了、是不是这个套餐的密钥。", name=name)
+    if ai.startswith("api:") and re.search(r"\b402\b|insufficient.{0,12}(balance|fund)|balance.{0,20}(low|insufficient)|arrear|overdue|余额不足|欠费", r["why"], re.I):  # not shown to him
+        return msg("密钥是对的，但 {name} 的账户里没有钱了。去充一点，再试一次。", name=name)
+    if ai.startswith("api:") and REFUSED.search(r["why"]):
+        return msg("{name} 不认这把密钥。看看是不是复制全了、是不是这一家的密钥。", name=name)
     return msg("{name} 现在很忙，过一会儿再试。", name=name) if r["s"] == "busy" else msg("{name} 没答上来：{why}", name=name, why=r["why"])
