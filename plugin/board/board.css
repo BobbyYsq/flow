@@ -229,6 +229,7 @@ html{touch-action:manipulation}  /* no double-tap zoom: iOS ignores user-scalabl
 .dsplit::after{content:"";width:4px;height:40px;border-radius:2px;background:var(--gray);opacity:.4;transition:opacity .15s,height .2s var(--ease)}
 .dsplit:hover::after,.dsplit.on::after{opacity:.9;height:72px}
 .dmid .chat{min-height:0}
+.dmid .first{box-sizing:border-box;width:100%;max-width:620px;margin:0 auto;padding-top:8vh}
 .dropmask{position:fixed;z-index:60;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--blue);font-size:20px;font-weight:600;pointer-events:none}.desk .msgs{padding:12px 18px}.desk .large{font-size:26px;margin-top:10px}
 .desk .nav{border-bottom-color:var(--line)}.desk .nav h1 .ttl{opacity:1}
 .row.sel{background:var(--fill)}.desk .row:hover,.kcard:hover,.desk .card:hover{background:var(--fill)}
