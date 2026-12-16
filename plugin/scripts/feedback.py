@@ -26,7 +26,7 @@ from pathlib import Path
 import flowhome
 from flowhome import HOME
 
-SITES = os.environ.get("FLOW_FEEDBACK", "").split()  # where notes are received, the first that answers; none yet: they wait here
+SITES = os.environ.get("FLOW_FEEDBACK", "https://feedback.bobbyysq.com").split()  # where notes are received, the first that answers
 NOTES, SETTINGS, ISSUES = HOME / "feedback", HOME / "feedback.json", HOME / "plugin-issues.md"
 KEYS = r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|tskey-\w+|\b[0-9a-f]{32}\.\w{8,}"
 # a folder or file of his, outside flow's own; it ends at a space, a quote or Chinese punctuation
