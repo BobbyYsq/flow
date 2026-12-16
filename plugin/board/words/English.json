@@ -1078,5 +1078,10 @@
  "贴到这里，试一句": "Paste it here and try it",
  "这不像一把密钥：密钥里没有空格和中文。回到它的网站，点密钥旁边的「复制」再贴。": "This does not look like a key: a key has no spaces or Chinese characters. Go back to its website, press “Copy” beside the key, and paste again.",
  "通义千问（阿里云百炼）": "Qwen (Alibaba Cloud Model Studio)",
- "都没用过，帮我选一个": "None of these: choose one for me"
+ "都没用过，帮我选一个": "None of these: choose one for me",
+ "先问一句：你写过程序，或者用 AI 写过程序吗？": "One question first: have you ever written a program, yourself or with an AI?",
+ "没写过，一步一步带我": "No, lead me step by step",
+ "写过，我自己来": "Yes, I will do it myself",
+ "拿不准就选第一个。以后随时能换。": "Not sure? Choose the first. You can change it at any time.",
+ "换成一步一步带我": "Lead me step by step instead"
 }

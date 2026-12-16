@@ -3,9 +3,11 @@
 import {$, api, esc, LANGS, loadWords, openPage, S, toast, tr} from "./core.js";
 import {closeSheet, sheet} from "./sheets.js";
 import {openAccounts} from "./accounts.js";
+import {guideAsk} from "./connect.js";
 import {loadHome} from "./page.js";
 const row=(n,at,t,s)=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n}. ${t}</div><div class="s">${s}</div></div><span class="pill ${n<at?"p-green":n===at?"p-blue":"p-gray"}">${n<at?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;
-export function firstRunView(){const at=(S.home.ready||[]).length?2:1;
+export function firstRunView(){if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
+  const at=(S.home.ready||[]).length?2:1;
   return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div><div class="sec">${tr("三步开始")}</div><div class="group">${row(1,at,tr("连上你的 AI"),tr("用你自己的订阅或密钥，flow 不另收钱"))}${row(2,at,tr("给项目起个名字"),tr("电脑上会多一个这个名字的文件夹"))}${row(3,at,tr("说你想做什么"),tr("像跟人说话一样，不用懂编程"))}</div>
     <button class="btn" data-act="${at===1?"frai":"frgo"}">${at===1?tr("连上 AI"):tr("起名，说想做什么")}</button>
     <button class="btn plain" data-act="add">${tr("我已经有一个项目")}</button>
