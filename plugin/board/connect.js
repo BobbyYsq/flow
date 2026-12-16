@@ -1,7 +1,7 @@
 /* The way to an AI for someone who knows none of this: which one do you use? (the names come from the vendor table, module
    ais), then one step at a time until it has really answered. What both kinds of page here share (accounts.js: the AIs he
    signs in to) is also here. */
-import {$, api, ask, esc, said, toast, tr} from "./core.js";
+import {$, api, ask, esc, S, said, toast, tr} from "./core.js";
 import {SH, sheet} from "./sheets.js";
 export const pillOf=a=>a.ready?["p-green",tr("能用")]:a.state==="ready"?["p-blue",tr("已登录")]:a.state==="login"?["p-orange",tr("要登录")]:a.id&&a.key_end?["p-orange",tr("要试一句")]:["p-gray",a.state==="install"?tr("没装"):tr("没填")];
 export const row=(a,i,kind)=>{const [c,w]=pillOf(a);return `<button class="row" data-acc="${kind}:${i}"><div class="main"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.line)}${a.untried&&!a.ready?" · "+tr("还没用真账号试过"):""}</div></div><span class="pill ${c}">${w}</span><span class="chev">›</span></button>`};
@@ -13,27 +13,35 @@ export const link=(u,t,main)=>`<a class="btn${main?"":" plain"}" style="text-ali
 export const waiting=(text,from)=>`<span class="spin"></span>${text} <span data-since="${from}"></span>`;
 setInterval(()=>document.querySelectorAll("[data-since]").forEach(e=>{const n=Math.round((Date.now()-e.dataset.since)/1000);if(n>1)e.textContent=tr("已经 {n} 秒",{n})}),1000);
 export const whyLine=a=>a.why?`<div class="explain say" style="margin-top:0">${esc(a.why)}</div>`:"";
-/* the first thing on the page: what already works, then the question. L: signed in to, P: with a key, each row's place in
+/* the one question before everything: did he ever make a program? Not "do you know AI": whoever chats with one every day
+   would say yes, and still not know what a key is. setGuide: his answer, kept on this computer;
+   at: the home page is drawn again and again, so its buttons go through the page's one click handler (events.js) */
+export const guideAsk=(at="guide")=>`<div class="explain say">${tr("先问一句：你写过程序，或者用 AI 写过程序吗？")}</div><button class="btn" data-${at}="steps">${tr("没写过，一步一步带我")}</button><button class="btn plain" data-${at}="all">${tr("写过，我自己来")}</button><div class="explain">${tr("拿不准就选第一个。以后随时能换。")}</div>`;
+export const setGuide=async g=>{const r=await api("/api/account",{do:"guide",guide:g});if(S.home)S.home.guide=r.guide;return r.guide};
+export const bindGuide=(el,then)=>el.querySelectorAll("[data-guide]").forEach(b=>b.onclick=async()=>{try{then(await setGuide(b.dataset.guide))}catch(e){toast(e.message)}});
+/* the detailed way: what already works, then the question. L: signed in to, P: with a key, each row's place in
    its list is how it is opened; the ones near him first */
 export function askBody(L,P,d){const all=[...L.map((a,i)=>[a,i,"login"]),...P.map((a,i)=>[a,i,"key"])],name=([a,i,k])=>`<button class="row" data-acc="${k}:${i}:ask"><div class="main"><div class="t">${esc(said(a.ask.name))}</div></div><span class="chev">›</span></button>`;
   const works=all.filter(x=>x[0].ready),asks=all.filter(x=>x[0].ask).sort((x,y)=>(y[2]===d.near)-(x[2]===d.near)),pick=all.find(([a])=>(a.id===d.pick.id||a.vendor===d.pick.id));
   return (works.length?`<div class="sec">${tr("已经能用的")}</div><div class="group">${works.map(([a,i,k])=>row(a,i,k)).join("")}</div>`:"")+
     `<div class="sec">${tr("你平时用哪个 AI？")}</div><div class="explain" style="margin-top:0">${tr("flow 自己不带 AI，用的是你的。点一个，一步一步带你连上；有一个能用就够。")}</div><div class="group">${asks.map(name).join("")}</div>
     <div class="group" style="margin-top:12px"><button class="row" data-acc="${pick[2]}:${pick[1]}:pick"><div class="main"><div class="t" style="color:var(--blue)">${tr("都没用过，帮我选一个")}</div><div class="s">${esc(said(d.pick.why))}</div></div><span class="chev">›</span></button></div>`}
-/* one AI he pastes a key for. The step he is at is kept in this browser: the vendor's site opens in another tab, and a
+/* one AI he pastes a key for: one step at a time, or (a.whole, he has done this before) all on one page. The step he is at is kept in this browser: the vendor's site opens in another tab, and a
    phone may throw this page away meanwhile. */
 export function openKey(a,back){
   const S0="flow3-connect:"+a.vendor,steps=[...(a.buy?[a.plan?{t:tr("在官网买套餐"),s:tr("点下面打开它的官网，用手机号注册或登录，选一档买下来。价格：{p}。买好了回到这里。",{p:a.line}),u:a.buy,b:tr("打开购买页")}
       :{t:tr("在官网登录，充一点钱"),s:tr("点下面打开它的官网，用手机号注册或登录，充一点钱就够试。它可能会要你实名认证。充好了回到这里。"),u:a.buy,b:tr("打开充值页")}]:[]),
     {t:tr("新建一把密钥，复制下来"),s:tr("密钥是一长串字，像一把钥匙：flow 拿着它，替你用这个 AI。在打开的页面上点「新建」或「创建」，名字随便起，然后马上复制：有的网站只给看一次。别发给别人。"),tip:a.tip?said(a.tip):"",u:a.key,b:tr("打开密钥页")},
     {t:tr("贴到这里，试一句"),paste:true}];
-  let at=a.key_end?steps.length-1:Math.min(+localStorage.getItem(S0)||0,steps.length-1),bad="";
+  let at=a.key_end||a.whole?steps.length-1:Math.min(+localStorage.getItem(S0)||0,steps.length-1),bad="";
   const move=n=>{at=n;bad="";localStorage.setItem(S0,n);draw()};
-  const paste=()=>`<div class="group" style="margin-top:12px"><div class="row"><input class="field" id="pkey" type="password" autocomplete="off" placeholder="${a.key_end?tr("已经有一把 …{k}，留空就用它",{k:esc(a.key_end)}):tr("把复制的那一长串字粘贴在这里")}"></div></div>${bad?`<div class="explain" id="kbad" style="color:var(--red);overflow-wrap:anywhere">${esc(bad)}</div>`:""}<button class="btn" id="pgo">${tr("试一句，看它真的回答")}</button>
+  const paste=()=>`<div class="group" style="margin-top:12px"><div class="row"><input class="field" id="pkey" type="password" autocomplete="off" placeholder="${a.key_end?tr("已经有一把 …{k}，留空就用它",{k:esc(a.key_end)}):a.whole?tr("粘贴"):tr("把复制的那一长串字粘贴在这里")}"></div></div>${bad?`<div class="explain" id="kbad" style="color:var(--red);overflow-wrap:anywhere">${esc(bad)}</div>`:""}<button class="btn" id="pgo">${tr("试一句，看它真的回答")}</button>
     <div class="explain">${tr("密钥只存在这台电脑上，只有你能读。")} ${a.plan?tr("套餐只能你本人用。用完了会自己停，不会多扣钱。"):tr("试一句会用掉很少一点钱。flow 每天用到上限就停：没改过的话是 100 万个 token（大约是字数），在「看全部 AI 和密钥」里能改。")}</div>`;
-  const body=()=>{const s=steps[at];return whyLine(a)+untried(a)+`<div class="group">${steps.map((x,i)=>step(i,at,x.t)).join("")}</div>`+
+  const whole=()=>`<div class="explain" style="margin-top:0">${esc(a.line)}${tr("。由 Claude Code 这个程序来跑，没装的话会自动装。")}</div>${untried(a)}
+    <div class="explain">${tr("1. 还没买的先买：")}</div>${link(a.buy,tr("打开购买页"))}<div class="explain">2. ${esc(said(a.tip))}</div>${link(a.key,tr("打开密钥页"))}<div class="explain">${tr("3. 贴在这里：")}</div>${paste()}`;
+  const body=()=>{const s=steps[at],del=a.id?`<button class="btn danger" id="pdel">${tr("删掉这把密钥")}</button>`:"";return a.whole?whole()+del:whyLine(a)+untried(a)+`<div class="group">${steps.map((x,i)=>step(i,at,x.t)).join("")}</div>`+
     (s.paste?paste():`<div class="explain say">${esc(s.s)}${s.tip?" "+esc(s.tip):""}</div>${link(s.u,s.b,true)}<button class="btn plain" id="knext">${tr("做好了，下一步")}</button>`)+
-    (at?`<button class="btn plain" id="kback">${tr("回上一步")}</button>`:"")+(a.id?`<button class="btn danger" id="pdel">${tr("删掉这把密钥")}</button>`:"")};
+    (at?`<button class="btn plain" id="kback">${tr("回上一步")}</button>`:"")+del};
   const page=sheet(a.title,body(),el=>bind(el));const draw=()=>{if(SH.stack[SH.stack.length-1]?.el===page)sheet(a.title,body(),bind,{replace:true})};
   function bind(el){const next=$("#knext",el),prev=$("#kback",el),go=$("#pgo",el),del=$("#pdel",el);
     if(next)next.onclick=()=>move(at+1);if(prev)prev.onclick=()=>move(at-1);

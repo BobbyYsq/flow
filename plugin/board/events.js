@@ -10,6 +10,7 @@ import {openRemote} from "./remote.js";
 import {openAccounts} from "./accounts.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {openUpdate, seenUpdate} from "./update.js";
+import {setGuide} from "./connect.js";
 import {firstAI, openStart} from "./firstrun.js";
 import {openUninstall} from "./uninstall.js";
 import {loadChat, removeProject, render} from "./page.js";
@@ -42,12 +43,13 @@ const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemot
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
-document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[data-hf],[data-pr],[data-tab],[data-open],[data-task],[data-mod],[data-cls],[data-doc],[data-quota],[data-sk],[data-rmp],[data-unchip],[data-rmatt],[data-viewatt],[data-sv],[data-sf],[data-of],[data-unq],[data-back],[data-close],[data-cap],[data-cf],[data-cfall],[data-copy],[data-cbcopy]");
+document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[data-hf],[data-pr],[data-tab],[data-open],[data-task],[data-mod],[data-cls],[data-doc],[data-quota],[data-sk],[data-rmp],[data-unchip],[data-rmatt],[data-viewatt],[data-sv],[data-sf],[data-of],[data-unq],[data-back],[data-close],[data-cap],[data-cf],[data-cfall],[data-copy],[data-cbcopy],[data-home-guide]");
   if(!el||el.closest(".zoom"))return;const d=el.dataset;
   if("back" in d)return history.back();
   if("close" in d)return closeSheet();
   if("cbcopy" in d)return copyBox(el);
   if("copy" in d)return copyTurn(TURNS[+d.copy],el);
+  if(d.homeGuide)return setGuide(d.homeGuide).then(render,e=>toast(e.message));
   if(d.act)return (ACTS[d.act]||(()=>{}))();
   if(d.tab)return setTab(d.tab);
   if(d.open){if(d.open===S.pid&&d.task)return openTask(d.task);if(d.open!==S.pid)openPage(d.open,"overview",d.task);return}

@@ -26,9 +26,18 @@ import words
 from msg import msg
 
 MIRROR = "https://registry.npmmirror.com/"  # the same published packages, reachable in mainland China
+GUIDE = flowhome.HOME / "guide.json"  # his answer to 「你写过程序吗」: how he is led to an AI
 REFUSED = re.compile(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", re.I)  # a vendor does not know this key
 READY = flowhome.HOME / "ready.json"  # the AIs that answered when he set them up, in that order (ais.with_defaults)
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
+
+
+def guide(pick=None):
+    """How he is led to an AI: "steps" (he never made a program: one question, one step at a time), "all" (he has: the
+    whole list), "" while he was not asked. pick: what he chose now."""
+    if pick in ("steps", "all"):
+        ais.jsave_private(GUIDE, {"guide": pick})
+    return ais.jload(GUIDE, {}).get("guide", "")
 
 
 def program(ai):
@@ -70,7 +79,7 @@ def accounts():
     keyed = [{"vendor": v, "name": p["name"], "ask": p.get("ask"), "plan": "plan" in p, "price": msg("用多少付多少"), **(p.get("plan") or p["start"]), "untried": not (p.get("plan") or p["start"]).get("tried"),
               "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
               "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p or "start" in p]
-    return {"logins": logins, "keyed": keyed, "near": "key" if chinese else "login",
+    return {"guide": guide(), "logins": logins, "keyed": keyed, "near": "key" if chinese else "login",
             "pick": {"id": "deepseek", "why": msg("推荐 DeepSeek：不用按月买，充一点钱就能开始，在国内能直接用。")} if chinese
             else {"id": "claude", "why": msg("推荐 Claude：写程序很强，flow 用得最多的就是它。要付月费。")}}
 
@@ -94,7 +103,9 @@ def with_key(vendor, key):
 
 
 def pressed(body):
-    """What the page sent: a key pasted for a vendor, or a button of one AI."""
+    """What the page sent: how he wants to be led, a key pasted for a vendor, or a button of one AI."""
+    if body.get("do") == "guide":
+        return {"guide": guide(body.get("guide"))}
     if body.get("do") == "key":
         return with_key(str(body.get("vendor") or ""), str(body.get("key") or ""))
     return act(str(body.get("ai") or ""), str(body.get("do") or ""))

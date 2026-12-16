@@ -1,26 +1,28 @@
-/* 「AI 账号」: every AI he can use, in one place: first the question which one he knows (connect.js), then, when he asks
-   for all, the ones he signs in to, the monthly plans he pastes a key for, and the keys paid by use. Where he is with each comes from this computer (module ais-setup); green only after a real answer. */
+/* 「AI 账号」: every AI he can use, in one place: first whether he ever made a program; one who did not
+   is asked which one he knows and led (connect.js); one who did gets the whole list: the ones he signs in to, the monthly plans he pastes a key for, and the keys paid by use. Where he is with each comes from this computer (module ais-setup); green only after a real answer. */
 import {$, api, esc, S, said, toast, tr} from "./core.js";
 import {SH, sheet} from "./sheets.js";
 import {openPaid} from "./structure.js";
 import {loadHome} from "./page.js";
-import {askBody, link, openKey, row, step, untried, waiting, whyLine} from "./connect.js";
+import {askBody, bindGuide, guideAsk, link, openKey, row, setGuide, step, untried, waiting, whyLine} from "./connect.js";
 /* onready(ai): called when an AI has just answered for the first time (the first-run guide goes on from there) */
 export async function openAccounts(onready){
-  let all=false;const page=sheet(tr("AI 账号"),`<div class="empty">${tr("正在查每家 AI 能不能用…")}</div>`);const on=()=>SH.stack[SH.stack.length-1]?.el===page;
+  const page=sheet(tr("AI 账号"),`<div class="empty">${tr("正在查每家 AI 能不能用…")}</div>`);const on=()=>SH.stack[SH.stack.length-1]?.el===page;
   const draw=async()=>{let d;try{[d]=await Promise.all([api("/api/accounts"),S.home?0:loadHome()])}catch(e){return toast(e.message)}if(!on())return;
     const L=d.logins.map(a=>({...a,title:a.name,line:{claude:tr("Claude 的订阅（Pro 或 Max）"),codex:tr("ChatGPT 的订阅"),antigravity:tr("谷歌账号"),copilot:tr("GitHub 账号，免费档也能用"),grok:tr("Grok 的订阅（SuperGrok）")}[a.id]||""})),P=d.keyed.map(a=>({...a,title:said(a.name),line:said(a.price)}));
-    const show=()=>sheet(tr("AI 账号"),askBody(L,P,d)+`<button class="btn plain" id="accall">${all?tr("收起"):tr("看全部 AI 和密钥")}</button>`+(all?allBody(L,P):""),el=>{
+    const show=()=>{if(!d.guide)return sheet(tr("AI 账号"),guideAsk(),el=>bindGuide(el,g=>{d.guide=g;if(on())show()}),{replace:true});
+     const all=d.guide==="all";sheet(tr("AI 账号"),(all?allBody(L,P):askBody(L,P,d))+`<button class="btn plain" id="accall">${all?tr("换成一步一步带我"):tr("看全部 AI 和密钥")}</button>`,el=>{
       /* it answered, or its key is gone: the guide goes on; otherwise the list is fresh when he comes back to it */
       const back=ai=>{if(ai&&onready)return onready(ai);if(on())return draw();addEventListener("popstate",draw,{once:true})};
       el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{const [k,i,why]=b.dataset.acc.split(":"),a=(k==="login"?L:P)[i];
-        (k==="login"?openLogin:openKey)({...a,title:why==="ask"?said(a.ask.name):a.title,why:why==="pick"?said(d.pick.why):why?said(a.ask.why):""},back)});
-      $("#accall",el).onclick=()=>{const y=el.querySelector(".scroll").scrollTop;all=!all;show();page.querySelector(".scroll").scrollTop=y};
-      const add=$("#paidadd",el);if(add)add.onclick=()=>openPaid("",async()=>{history.back();addEventListener("popstate",()=>{history.back();addEventListener("popstate",draw,{once:true})},{once:true})})},{replace:true});
+        (k==="login"?openLogin:openKey)({...a,whole:all,title:why==="ask"?said(a.ask.name):a.title,why:why==="pick"?said(d.pick.why):why?said(a.ask.why):""},back)});
+      $("#accall",el).onclick=async()=>{try{d.guide=await setGuide(all?"steps":"all");if(on()){show();page.querySelector(".scroll").scrollTop=0}}catch(e){toast(e.message)}};
+      const add=$("#paidadd",el);if(add)add.onclick=()=>openPaid("",async()=>{history.back();addEventListener("popstate",()=>{history.back();addEventListener("popstate",draw,{once:true})},{once:true})})},{replace:true})};
     show()};
   await draw()}
 function allBody(L,P){const K=S.home?.paid||[],keyed=f=>P.map((a,i)=>f(a)?row(a,i,"key"):"").join("");
-  return `<div class="sec">${tr("用你的订阅登录")}</div><div class="group">${L.map((a,i)=>row(a,i,"login")).join("")}</div><div class="explain">${tr("Claude、ChatGPT 和谷歌不对中国大陆提供服务。在国内，用下面的国内套餐。")}</div>
+  return `<div class="explain" style="margin-top:0">${tr("flow 自己不带 AI，用的是你的。有一家能用就够；有两家，可以一家开发、一家检查。")}</div>
+  <div class="sec">${tr("用你的订阅登录")}</div><div class="group">${L.map((a,i)=>row(a,i,"login")).join("")}</div><div class="explain">${tr("Claude、ChatGPT 和谷歌不对中国大陆提供服务。在国内，用下面的国内套餐。")}</div>
   <div class="sec">${tr("国内的编程套餐：每月固定的钱，粘贴密钥")}</div><div class="group">${keyed(a=>a.plan&&!a.abroad)}</div><div class="explain">${tr("Kimi 和百度千帆的套餐只许本人坐在电脑前用，flow 会在你离开时接着做，所以没有列。")}</div>
   <div class="sec">${tr("海外的编程套餐：每月固定的钱，粘贴密钥")}</div><div class="group">${keyed(a=>a.plan&&a.abroad)}</div>
   <div class="sec">${tr("API 密钥（按量付费）")}</div><div class="explain" style="margin-top:0">${tr("用多少付多少，没有固定月费。每一条都有你设的每天上限。")}</div>

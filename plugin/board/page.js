@@ -86,7 +86,7 @@ function projectRow(p,chev){if(S.editP)return `<div class="row prow-edit"><butto
 /* what the home page says, the same on a phone and a computer: each view only decides where it stands. notices: flow was
    updated, may problems be told to its makers; firstHome: no project yet, the three steps */
 const notices=()=>updatedCard()+(S.home.feedback==null?askFeedback():"");
-const firstHome=()=>firstRunView()+notices();
+const firstHome=()=>firstRunView()+(S.home.guide?notices():"");  /* one question at a time */
 function homeView(){
   const H=S.home;
   const ps=H?H.projects:[];

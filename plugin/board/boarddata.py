@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
+import ais_setup  # noqa: E402
 import ais_keys  # noqa: E402
 import ais_models  # noqa: E402
 import ais_usage  # noqa: E402
@@ -166,7 +167,7 @@ def home_data():
     rows = tools.running()  # his chat list, read once for this answer
     return {"projects": [summary(p, rows) for p in projects()], "settings": settings(),
             "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.paid() if not ais.is_plan(e)],
-            "presets": ais.PRESETS, "ready": ais.ready(), "feedback": feedback.settings()["on"], "update": update.about()}
+            "presets": ais.PRESETS, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about()}
 
 
 def plugin_text(root, doc, lang):
