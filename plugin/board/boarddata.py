@@ -218,6 +218,18 @@ def doc(root, d, lang, v=""):
             "own": translations.own_of(root, d), **({"langs_at": translations.langs_at(root, d, v)} if v else {})}
 
 
+def doc_rows(root, docs, lang):
+    """His documents as the page lists them: each with its own title and the languages it has."""
+    return [{**d, "langs": translations.languages(root, d["id"]) if d["text"] else {}, "own": translations.own_of(root, d["id"]),
+             "title": translations.title(root, d["id"], lang)} for d in docs]
+
+
+def project_files(pid):
+    """Every other document of the project (documents.rest): asked for when he opens Documents, not with each refresh."""
+    p = project(pid)
+    return doc_rows(p["path"], documents.rest(p["path"]), langs(p)[0]) if p else []
+
+
 def project_data(pid):
     p = project(pid)
     if not p:
@@ -230,8 +242,7 @@ def project_data(pid):
                             "as_written": [d for d, o in ((translations.RULES, r_orig), (translations.PRINCIPLES, w_orig)) if o]},
                  "limit": health.LIMIT,
                  "skills": skills(),
-                 "docs": [{**d, "langs": translations.languages(root, d["id"]) if d["text"] else {}, "own": translations.own_of(root, d["id"]),
-                           "title": translations.title(root, d["id"], langs(p)[0])} for d in documents.docs(root)]})
+                 "docs": doc_rows(root, documents.docs(root), langs(p)[0])})
     data["outputs"] = [d for d in data["docs"] if d["group"] == "output"]  # what AIs made for him: the page's shared file parts read this
     return data
 

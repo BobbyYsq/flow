@@ -1,5 +1,5 @@
 /* the structure tab (module map, class tree, health) and the documents tab */
-import {docRows, outputRows, outputs} from "./files.js";
+import {listPage, loadOthers, others, outRow, outputs} from "./files.js";
 import {$, HC, HM, MSTATE, S, STATE, api, cells, docName, esc, hpill, hwarn, md, myLang, orig, pill, said, seg, toast, tr} from "./core.js";
 import {OPEN, focusTask} from "./overview.js";
 import {SH, closeSheet, sheet} from "./sheets.js";
@@ -35,18 +35,21 @@ function healthView(){const P=S.proj,H=P.health;
   let h=`<button class="linkbtn hintro" data-act="hintro">${tr("这些原则是什么、为什么这样选？")}</button>`;
   if(!H?.now)return h+`<div class="empty">${H?.cannot?tr("体检没量成：{e}",{e:esc(H.cannot.join("；"))}):H?.measuring?tr("正在量，几秒后出来。"):tr("还没量出来。项目要有模块卡（flow/map），并且是 git 管着的。")}</div>`;
   const n=H.now,by=Object.fromEntries(P.modules.map(m=>[m.id,m])),C=Object.fromEntries((P.classes||[]).map(c=>[c.id,c]));
-  const bad=Object.entries(H.modules).filter(([,x])=>x.label==="problem").map(([id])=>id),warn=Object.entries(H.modules).filter(([,x])=>x.label==="warn").map(([id])=>id);
-  const cbad=n.classes.problem,cwarn=n.classes.warn;
-  const head=bad.length?tr("{n} 个模块要处理",{n:bad.length}):cbad?tr("{n} 个类要处理",{n:cbad}):(warn.length+cwarn)?tr("{n} 处要留意",{n:warn.length+cwarn}):tr("全部健康");
-  const tone=bad.length||cbad?"hc-bad":(warn.length+cwarn)?"hc-warn":"hc-ok";
-  const W=waiting(bad);
+  const warn=n.modules.warn+n.classes.warn;
+  /* every problem has someone who settles it (health.who): the AI repairs it, or a card says what waits for his decision */
+  const faults=[...Object.entries(H.modules).map(([id,x])=>({id,x,c:by[id],k:"mod"})),...Object.entries(H.classes).map(([id,x])=>({id,x,c:C[id],k:"cls"}))];
+  const his=faults.filter(f=>f.x.who==="owner"),ais=faults.filter(f=>f.x.who==="ai");
+  const head=his.length||ais.length?[ais.length?tr("AI 来修 {n} 处",{n:ais.length}):"",his.length?tr("等你定 {n} 处",{n:his.length}):""].filter(Boolean).join(tr("，")):warn?tr("{n} 处要留意",{n:warn}):tr("全部健康");
+  const tone=his.length||ais.length?"hc-bad":warn?"hc-warn":"hc-ok";
   /* the button says what the task is waiting for, as its state is: only a plan not yet approved waits for him */
-  const todo=W.length?W.map(t=>`<button class="hdo" data-task="${esc(t.id)}">${t.state==="awaiting-approval"?tr("等你批方案：{t}",{t:esc(t.title)}):tr("要等这件做完：{t}（{s}）",{t:esc(t.title),s:(STATE[t.state]||[t.state])[0]})} ›</button>`).join(""):
-    bad.length?`<button class="hdo" data-mod="${esc(bad[0])}">${tr("先看：{m}",{m:esc(by[bad[0]]?.name||bad[0])})} ›</button>`:"";
+  const todo=waiting(ais.filter(f=>f.k==="mod").map(f=>f.id)).map(t=>`<button class="hdo" data-task="${esc(t.id)}">${t.state==="awaiting-approval"?tr("等你批方案：{t}",{t:esc(t.title)}):tr("要等这件做完：{t}（{s}）",{t:esc(t.title),s:(STATE[t.state]||[t.state])[0]})} ›</button>`).join("");
+  const faultRows=(title,why,a,says)=>a.length?`<div class="sec">${title}</div><div class="explain" style="margin-top:0">${why}</div><div class="group">`+a.map(f=>`<button class="row" data-${f.k}="${esc(f.id)}"><div class="main"><div class="t">${esc(f.c?.name||f.id)}</div><div class="hwhy">${esc(says(f))}</div></div><span class="chev">›</span></button>`).join("")+`</div>`:"";
   h+=`<div class="card hverdict"><div class="hv-t ${tone}">${head}</div>${todo?`<div class="hv-do">${todo}</div>`:""}
     <div class="hv-l">${tr("模块 {n} 个",{n:n.modules.ok+n.modules.warn+n.modules.problem})}<span>${tr("健康 {a}、注意 {b}、有问题 {c}",{a:n.modules.ok,b:n.modules.warn,c:n.modules.problem})}</span></div>${bar(n.modules,"mod")}
     <div class="hv-l">${tr("类 {n} 个",{n:n.classes.ok+n.classes.warn+n.classes.problem})}<span>${tr("健康 {a}、注意 {b}、有问题 {c}",{a:n.classes.ok,b:n.classes.warn,c:n.classes.problem})}</span></div>${bar(n.classes,"cls")}
     ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量（刚有改动，或旧版本的数字还没量完），几秒后自动更新；类是不是新加的根，量完才知道。")}</div>`:""}</div>`;
+  if(!S.hfilter)h+=faultRows(tr("等你定"),tr("这几处要你先拿主意，AI 才能修。在对话里说一声就行。"),his,f=>f.c?.waits||f.x.waits)+
+    faultRows(tr("AI 来修"),tr("任务动到的，交回前修好；别处的，AI 手上没有任务时写成一份小方案给你，你说「做」再一起修。"),ais,f=>f.c?.gap&&f.c.gap!=="-"?f.c.gap:f.x.reasons.map(x=>tr(x)).join("、"));
   if(!S.hfilter&&(H.principles||[]).length)h+=`<div class="sec">${tr("12 条原则 · 点开看为什么")}</div><div class="pgrid">`+H.principles.map(p=>{const st=pstate(p,H);
     return `<button class="ptile" data-pr="${p.n}"><span class="pn">${p.n}</span><span class="pname">${esc(p.name)}</span><span class="pfoot"><span class="hc ${st.c}">${st.t}</span><span class="pby">${(H.rulers||{})[p.n]?tr("尺子 + AI"):tr("AI 判")}</span></span></button>`}).join("")+`</div>`;
   const [fk,fl]=(S.hfilter||":").split(":");
@@ -250,14 +253,13 @@ export async function openPaid(vendor,back){
     `<div class="explain">${tr("密钥只存在这台电脑上一个只有你这个电脑用户能读的文件里，页面上只显示最后四位，不发到别处；看板开的 AI 不会自动拿到它，但 AI 也是用你这个用户在跑，它若故意去读这个文件是挡不住的。到了每天上限就不再开始新的一轮，第二天恢复；正在做的那一轮会做完，所以可能超过上限，超多少要看那一轮做了多少。花了多少钱以这家网站上的账单为准。")}</div><button class="btn" id="psave">${tr("保存")}</button>`,sh=>{
     $("#psave",sh).onclick=async()=>{const v=x=>($("#"+x,sh)||{}).value||"";const fmt=other?(sh.querySelector("[name=pfmt]:checked")||{}).value:"";
       try{await api("/api/apikey",{vendor,name:other?v("pname"):"",url:v("purl"),format:fmt,key:v("pkey"),model:v("pmodel"),...(v("pcap").trim()?{daily_tokens:v("pcap")}:{})});await loadHome();if(back)await back();else closeSheet();toast(tr("已保存。在项目设置里就能选它。"))}catch(e){toast(e.message)}}})}
-export function docsView(){
-  const D=(S.proj.docs||[]).filter(d=>!d.of);  /* a picture a document carries is seen inside it, not on its own */
-  if(!D.length)return `<div class="empty">${tr("还没有。项目接入 flow 后会出现在这里。")}</div>`;
-  /* four drawers, each says in one line what it holds; every row the same, every file opens in the one viewer */
-  const part=(name,why,body)=>`<div class="sec">${name}</div><div class="explain" style="margin-top:0">${why}</div>`+body;
-  const of=g=>D.filter(d=>d.group===g),hist=of("history"),agreed=of("agreed"),outward=of("outward");
-  return `<div class="explain">${tr("每份文档只有一份原稿。点开能拖动、放大，顶上可以看以前的版本、换语言；右上角的图标存下来，选哪一版、哪种语言、什么格式（也可以是 PDF）。")}</div>`+
-    (hist.length?part(tr("项目版本"),tr("整个项目每一版改了什么。"),docRows(hist)):"")+
-    (outputs().length?part(tr("输出文件"),tr("AI 为你做的图、文档、报告，最新的在上。左滑（电脑上鼠标移上去）可以删，删了能找回。"),outputRows()):"")+
-    (agreed.length?part(tr("约定"),tr("AI 每次干活前都会读。要改，跟 AI 说一声。"),docRows(agreed)):"")+
-    part(tr("对外文档"),tr("给别人看的说明、计划、手册。一份文档用到的图片在它里面。"),outward.length?docRows(outward):`<div class="empty">${tr("还没有。放在项目的 docs 文件夹里的文档会出现在这里。")}</div>`)}
+/* the documents page: five drawers of the one list (files.js), each says in one line what it holds; every file opens in
+   the one viewer */
+const drawers=()=>{const D=(S.proj.docs||[]).filter(d=>!d.of),of=g=>D.filter(d=>d.group===g);  /* a picture a document carries is seen inside it, not on its own */
+  return [{id:"history",name:tr("项目版本"),why:tr("整个项目每一版改了什么。"),items:of("history")},
+    {id:"output",name:tr("输出文件"),why:tr("AI 为你做的图、文档、报告。左滑（电脑上鼠标移上去）可以删，删了能找回。"),items:outputs(),row:outRow},
+    {id:"agreed",name:tr("约定"),why:tr("AI 每次干活前都会读。要改，跟 AI 说一声。"),items:of("agreed")},
+    {id:"outward",name:tr("对外文档"),why:tr("给别人看的说明、计划、手册。一份文档用到的图片在它里面。"),items:of("outward"),empty:tr("还没有。放在项目的 docs 文件夹里的文档会出现在这里。")},
+    {id:"rest",name:tr("项目里的其他文档"),why:tr("项目里别的文档、表格、幻灯片，按所在的文件夹分。"),items:others(),folders:true}]};
+export function docsView(){if(!(S.proj.docs||[]).length)return `<div class="empty">${tr("还没有。项目接入 flow 后会出现在这里。")}</div>`;
+  loadOthers();return listPage("docs",drawers)}

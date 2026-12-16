@@ -100,7 +100,7 @@ export const DRAW={
   page:async o=>{const d=el("","vweb"),f=document.createElement("iframe");f.setAttribute("sandbox","allow-same-origin");f.style.width=READ()+"px";f.srcdoc=await textOf(o);d.append(f);
     const size=()=>{try{f.style.height=f.contentDocument.documentElement.scrollHeight+"px"}catch(e){f.style.height="80vh"}d.dispatchEvent(new Event("vsize"))};
     f.onload=()=>{size();setTimeout(size,600)};return d},  /* it loads once on the canvas; as tall as what it holds once loaded */
-  md:async o=>{const d=el(`<div class="doc md">${md(await textOf(o))}</div>`,"vmd");d.style.width=READ()+"px";return d},
+  md:async o=>{const d=el(`<div class="doc md">${md(await textOf(o),true)}</div>`,"vmd");d.style.width=READ()+"px";return d},
   plain:async o=>{const t=new TextDecoder().decode(await bytes(o.url));const d=el(`<pre>${esc(t.length>400000?t.slice(0,400000)+"\n…":t)}</pre>`,"vtext");d.style.width=READ()+"px";return d}};
 
 /* ---------- keeping a file ---------- */

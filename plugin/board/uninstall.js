@@ -4,7 +4,7 @@ import {sheet} from "./sheets.js";
 const list=(items,none)=>items.length?items.map(x=>`<div class="row"><div class="main"><div class="t" style="font-size:15px;overflow-wrap:anywhere">${esc(x)}</div></div></div>`).join(""):`<div class="row"><div class="main"><div class="s">${none}</div></div></div>`;
 export async function openUninstall(){
   let d;try{d=await api("/api/uninstall")}catch(e){return toast(e.message)}
-  sheet(tr("卸载 flow"),`<div class="sec">${tr("会删掉")}</div><div class="group">${list([tr("flow 的程序、桌面图标、开机启动"),tr("你的设置、填过的密钥、聊天里发过的附件（在 {h}）",{h:d.home})])}</div>
+  sheet(tr("卸载 flow"),`<div class="sec">${tr("会删掉")}</div><div class="group">${list([tr("flow 的程序、桌面图标、开机启动"),tr("你的设置、填过的密钥、聊天里发过的附件、在看板上删掉的文档留的备份（都在 {h}）",{h:d.home})])}</div>
     <div class="group" style="margin-top:12px"><label class="row"><div class="main"><div class="t">${tr("留着我的设置和密钥")}</div><div class="s">${tr("以后再装 flow，项目列表和设置都还在")}</div></div><input type="checkbox" class="sw" id="unkeep"${d.whole?"":" checked disabled"}></label></div>
     <div class="sec">${tr("不会动：你的项目")}</div><div class="group">${list(d.projects,tr("还没有项目"))}</div>
     <div class="sec">${tr("不会动：这些程序，别的地方可能在用")}</div><div class="group">${list(d.programs.length?[d.programs.join("、")]:[],tr("没有"))}</div>

@@ -2,7 +2,7 @@
 import {viewFile} from "./viewer.js";
 import {openDoc} from "./docview.js";
 import {sayTo, sayWhy} from "./say.js";
-import {$, S, UPLOADING, WIDE, api, ask, compose, draft, esc, openPage, pending, sameWords, toast, tr} from "./core.js";
+import {$, S, UPLOADING, WIDE, api, ask, compose, copyFailed, copyText, draft, esc, openPage, pending, sameWords, toast, tr} from "./core.js";
 import {COPY_ICON, TURNS, addr, focusTask, openCap, openChatInfo, openQuota} from "./overview.js";
 import {closeFull, openPrinciple, openPrinciples} from "./structure.js";
 import {SH, closeSheet, openAdd, openCls, openMod, openPSettings, openSettings, openTask, sheet, showStructure} from "./sheets.js";
@@ -14,12 +14,12 @@ import {firstAI, openStart} from "./firstrun.js";
 import {openUninstall} from "./uninstall.js";
 import {loadChat, removeProject, render} from "./page.js";
 
-/* one AI turn's whole text to the clipboard: the browser's clipboard where it allows (https, localhost), else the old
-   select-and-copy (the board's plain http address); the icon turns into a tick for a moment either way it worked */
-function copyTurn(text,el){if(text==null)return;
-  const done=ok=>{if(!ok)return toast(tr("没复制上，长按文字自己选吧"));el.innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>`;el.classList.add("done");setTimeout(()=>{el.innerHTML=COPY_ICON;el.classList.remove("done")},1500)};
-  const old=()=>{const t=document.createElement("textarea");t.value=text;t.setAttribute("readonly","");t.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch(_){}t.remove();return ok};
-  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>done(true),()=>done(old()));else done(old())}
+/* one AI turn's whole text to the clipboard: the icon turns into a tick for a moment when it worked */
+async function copyTurn(text,el){if(text==null)return;if(!await copyText(text))return copyFailed();
+  el.innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>`;el.classList.add("done");setTimeout(()=>{el.innerHTML=COPY_ICON;el.classList.remove("done")},1500)}
+/* what stands in one text box, exactly */
+async function copyBox(el){if(!await copyText(el.parentNode.querySelector("pre").textContent))return copyFailed();
+  el.textContent=tr("已复制");setTimeout(()=>{el.textContent=tr("复制")},1500)}
 export function settle(){const p=pending.get();if(!p)return;const after=S.chat.filter(e=>(e.t||0)>=p.t-1);
   if(after.some(e=>e.who==="him"&&sameWords(e.text,p.text))){pending.set(null);return}
   /* an error, or the turn stopped at his asking, before his line showed: it did not get there */
@@ -42,10 +42,11 @@ const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemot
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
-document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[data-hf],[data-pr],[data-tab],[data-open],[data-task],[data-mod],[data-cls],[data-doc],[data-quota],[data-sk],[data-rmp],[data-unchip],[data-rmatt],[data-viewatt],[data-sv],[data-sf],[data-of],[data-unq],[data-back],[data-close],[data-cap],[data-cf],[data-cfall],[data-copy]");
+document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[data-hf],[data-pr],[data-tab],[data-open],[data-task],[data-mod],[data-cls],[data-doc],[data-quota],[data-sk],[data-rmp],[data-unchip],[data-rmatt],[data-viewatt],[data-sv],[data-sf],[data-of],[data-unq],[data-back],[data-close],[data-cap],[data-cf],[data-cfall],[data-copy],[data-cbcopy]");
   if(!el||el.closest(".zoom"))return;const d=el.dataset;
   if("back" in d)return history.back();
   if("close" in d)return closeSheet();
+  if("cbcopy" in d)return copyBox(el);
   if("copy" in d)return copyTurn(TURNS[+d.copy],el);
   if(d.act)return (ACTS[d.act]||(()=>{}))();
   if(d.tab)return setTab(d.tab);
@@ -73,7 +74,7 @@ document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[dat
 document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
    between pressing and lifting (the tab bar comes back when typing ends, which would move the button away) */
-document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button")&&document.activeElement?.id==="say")e.preventDefault()});
+document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
 document.addEventListener("input",e=>{if(e.target.id==="say"){draft.set(e.target.value);grow(e.target);slashMenu()}});
 document.addEventListener("keydown",e=>{const t=e.target;if(t.id!=="say")return;if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();send()}
   if(e.key==="Backspace"&&!t.value&&compose.get().chip){const c=compose.get();c.chip="";compose.set(c);refreshCompose()}});  /* backspace in an empty box removes the tag, as in Slack */

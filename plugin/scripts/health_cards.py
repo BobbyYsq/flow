@@ -122,6 +122,12 @@ def field(card, key):
     return ""
 
 
+def waits(card):
+    """What a card's fault waits for the owner to decide (`waits:`), "" when it waits for nothing: an AI's to repair."""
+    w = field(card, "waits").strip()
+    return "" if w in ("", "-") else w
+
+
 def verdict(text):
     """A card's `fits` as the AI wrote it: its first word (yes, no; "" when not written). The one reading of it, for
     the ruler and the board alike."""
@@ -188,6 +194,6 @@ def class_rows(root, files, mod_of):
         parent = field(c, "parent") or "-"
         out[c.stem] = {"name": field(c, "name"), "parent": parent, "kind": (field(c, "kind").split(" ") or [""])[0],
                        "instances": len(inst), "files": len(hit), "root": parent == "-",
-                       "fits": verdict(field(c, "fits")), "gap": field(c, "gap"),
+                       "fits": verdict(field(c, "fits")), "gap": field(c, "gap"), "waits": waits(c),
                        "kind_problem": probs.get(c.stem, []), "unowned": [f for f in hit if not mod_of.get(f)][:5]}
     return out

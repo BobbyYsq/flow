@@ -223,7 +223,7 @@ def cards(root, sub, keys, lang=None, own=None):
 
 
 def modules(root, lang=None, own=None):
-    mods = cards(root, "map", ("name", "group", "does", "inputs", "outputs", "uses", "classes", "files", "fits", "gap", "state"), lang, own)
+    mods = cards(root, "map", ("name", "group", "does", "inputs", "outputs", "uses", "classes", "files", "fits", "gap", "waits", "state"), lang, own)
     judged = card_dates(root)
     for m in mods:
         m["fits"] = health_cards.verdict(m["fits"])  # yes, no, or "" (not judged yet)
@@ -247,7 +247,7 @@ def card_dates(root):
 
 
 def classes(root, lang=None, own=None):
-    cls = cards(root, "classes", ("name", "is", "rules", "kind", "parent", "links", "instances", "fits", "gap"), lang, own)
+    cls = cards(root, "classes", ("name", "is", "rules", "kind", "parent", "links", "instances", "fits", "gap", "waits"), lang, own)
     for c in cls:
         c["instances"] = health_cards.parts(c["instances"])
         c["kind"] = "abstract" if c["kind"].strip().startswith("abstract") else "concrete"
