@@ -183,7 +183,9 @@ def try_it(ai):
     ais_models.forget(ai)
     r = ais_models.probe(ai, "")
     if r["s"] == "ok":
-        rows = ais.jload(READY, [])
+        rows = ais.jload(READY, None)
+        if rows is None:  # the first one tried here; projects he already has keep the AI they run on (the first is the default)
+            rows = [ais.with_defaults({})["developer"]] if flowhome.projects() else []
         if ai not in rows:
             ais.jsave_private(READY, rows + [ai])
         return None
