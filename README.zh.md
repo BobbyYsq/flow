@@ -55,4 +55,4 @@
 - 插件本体：`plugin/`（规则页 `plugin/RULES.md`、技能 `plugin/skills/`、看板 `plugin/board/`、AI 清单 `plugin/ais.json`）。
 - 每个程序和技能开头都写着它管什么、为什么这样；加一种 AI 工具，看 `plugin/scripts/tools/base.py`。
 - 许可：Apache-2.0（`LICENSE`）；用到的别人的东西写在 `NOTICE`。
-- 卸载：`python3 ~/.flow3/plugin/install.py remove`（项目和 `~/.flow3` 的数据都留着）。
+- 卸载：看板设置 →「卸载 flow」。看板打不开时运行 `python3 ~/.flow3/plugin/install.py remove all`（Windows 的 PowerShell：`python3 "$HOME\.flow3\plugin\install.py" remove all`）；去掉 `all` 就留着设置和密钥。项目都不动。

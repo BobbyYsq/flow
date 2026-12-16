@@ -154,10 +154,15 @@ def start():
     if about()["busy"]:
         return
     _state(began=time.time())
+    apart([str(Path(__file__).resolve())], HOME / "update.log")
+
+
+def apart(args, log):
+    """Run one of flow's own programs apart from the board, so it lives on when the board is stopped."""
     exe = Path(sys.executable)
     exe = exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe  # with no window of its own, its children get none either
-    with open(HOME / "update.log", "a", encoding="utf-8") as log:
-        subprocess.Popen([str(exe), str(Path(__file__).resolve())], cwd=HOME, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+    with open(log, "a", encoding="utf-8") as out:
+        subprocess.Popen([str(exe)] + args, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
                          **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}))
 
 

@@ -39,8 +39,9 @@ jobs:
             cat ../line; (bash ../line > ../tailscale.log 2>&1 &)
             python3 .github/workflows/phone_steps.py || { cat ../tailscale.log; exit 1; }
           fi
-          python3 ~/.flow3/plugin/install.py remove
-          ! curl -s -o /dev/null http://127.0.0.1:8871/
+          python3 .github/workflows/uninstall_walk.py keep
+          cat install.sh | bash   # back again, with what was kept
+          python3 .github/workflows/uninstall_walk.py all
       - name: install (Windows PowerShell 5.1, no Git, no Python)
         if: runner.os == 'Windows'
         shell: powershell
@@ -76,7 +77,10 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\phone_steps.py install
           if ($LASTEXITCODE) { exit 1 }
-          python3 $HOME\.flow3\plugin\install.py remove
-          Start-Sleep 2
-          try { Invoke-WebRequest http://127.0.0.1:8871/icon-180.png -UseBasicParsing | Out-Null; Write-Host 'FAIL the board still runs after remove'; exit 1 } catch { Write-Host 'PASS the board is stopped by remove' }
+          & $py .github\workflows\uninstall_walk.py keep
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\uninstall_walk.py all
+          if ($LASTEXITCODE) { exit 1 }
           exit 0

@@ -11,7 +11,8 @@
                               password, which is printed once ("public off": closed again)
   python3 install.py url      print the board's addresses (with the access token)
   python3 install.py update   a newer version of flow, if there is one (the board does this by itself once a day)
-  python3 install.py remove   undo the install (project files are never touched)
+  python3 install.py remove   take flow off this computer, his settings kept for a later install ("remove all": those and
+                              his keys too). Projects are never touched
 """
 import json
 import os
@@ -31,6 +32,7 @@ sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
 import shortcut  # noqa: E402
 import remote  # noqa: E402
+import uninstall  # noqa: E402
 import update  # noqa: E402
 from flowhome import HOME  # noqa: E402
 DEST = flowhome.PLUGIN
@@ -353,7 +355,9 @@ def url():
         print(f"http://{a}:{PORT}/?token={token}")
 
 
-def remove():
+def remove(everything=False):
+    if remote.public():
+        public(["off"])
     if sys.platform == "darwin":
         sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
         PLIST.unlink(missing_ok=True)
@@ -364,6 +368,7 @@ def remove():
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
         UNIT.unlink(missing_ok=True)
     sh("claude", "plugin", "uninstall", f"flow@{MARKET}")
+    sh("claude", "plugin", "marketplace", "remove", MARKET)
     print(claude_statusline(install=False))
     print(codex_hooks(install=False))
     print(board_https(install=False))
@@ -374,7 +379,8 @@ def remove():
                 old.unlink()
             elif (old / ".flow-copy").exists():
                 shutil.rmtree(old)
-    print("removed (projects and ~/.flow3 data kept)")
+    print(uninstall.clean(everything))
+    print("removed (projects kept)")
 
 
 def main(args):
@@ -389,7 +395,7 @@ def main(args):
     if args[:1] == ["open"]:
         return open_board()
     if args[:1] == ["remove"]:
-        return remove() or 0
+        return remove(args[1:] == ["all"]) or 0
     if args:  # anything else asks what it can do; only the bare command installs
         return print(__doc__) or (0 if args[0] in ("help", "-h", "--help") else 2)
     copy_plugin()

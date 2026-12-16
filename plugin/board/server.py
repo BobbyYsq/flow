@@ -39,6 +39,7 @@ import publicdoor  # noqa: E402
 import backup  # noqa: E402
 import ais_setup  # noqa: E402
 import feedback  # noqa: E402
+import uninstall  # noqa: E402
 import update  # noqa: E402
 import chatlist  # noqa: E402
 import conversation  # noqa: E402
@@ -245,12 +246,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ais": ai_states()})
         if url.path == "/api/remote":  # 「在手机上用」: the step he is at (module remote)
             return self.send(200, {**remote.status(PORT), "devices": login.devices() if remote.public() else 0})
-        if url.path == "/api/accounts":
-            return self.send(200, ais_setup.accounts())
-        if url.path == "/api/feedback":
-            return self.send(200, feedback.page())
-        if url.path == "/api/update":
-            return self.send(200, update.about())
+        about = {"/api/accounts": ais_setup.accounts, "/api/feedback": feedback.page, "/api/update": update.about, "/api/uninstall": uninstall.about}.get(url.path)
+        if about:  # a settings page whose module says it all
+            return self.send(200, about())
         if url.path == "/api/backup":
             return self.send(200, backup.about(project(pid)["path"])) if project(pid) else self.send(404, {"error": "no such project"})
         if url.path == "/api/language/preview":
@@ -379,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, feedback.act(body))
         if url.path == "/api/update":
             return self.send(200, update.act(body.get("do"), body.get("on")))
+        if url.path == "/api/uninstall":  # 「卸载 flow」, after his yes
+            return self.send(200, uninstall.start(body.get("all") is True, conversation.quiet()))
         if url.path == "/api/cap":  # his daily limit for one paid entry, changed on its own (decision 11: he sets it)
             try:
                 cap = int(body.get("daily_tokens"))

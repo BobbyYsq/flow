@@ -73,7 +73,7 @@ a{color:var(--red)}
 <details><summary><span class="zh">下载不下来，或者中途停了</span><span class="en">It cannot download, or stops halfway</span></summary><p><span class="zh">换个网络，再运行一次同一行，它会接着修好，不会装坏。flow 放在 GitHub 上，国内有时候连不上，过一会儿再试。还不行，就把窗口里的字复制给告诉你 flow 的人。</span><span class="en">Try another network and run the same line again; it repairs, it never breaks anything. If it still fails, copy the text in the window to whoever told you about flow.</span></p></details>
 <details><summary><span class="zh">想在手机上用</span><span class="en">Using it on your phone</span></summary><p><span class="zh">装好后，在 flow 的「看板设置 → 在手机上用」照着做，最后用手机相机扫码。它用 Tailscale 把你的电脑和手机连起来。Tailscale 是别家的产品，个人非商业使用免费；用它赚钱或给公司干活，请看它的<a href="https://tailscale.com/pricing">付费方案</a>。</span><span class="en">After installing, follow “Board settings → Use on your phone” and scan a code at the end. It connects your computer and phone with Tailscale, another company's product: free for personal, non-commercial use; if you earn money with it or work for a company, see its <a href="https://tailscale.com/pricing">paid plans</a>.</span></p></details>
 <details><summary><span class="zh">会把我的东西传出去吗</span><span class="en">Does it send my things anywhere</span></summary><p><span class="zh">你的项目和聊天都在你自己的电脑上，只有你选的那家 AI 会读到它要用的部分。flow 会问你愿不愿意把 flow 自己出的问题发给作者：只发 flow 的问题，不发代码和聊天，随时能关。</span><span class="en">Your projects and chats stay on your computer; only the AI you choose reads what it works on. flow asks whether it may tell its makers about problems of flow itself: never your code or chats, and you can turn it off any time.</span></p></details>
-<details><summary><span class="zh">不想要了</span><span class="en">Removing it</span></summary><p><span class="zh">在同一个窗口里运行 <code>python3 ~/.flow3/plugin/install.py remove</code>。你的项目不会动。</span><span class="en">In the same window run <code>python3 ~/.flow3/plugin/install.py remove</code>. Your projects are not touched.</span></p></details>
+<details><summary><span class="zh">不想要了</span><span class="en">Removing it</span></summary><p><span class="zh">打开 flow，点「看板设置 → 卸载 flow」。flow 打不开的话，在同一个窗口里运行 <code class="un"></code>。你的项目不会动。</span><span class="en">Open flow, then “Board settings → Uninstall flow”. If flow does not open, run <code class="un"></code> in the same window. Your projects are not touched.</span></p></details>
 
 <p class="sub" style="margin-top:30px"><a href="https://github.com/BobbyYsq/flow"><span class="zh">代码和完整说明在 GitHub</span><span class="en">Code and full documentation on GitHub</span></a></p>
 </main>
@@ -85,7 +85,8 @@ const say=(zh,en)=>document.documentElement.lang==="zh"?zh:en;
 let os=/Windows/i.test(ua)?"win":/Linux/i.test(ua)&&!phone?"linux":"mac";
 function language(l){document.documentElement.lang=l;document.title=say("安装 flow","Install flow");$("#wname").textContent=os==="win"?"PowerShell":say("终端","Terminal")}
 function system(o){os=o;document.querySelectorAll("[data-for]").forEach(e=>e.hidden=e.dataset.for!==o);
-  document.querySelectorAll("[data-os]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===o));$("#cmd").textContent=CMD[o];language(document.documentElement.lang)}
+  document.querySelectorAll("[data-os]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===o));$("#cmd").textContent=CMD[o];
+  document.querySelectorAll(".un").forEach(e=>e.textContent=o==="win"?'python3 "$HOME\\.flow3\\plugin\\install.py" remove all':"python3 ~/.flow3/plugin/install.py remove all");language(document.documentElement.lang)}
 /* how an install goes, drawn: one letter or line at a time; somebody who asked for no motion sees the last picture */
 let run=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function film(){

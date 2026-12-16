@@ -55,4 +55,4 @@ Your project files are then on that server. If you don't want them on someone el
 - The plugin itself: `plugin/` (rules page `plugin/RULES.md`, skills `plugin/skills/`, board `plugin/board/`, AI list `plugin/ais.json`).
 - Every program and skill says at its top what it is for and why it is that way; to add an AI tool, see `plugin/scripts/tools/base.py`.
 - License: Apache-2.0 (`LICENSE`); other people's work it uses is listed in `NOTICE`.
-- Uninstall: `python3 ~/.flow3/plugin/install.py remove` (projects and the data in `~/.flow3` are kept).
+- Uninstall: board settings → "Uninstall flow". When the board does not open, run `python3 ~/.flow3/plugin/install.py remove all` (Windows PowerShell: `python3 "$HOME\.flow3\plugin\install.py" remove all`); without `all` your settings and keys are kept. Projects are never touched.
