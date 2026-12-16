@@ -37,7 +37,7 @@ function Install-Flow {
       while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
         $out.Write($buf, 0, $n); $got += $n; $s = $t.Elapsed.TotalSeconds
         if ($s - $since -ge 15) { $speed = ($got - $from) / ($s - $since); $from = $got; $since = $s; if ($speed -lt $least) { throw 'slow' } }
-        if ($s -gt 1) {
+        if ($s -gt 0.2) {
           $v = ($got / $s / 1MB).ToString('0.0'); $mb = ($got / 1MB).ToString('0.0')
           if ($all -gt 0) { $c = [int](20 * $got / $all); Show-Moving ('[' + '#' * $c + '-' * (20 - $c) + "] $([int](100 * $got / $all))%  $mb / $(($all / 1MB).ToString('0.0')) MB  $v MB/s") }
           else { Show-Moving "$mb MB  $v MB/s" }
@@ -47,7 +47,7 @@ function Install-Flow {
     } finally { if ($out) { $out.Close() }; if ($in) { $in.Close() }; $r.Close(); End-Moving }
   }
   function Get-First($urls, $file, $sum) {  # the first address that gives the file at a fair speed, unchanged when its fingerprint is known; else the first at any speed
-    $urls = @($urls); if ($zh) { [array]::Reverse($urls) }  # the last one is the mirror in China
+    $urls = @($urls)
     $tries = @($urls | ForEach-Object { , @($_, 200000) }); if ($urls.Count -eq 1) { $tries = @() }
     foreach ($try in $tries + @($urls | ForEach-Object { , @($_, 0) })) {
       try {
