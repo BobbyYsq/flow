@@ -6,6 +6,7 @@ import {SH, openTask} from "./sheets.js";
 import {grow, settle, slashMenu} from "./events.js";
 import "./events.js";  /* its listeners: loaded with the page even where page.js names none of it */
 import {askFeedback} from "./feedback.js";
+import {phoneCard} from "./remote.js";
 import {updatedCard} from "./update.js";
 import {firstLanguage, firstRunView} from "./firstrun.js";
 
@@ -84,8 +85,8 @@ function projectRow(p,chev){if(S.editP)return `<div class="row prow-edit"><butto
     :!p.flow?tr("还没接入 flow"):p.translating?tr("正在翻译…"):p.running?tr("AI 正在做事…"):cur?tr("{a}：{b}",{a:STATE[cur.state]?.[0]||cur.state,b:cur.line}):tr("没有进行中的任务");
   return `<button class="row${!chev&&p.id===S.pid?" sel":""}" data-open="${esc(p.id)}" title="${esc(p.path||"")}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(sub)}</div>${cur?bar(cur):""}</div>${p.running?`<span class="pill p-blue">${tr("在做")}</span>`:""}${chev?`<span class="chev">›</span>`:""}</button>`}
 /* what the home page says, the same on a phone and a computer: each view only decides where it stands. notices: flow was
-   updated, may problems be told to its makers; firstHome: no project yet, the three steps */
-const notices=()=>updatedCard()+(S.home.feedback==null?askFeedback():"");
+   updated, a phone can be used too, may problems be told to its makers; firstHome: no project yet, the three steps */
+const notices=()=>updatedCard()+(S.home.projects.length?phoneCard():"")+(S.home.feedback==null?askFeedback():"");
 const firstHome=()=>firstRunView()+(S.home.guide?notices():"");  /* one question at a time */
 function homeView(){
   const H=S.home;
