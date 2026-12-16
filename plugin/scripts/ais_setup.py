@@ -79,24 +79,27 @@ def act(ai, do):
 
 
 def install(ai):
-    """Install its program with the vendor's own installer; Claude Code also from the mirror when the vendor's site does
-    not answer. None when it is there, else the sentence to show him."""
+    """Install its program: from the vendor's own installer, and where there is a mirror in China, from that too: first
+    for a Chinese plan (he is there), else when the vendor's site does not answer. None when it is there, else the
+    sentence to show him."""
     e = ais.entries().get(ai) or {}
     if not shutil.which(program(ai)):
         how = next((v["install"] for v in ais.entries().values() if v.get("install") and v["runs_with"] == e.get("runs_with")), {})
         line = how.get("windows" if WINDOWS else "unix", "")
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", line] if WINDOWS else ["bash", "-o", "pipefail", "-c", line]
-        try:
+        def vendor():
             r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900, stdin=subprocess.DEVNULL, env={**os.environ, "CODEX_NON_INTERACTIVE": "1"})
-            said = (r.stderr or r.stdout).strip()
-        except (OSError, subprocess.TimeoutExpired) as err:
-            said = str(err)
-        find_programs()
-        if not shutil.which(program(ai)) and how.get("mirror"):
+            return (r.stderr or r.stdout).strip()
+        ways = [vendor] + ([lambda: _from_mirror(how["mirror"], program(ai))] if how.get("mirror") else [])
+        said = ""
+        for way in reversed(ways) if ais.is_plan(e) else ways:
             try:
-                _from_mirror(how["mirror"], program(ai))
-            except (OSError, ValueError, KeyError, tarfile.TarError) as err:
+                said = way() or said
+            except (OSError, ValueError, KeyError, StopIteration, tarfile.TarError, subprocess.TimeoutExpired) as err:
                 said = str(err)
+            find_programs()
+            if shutil.which(program(ai)):
+                break
         if not shutil.which(program(ai)):
             return msg("{name} 没装上：{why}", name=e.get("name", ai), why=said[-300:])
     ais_models.forget(ai)

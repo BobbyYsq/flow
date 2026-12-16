@@ -19,6 +19,14 @@ def tags(root, n=6):
     return out[:n]
 
 
+def _ruler():
+    """Which ruler measured: a measure kept by another version of it (flow was updated) is not read, only made again."""
+    return hashlib.sha1(b"".join(f.read_bytes() for f in sorted(Path(__file__).parent.glob("health*.py")))).hexdigest()[:12]
+
+
+RULER = _ruler()
+
+
 def _store(root):
     return flowhome.HOME / "health" / (hashlib.sha1(str(Path(root).resolve()).encode()).hexdigest()[:16] + ".json")
 
@@ -116,7 +124,7 @@ def measure_now(root, stamp):
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(f".{os.getpid()}.tmp")  # two boards on one project never write the same file
-        tmp.write_text(json.dumps({"key": [_head(root), stamp], "h": measure(root)}, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps({"key": [RULER, _head(root), stamp], "h": measure(root)}, ensure_ascii=False), encoding="utf-8")
         tmp.replace(p)
     except OSError:
         pass
@@ -160,7 +168,7 @@ def board(root, stamp="", rules="", explain=""):
     what was last measured; when the last commit or `stamp` (the flow files' fingerprint) changed since, another
     process measures again (`measuring` is true meanwhile) and the next ask shows it."""
     try:
-        key = [_head(root), stamp]
+        key = [RULER, _head(root), stamp]
     except OSError:
         return {}
     p = _store(root).with_suffix(".now.json")
@@ -169,6 +177,8 @@ def board(root, stamp="", rules="", explain=""):
         if _LAST.get(str(p), (None,))[0] != mt:
             _LAST[str(p)] = (mt, json.loads(p.read_text(encoding="utf-8")))
         kept = _LAST[str(p)][1]
+        if kept.get("key", [""])[0] != RULER:
+            kept = {}
     except (OSError, ValueError):
         kept = {}
     measuring = kept.get("key") != key
