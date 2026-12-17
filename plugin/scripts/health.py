@@ -107,8 +107,9 @@ def reason(text):
 def label(h):
     """Each module's and class's label and reasons, by the rule on flow's rules page (RULES.md, Health labels):
     problem: a call outside its card, a card marked broken, a module card whose fits is no; a class not judged to fit (no, partly, not written), or
-    whose kind is misused; warn: a file past the line, in a cycle, code repeated 3 times, calls it cannot read;
-    instances in no module (a root class new since the last version: board() adds it, against the last version's
+    whose kind is misused; warn: a file past the line, in a cycle, code repeated 3 times, calls it
+    cannot read and the AI has not judged either (with `fits` written, the AI read them: that judgement stands);
+       instances in no module (a root class new since the last version: board() adds it, against the last version's
     roots); ok: none of these. The reasons are short words the board translates."""
     for mid, m in h["modules"].items():
         r = []
@@ -124,7 +125,7 @@ def label(h):
             r.append(("warn", reason("互相调用")))
         if any(mid in d["modules"] for d in h["dups"]):
             r.append(("warn", reason("重复的代码")))
-        if m["unread"]:
+        if m["unread"] and not m.get("fits"):
             r.append(("warn", reason("没法全量")))
         m["reasons"] = [w for _, w in r]
         m["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
@@ -297,7 +298,7 @@ def main():
             print(f"  {o['file']}: {o['lines']} lines ({mid})")
     if h["unread"]:
         print(f"\ncalls not measured ({len(h['unread'])} files in a language it cannot read, or that did not parse; their")
-        print("modules cannot be said to match their cards — the checker reads them):")
+        print("modules cannot be said to match their cards by this ruler — you read them and write `fits` on the card):")
         for f in h["unread"][:30]:
             print(f"  {f}")
     for c in h["cannot"]:

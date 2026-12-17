@@ -73,7 +73,7 @@ export function healthKv(id){const h=HM(id);if(!h)return "—";const by=Object.f
   const who=CELLS.map(([k,w])=>{const n=(H.cells||{})[k];return n?(P[n]?.by?tr("{c}：原则 {n}，{b}",{c:w,n,b:esc(P[n].by.replace(/`/g,""))}):tr("{c}：原则 {n}",{c:w,n})):tr("{c}：别的原则，各条谁来查见原则页",{c:w})}).join("；");
   return `<div>${hpill(h)} ${h.reasons.map(r=>esc(tr(r))).join("、")}</div><div style="margin:4px 0">${cells(h)}</div>`+sub(who)+`<div>${fit}${day}</div>`+(m.fits==="no"&&m.gap&&m.gap!=="-"?sub(esc(m.gap)):"")+`<div>${tr("用到 {n} 个模块",{n:h.uses})}</div><div>${tr("代码 {n} 行，{f} 个文件",{n:h.lines,f:h.files})}</div>`+
     h.oversize.map(o=>`<div>${tr("{f}：{n} 行，超过 {m} 行",{f:esc(o.file),n:o.lines,m:S.proj.limit||500})}</div>`).join("")+
-    (h.matches===null?`<div>${tr("没法全量")}</div>`+sub(tr("这些文件的调用读不出来（看不懂的语言，或读坏了）：{f}",{f:esc(h.unread.join("、"))})):
+    (h.matches===null&&m.fits?sub(tr("这些文件程序读不了，是 AI 读过以后判的：{f}",{f:esc(h.unread.join("、"))})):h.matches===null?`<div>${tr("没法全量")}</div>`+sub(tr("这些文件的调用读不出来（看不懂的语言，或读坏了）：{f}",{f:esc(h.unread.join("、"))})):
      h.matches?`<div>${tr("卡和代码对得上")}</div>`:`<div>${tr("卡和代码对不上")}</div>`+
       Object.entries(h.extra).map(([k,w])=>`<div>${tr("卡上没写，代码却用到「{m}」",{m:nm(k)})}</div>`+sub(esc(w.join("、")))).join(""))+
     H.cycles.filter(c=>c.modules.includes(id)).map(c=>`<div>${tr("和「{m}」互相调用",{m:c.modules.filter(x=>x!==id).map(nm).join("、")})}</div>`+sub(esc(c.where.join("；")))).join("")+

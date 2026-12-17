@@ -5,7 +5,7 @@ import ast
 import hashlib
 import re
 
-CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".css", ".sh", ".go", ".rs", ".java", ".kt",
+CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".css", ".sh", ".bash", ".ps1", ".bat", ".go", ".rs", ".java", ".kt",
         ".swift", ".c", ".h", ".cpp", ".rb", ".php", ".vue", ".svelte"}
 READ = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}  # languages whose calls it can read
 NOCALLS = {".css"}  # code that cannot call another module: counted for size only

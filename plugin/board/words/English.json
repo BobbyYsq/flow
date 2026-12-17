@@ -1101,5 +1101,6 @@
  "这个码里有你看板的口令：别拍照发给别人。": "This code holds your board's passcode: do not send a picture of it to anyone.",
  "连上手机": "Connect my phone",
  "安卓手机": "Android",
- "先看一眼：华为手机如果是 HarmonyOS 5 或更新的系统，装不了安卓的安装包，现在还连不上，先只在电脑上用 flow。别的安卓手机都可以往下做。": "Before you start: a Huawei phone with HarmonyOS 5 or later cannot install Android apps and cannot be connected yet; use flow on the computer only for now. Any other Android phone is fine."
+ "先看一眼：华为手机如果是 HarmonyOS 5 或更新的系统，装不了安卓的安装包，现在还连不上，先只在电脑上用 flow。别的安卓手机都可以往下做。": "Before you start: a Huawei phone with HarmonyOS 5 or later cannot install Android apps and cannot be connected yet; use flow on the computer only for now. Any other Android phone is fine.",
+ "这些文件程序读不了，是 AI 读过以后判的：{f}": "The program can't read these files; the AI read and judged them: {f}"
 }

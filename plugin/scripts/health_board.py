@@ -148,7 +148,7 @@ def checks(mid, m, h):
             "coupling": cell(CELLS["coupling"], any(mid in c["modules"] for c in h["cycles"])),
             "dups": cell(CELLS["dups"], any(mid in d["modules"] for d in h["dups"])),
             "size": cell(CELLS["size"], bool(m["oversize"])),
-            "card": "problem" if m["extra"] or m.get("broken") else ("unknown" if m["matches"] is None else "ok"),
+            "card": "problem" if m["extra"] or m.get("broken") else ("unknown" if m["matches"] is None and not judged else "ok"),
             "other": "problem" if fits == "no" and n - set(CELLS.values()) else ("ok" if judged else "unknown")}
 
 
