@@ -1,4 +1,4 @@
-"""What the board's health page shows: the last measure of a project kept for it, the numbers of the newest version
+"""What the board's health page shows: whether the ruler itself was changed, the last measure of a project kept for it, how the last version's faults went, the numbers of the newest version
 tags, the principles with who checks each, the last check. The board never measures itself: a separate process does
 (`health_board.py <project> --now <stamp>` or `--history`), and the board shows it at its next ask. Module
 health-board; the measuring is module health (health.py)."""
@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import flowhome
+import health_watch
 from health import RULERS, at, broken_principles, measure, numbers, reason, who
 
 def tags(root, n=6):
@@ -32,7 +33,7 @@ def _store(root):
 
 
 def history(root, wait=False):
-    """[{tag, numbers, roots}] for the newest version tags. A tag never moves, so each is measured once and kept in
+    """[{tag, numbers, faults, roots}] for the newest version tags. A tag never moves, so each is measured once per ruler and kept in
     ~/.flow3/health/. Missing ones are measured by a separate process (`health_board.py <root> --history`; wait=True: now,
     in this one), so the board never measures old versions itself (that slowed its answers); they show at the next ask."""
     p = _store(root)
@@ -41,6 +42,7 @@ def history(root, wait=False):
     except (OSError, ValueError):
         kept = {}
     want = tags(root)
+    kept = {t: k for t, k in kept.items() if k.get("ruler") == RULER}  # two versions are compared only as one ruler measured both
     todo = [t for t in want if t not in kept]
     if todo and wait:
         for t in todo:
@@ -48,8 +50,8 @@ def history(root, wait=False):
                 h = at(root, t)
             except Exception as e:  # one version that cannot be read (a link out of the project…) stops no other
                 h = {"cannot": [f"{type(e).__name__}: {e}"]}
-            kept[t] = {"cannot": h["cannot"]} if h.get("cannot") else \
-                {"numbers": numbers(h), "roots": sorted(c for c, x in h["classes"].items() if x["root"])}  # a version it cannot measure is not tried again
+            kept[t] = {"ruler": RULER, "cannot": h["cannot"]} if h.get("cannot") else \
+                {"ruler": RULER, "numbers": numbers(h), "faults": health_watch.faults(h), "roots": sorted(c for c, x in h["classes"].items() if x["root"])}  # a version it cannot measure is not tried again
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
             tmp = p.with_suffix(f".{os.getpid()}.tmp")  # never read half written, never two writers in one file
@@ -124,7 +126,9 @@ def measure_now(root, stamp):
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(f".{os.getpid()}.tmp")  # two boards on one project never write the same file
-        tmp.write_text(json.dumps({"key": [RULER, _head(root), stamp], "h": measure(root)}, ensure_ascii=False), encoding="utf-8")
+        last = next(iter(tags(root, 1)), "")
+        since = {"tag": last, "moved": health_watch.touched(root, last), "unplanned": health_watch.unplanned(root, last)} if last else {}
+        tmp.write_text(json.dumps({"key": [RULER, _head(root), stamp], "h": measure(root), "since": since}, ensure_ascii=False), encoding="utf-8")
         tmp.replace(p)
     except OSError:
         pass
@@ -148,7 +152,7 @@ def checks(mid, m, h):
             "coupling": cell(CELLS["coupling"], any(mid in c["modules"] for c in h["cycles"])),
             "dups": cell(CELLS["dups"], any(mid in d["modules"] for d in h["dups"])),
             "size": cell(CELLS["size"], bool(m["oversize"])),
-            "card": "problem" if m["extra"] or m.get("broken") else ("unknown" if m["matches"] is None and not judged else "ok"),
+            "card": "problem" if m["extra"] or m["ghosts"] or m.get("broken") else "warn" if m.get("misclassed") else ("unknown" if m["matches"] is None else "ok"),
             "other": "problem" if fits == "no" and n - set(CELLS.values()) else ("ok" if judged else "unknown")}
 
 
@@ -163,6 +167,11 @@ def explained(text):
 
 
 def board(root, stamp="", rules="", explain=""):
+    """What the board shows (_shown), with whether the ruler itself was changed on this computer, whatever else is known."""
+    return {"tampered": health_watch.tampered(), **_shown(root, stamp, rules, explain)}
+
+
+def _shown(root, stamp, rules, explain):
     """What the board shows: each module's and class's label with its numbers, the cycles and repeated code, files
     without a home, the principles with who checks them, the last check, and each recent version's numbers. It reads
     what was last measured; when the last commit or `stamp` (the flow files' fingerprint) changed since, another
@@ -204,10 +213,11 @@ def board(root, stamp="", rules="", explain=""):
         x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
         classes[cid] = x
     now = numbers({**h, "classes": classes})
-    ex = explained(explain)
-    return {"modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
+    ex, since = explained(explain), kept.get("since") or {}
+    gone = health_watch.gone(last["faults"], h, since["moved"]) if last and since.get("tag") == last["tag"] else []
+    return {"gone": gone, "unplanned": since.get("unplanned") or {}, "since": since.get("tag", ""), "modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
                               "extra": {k: v[:3] for k, v in m["extra"].items()}, "matches": m["matches"],
-                              "unread": m["unread"], "label": m["label"], "reasons": m["reasons"],
+                              "unread": m["unread"], "ghosts": m["ghosts"], "misclassed": m.get("misclassed", []), "label": m["label"], "reasons": m["reasons"],
                               "waits": m["waits"], "who": who(m),
                               "checks": checks(mid, m, h)}
                         for mid, m in h["modules"].items()},
@@ -216,7 +226,7 @@ def board(root, stamp="", rules="", explain=""):
             "explain": {k: v for k, v in ex.items() if k != "why"},
             "principles": [{**p, "why": ex["why"].get(p["n"], ""), "modules": sorted(mid for mid, m in h["modules"].items() if m.get("fits") == "no" and p["n"] in broken_principles(m.get("gap"))),
                             "classes": sorted(cid for cid, c in h["classes"].items() if c.get("fits") == "no" and p["n"] in broken_principles(c.get("gap")))}
-                           for p in principles(rules)] if rules else [], "rulers": RULERS, "cells": CELLS, "check": last_check(root), "now": now, "history": hist,
+                           for p in principles(rules)] if rules else [], "rulers": RULERS, "cells": CELLS, "check": last_check(root), "now": now, "history": [{k: x[k] for k in ("tag", "numbers", "cannot") if k in x} for x in hist],
             "measuring": measuring}
 
 

@@ -7,6 +7,7 @@ does not answer afterwards, the version before is put back and this one is not t
 version, and never over a flow put in from a folder of someone changing flow (that folder is newer than any release).
 
   python3 update.py       check now, and put in what is newer (what the board starts; apart from it, since it restarts it)
+  python3 update.py again the same, and this version once more when nothing is newer
 """
 import hashlib
 import json
@@ -117,10 +118,11 @@ def _install(folder):
     return "" if r.returncode == 0 and _answers() else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
 
 
-def put_in():
-    """The newest version put in, if it is newer than this one. A line saying what happened."""
+def put_in(again=False):
+    """The newest version put in, if it is newer than this one; again: also this same version, over files changed here.
+    A line saying what happened."""
     found = check()
-    if not found or not newer(found[0]):
+    if not found or not (newer(found[0]) or again and found[0] == installed()):
         _state(began=0)
         return "nothing newer" if found else "no place answers"
     version, url, mark = found
@@ -149,12 +151,12 @@ def put_in():
         return f"{version} did not work: {was} put back" + (", and its board does not answer" if why else "")
 
 
-def start():
+def start(again=False):
     """Put it in apart from the board, which is restarted on the way."""
     if about()["busy"]:
         return
     _state(began=time.time())
-    apart([str(Path(__file__).resolve())], HOME / "update.log")
+    apart([str(Path(__file__).resolve())] + (["again"] if again else []), HOME / "update.log")
 
 
 def apart(args, log):
@@ -183,15 +185,16 @@ def watch(quiet):
 
 
 def act(do, on=None):
-    """One thing he pressed in the settings: check now, put it in now, the switch."""
+    """One thing he pressed in the settings: check now, put it in now, put it in again (health page:
+    the ruler was changed here), the switch."""
     if do == "auto":
         _state(auto=on is True)
     elif do == "check":
         return {**about(), "answered": bool(check()), **about()}
-    elif do == "now" and not about()["folder"]:
-        start()
+    elif do in ("now", "again") and not about()["folder"]:
+        start(do == "again")
     return about()
 
 
 if __name__ == "__main__":
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), put_in(), flush=True)
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), put_in(sys.argv[1:] == ["again"]), flush=True)

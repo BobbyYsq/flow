@@ -29,6 +29,12 @@ DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memor
 FILES = "files"
 
 
+def on_page(html):
+    """The board's page with this module's own style and program put on it: the page itself names no kind of project."""
+    return html.replace(b"</head>", b'<link rel="stylesheet" href="/board/chat.css">\n</head>', 1).replace(
+        b"</body>", b'<script type="module" src="/board/chat.js"></script>\n</body>', 1)
+
+
 def is_chat(pid):
     return flowhome.kind(project(pid)) == "chat"
 

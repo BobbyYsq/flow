@@ -1102,5 +1102,21 @@
  "连上手机": "Connect my phone",
  "安卓手机": "Android",
  "先看一眼：华为手机如果是 HarmonyOS 5 或更新的系统，装不了安卓的安装包，现在还连不上，先只在电脑上用 flow。别的安卓手机都可以往下做。": "Before you start: a Huawei phone with HarmonyOS 5 or later cannot install Android apps and cannot be connected yet; use flow on the computer only for now. Any other Android phone is fine.",
- "这些文件程序读不了，是 AI 读过以后判的：{f}": "The program can't read these files; the AI read and judged them: {f}"
+ "{v} 以来没写属于哪件任务的改动：{n} 次": "Changes since {v} that name no task: {n}",
+ "{v} 以来消失的毛病": "Faults gone since {v}",
+ "「只改了说明」不一定错，但值得问一句为什么。": "“Only the description changed” is not always wrong, but worth asking why.",
+ "卡上写了「{m}」，没有这个模块": "The card names “{m}”; there is no such module",
+ "卡上写了不存在的模块": "the card names a module that does not exist",
+ "卡上的类和文件对不上": "the card's classes do not match its files",
+ "只改了说明，代码没动": "Only the description changed, not the code",
+ "可能没经过方案。不认得的，问 AI「这次改动是什么，为什么没出方案」。": "They may have had no plan. If you don't recognize one, ask the AI “what is this change, and why was there no plan?”",
+ "把 flow 重装一遍，换回发布的原样？AI 正在做的事会停下。": "Install flow again as it was published? Anything an AI is doing now will stop.",
+ "换回原样": "Put it back",
+ "改了代码": "The code was changed",
+ "检查程序被改过，下面的结果不能信": "The checking program was changed: don't trust the results below",
+ "这一块已经没有了": "This part no longer exists",
+ "这台电脑上的它和发布的不一样：{f}。按「换回原样」会把 flow 重装一遍，看板断开一会儿再回来；你的项目和对话不动。": "On this computer it differs from what was published: {f}. “Put it back” installs flow again; the board goes away for a moment and returns. Your projects and chats are not touched.",
+ "这次动过检查：": "Checks changed in this task: ",
+ "这次没动过检查（按文件名认，起了怪名字的认不出）": "No checks changed in this task (told by file name; an unusual name is missed)",
+ "代码动过，AI 改判为符合": "The code changed, and the AI now judges that it fits"
 }

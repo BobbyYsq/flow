@@ -31,8 +31,16 @@ function waiting(ids){const T=S.proj.tasks.filter(t=>OPEN(t)),by=Object.fromEntr
   return T.filter(t=>ids.some(id=>names(by[id]?.gap,t.id)))}
 function bar(o,kind){const tot=o.ok+o.warn+o.problem||1;const seg=(k,c)=>o[k]?`<button class="hseg ${c}${S.hfilter===kind+":"+k?" on":""}" style="flex:${o[k]}" data-hf="${kind}:${k}" aria-label="${o[k]}"></button>`:"";
   return `<div class="hbar">${seg("problem","hc-bad")}${seg("warn","hc-warn")}${seg("ok","hc-ok")}</div>`}
+/* the ruler was changed on this computer: nothing below can be believed until flow is put in again (module update) */
+function changedRuler(H){return (H?.tampered||[]).length?`<div class="needs"><b>${tr("检查程序被改过，下面的结果不能信")}</b><div class="s" style="overflow-wrap:anywhere">${tr("这台电脑上的它和发布的不一样：{f}。按「换回原样」会把 flow 重装一遍，看板断开一会儿再回来；你的项目和对话不动。",{f:esc(H.tampered.join("、"))})}</div><button class="btn" data-act="rulerback">${tr("换回原样")}</button></div>`:""}
+/* since the last version: faults no longer there and how they went (health_watch.gone), and changes that name no task */
+const HOW={code:()=>tr("改了代码"),card:()=>tr("只改了说明，代码没动"),judged:()=>tr("代码动过，AI 改判为符合"),left:()=>tr("这一块已经没有了")};
+function since(H,names){const rows=(a,f)=>`<div class="group">`+a.map(f).join("")+`</div>`,row=(t,s)=>`<div class="row"><div class="main"><div class="t" style="overflow-wrap:anywhere">${t}</div><div class="s">${s}</div></div></div>`;
+  const U=H.unplanned||{},g=[...(H.gone||[])].sort((a,b)=>(a.how!=="card")-(b.how!=="card"));
+  return (g.length?`<div class="sec">${tr("{v} 以来消失的毛病",{v:esc(H.since)})}</div><div class="explain" style="margin-top:0">${tr("「只改了说明」不一定错，但值得问一句为什么。")}</div>`+rows(g,x=>row(`${esc(names[x.kind][x.id]?.name||x.id)}：${esc(tr(x.reason))}`,x.how==="card"?`<b>${HOW.card()}</b>`:HOW[x.how]())):"")+
+    (U.count?`<div class="sec">${tr("{v} 以来没写属于哪件任务的改动：{n} 次",{v:esc(H.since),n:U.count})}</div><div class="explain" style="margin-top:0">${tr("可能没经过方案。不认得的，问 AI「这次改动是什么，为什么没出方案」。")}</div>`+rows(U.newest.slice(0,5),c=>row(esc(c.what),esc(c.date+" · "+c.id))):"")}
 function healthView(){const P=S.proj,H=P.health;
-  let h=`<button class="linkbtn hintro" data-act="hintro">${tr("这些原则是什么、为什么这样选？")}</button>`;
+  let h=changedRuler(H)+`<button class="linkbtn hintro" data-act="hintro">${tr("这些原则是什么、为什么这样选？")}</button>`;
   if(!H?.now)return h+`<div class="empty">${H?.cannot?tr("体检没量成：{e}",{e:esc(H.cannot.join("；"))}):H?.measuring?tr("正在量，几秒后出来。"):tr("还没量出来。项目要有模块卡（flow/map），并且是 git 管着的。")}</div>`;
   const n=H.now,by=Object.fromEntries(P.modules.map(m=>[m.id,m])),C=Object.fromEntries((P.classes||[]).map(c=>[c.id,c]));
   const warn=n.modules.warn+n.classes.warn;
@@ -50,6 +58,7 @@ function healthView(){const P=S.proj,H=P.health;
     ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量（刚有改动，或旧版本的数字还没量完），几秒后自动更新；类是不是新加的根，量完才知道。")}</div>`:""}</div>`;
   if(!S.hfilter)h+=faultRows(tr("等你定"),tr("这几处要你先拿主意，AI 才能修。在对话里说一声就行。"),his,f=>f.c?.waits||f.x.waits)+
     faultRows(tr("AI 来修"),tr("任务动到的，交回前修好；别处的，AI 手上没有任务时写成一份小方案给你，你说「做」再一起修。"),ais,f=>f.c?.gap&&f.c.gap!=="-"?f.c.gap:f.x.reasons.map(x=>tr(x)).join("、"));
+  if(!S.hfilter)h+=since(H,{modules:by,classes:C});
   if(!S.hfilter&&(H.principles||[]).length)h+=`<div class="sec">${tr("12 条原则 · 点开看为什么")}</div><div class="pgrid">`+H.principles.map(p=>{const st=pstate(p,H);
     return `<button class="ptile" data-pr="${p.n}"><span class="pn">${p.n}</span><span class="pname">${esc(p.name)}</span><span class="pfoot"><span class="hc ${st.c}">${st.t}</span><span class="pby">${(H.rulers||{})[p.n]?tr("尺子 + AI"):tr("AI 判")}</span></span></button>`}).join("")+`</div>`;
   const [fk,fl]=(S.hfilter||":").split(":");

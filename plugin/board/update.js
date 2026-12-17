@@ -1,11 +1,16 @@
 /* flow's own version: what runs here, whether there is a newer one, the switch for updating by itself (module update). */
-import {$, ago, api, esc, S, toast, tr} from "./core.js";
+import {$, ago, api, ask, esc, S, toast, tr} from "./core.js";
 import {sheet} from "./sheets.js";
 const KEY="flow3-seen-version",wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* after an update, once, on the home page */
 export function updatedCard(){const d=S.home?.update?.done;if(!d||localStorage.getItem(KEY)===d.version)return "";
   return `<div class="needs"><b>${tr("flow 已更新到 {v}",{v:esc(d.version)})}</b><div class="s">${tr("{t}自动装好的。",{t:esc(ago(d.at))})} <a href="${esc(S.home.update.page)}" target="_blank" rel="noopener" style="color:var(--blue)">${tr("看改了什么")}</a> · <button data-act="upseen" style="color:var(--blue)">${tr("知道了")}</button></div></div>`}
 export function seenUpdate(){localStorage.setItem(KEY,S.home?.update?.done?.version||"")}
+/* the board restarts on the way: not answering for a while is part of it */
+async function done(){for(let i=0;i<150;i++){await wait(2000);try{const d=await api("/api/update");if(!d.busy)return d}catch(e){}}return null}
+/* the health page: the ruler was changed here, so this version is put in once more as published */
+export async function rulerBack(){if(!await ask(tr("把 flow 重装一遍，换回发布的原样？AI 正在做的事会停下。"),tr("换回原样")))return;
+  try{const d=await api("/api/update",{do:"again"});if(d.folder)return toast(tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。"));toast(tr("请稍等…"));await done();location.reload()}catch(e){toast(e.message)}}
 export async function openUpdate(){
   let d;try{d=await api("/api/update")}catch(e){return toast(e.message)}
   const draw=first=>sheet(tr("flow 的版本"),body(d),bind,first?{}:{replace:true});
@@ -13,8 +18,7 @@ export async function openUpdate(){
     const on=(id,f)=>{const b=$(id,el);if(b)b.onclick=()=>f(b)},busy=b=>{b.disabled=true;b.textContent=tr("请稍等…")};
     on("#upcheck",async b=>{busy(b);try{d=await api("/api/update",{do:"check"});draw();if(!d.answered)toast(tr("没连上发布的地方，过一会儿再试"));else if(!d.latest)toast(tr("已经是最新的"))}catch(e){toast(e.message);draw()}});
     on("#upnow",async b=>{busy(b);const was=d.version;try{await api("/api/update",{do:"now"})}catch(e){toast(e.message);return draw()}
-      /* the board restarts on the way: not answering for a while is part of it */
-      for(let i=0;i<150;i++){await wait(2000);try{d=await api("/api/update")}catch(e){continue}if(!d.busy)break}
+      d=await done()||d;
       draw();toast(d.version!==was?tr("已更新到 {v}",{v:d.version}):d.failed?tr("{v} 装上后打不开，已换回原来的版本，并记下来了",{v:d.failed}):tr("没装成，过一会儿再试"))});
     const a=$("#upauto",el);if(a)a.onchange=async e=>{try{d=await api("/api/update",{do:"auto",on:e.target.checked})}catch(x){toast(x.message)}draw()}};
   draw(true)}
