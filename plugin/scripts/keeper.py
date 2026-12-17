@@ -99,11 +99,11 @@ def answers():
     return True
 
 
-def comes(seconds):
-    """Wait until the board answers; False: it did not."""
-    end = time.time() + seconds
-    while time.time() < end:
-        time.sleep(0.5)
+def comes(pause):
+    """Wait until the board answers; False: it did not. 40 tries, not a number of seconds: a board that is slow to start
+    (40 seconds on a new Mac) takes a try's whole 3 seconds, one that is not there refuses at once."""
+    for _ in range(40):
+        time.sleep(pause)
         if answers():
             return True
     return False
@@ -112,7 +112,7 @@ def comes(seconds):
 def _install(folder):
     r = subprocess.run([sys.executable, str(folder / "install.py")], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=HOME)
     (HOME / "install.log").write_text(r.stdout + r.stderr, encoding="utf-8")
-    return "" if r.returncode == 0 and comes(40) else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
+    return "" if r.returncode == 0 and comes(1) else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
 
 
 def put_in(again=False):

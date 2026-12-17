@@ -280,7 +280,7 @@ def gui_python():
 def open_board():
     if not keeper.answers():
         board_service()
-        if not keeper.comes(20):
+        if not keeper.comes(0.5):
             print(f"the board did not start; what it said: {HOME / 'board.log'}")
             return 1
     webbrowser.open(f"http://127.0.0.1:{PORT}/?token={flowhome.TOKEN.read_text().strip()}")
