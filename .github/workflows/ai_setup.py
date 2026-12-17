@@ -33,7 +33,7 @@ ok("a coding plan was really asked: it refuses the made-up key", "不认" in str
 ais_keys.delete_entry("glm-plan")
 if os.name == "nt":  # the board has a console, and nobody sees it: what it runs opens no window of its own
     import ctypes
-    pid = int(subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*server.py*' }).ProcessId"],
+    pid = int(subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*server.py*' -and $_.CommandLine -notlike '*keeper.py*' }).ProcessId"],
                              capture_output=True, text=True).stdout.split()[0])
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.FreeConsole()

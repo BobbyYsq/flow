@@ -1,18 +1,16 @@
 """Taking flow off this computer, asked on the board (module uninstall): what stays and what goes, the start, and the last
-step, flow's own folder. Undoing what the install set up (the start at sign-in, the icon, the links) is install.py's
-remove(), which calls clean() at the end.
+step, flow's own folder. The board only asks (flowhome.ask); the keeper then runs install.py's remove(), which undoes what
+the install set up (the start at sign-in, the icon, the links) and calls clean() at the end.
 
 Never touched: his projects, the programs flow uses (Git, the AIs, Tailscale: others may use them too), and the
 conversations the AIs keep themselves."""
 import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import ais_setup
 import flowhome
-import update
 from flowhome import HOME
 from msg import msg
 
@@ -40,10 +38,10 @@ def about():
 
 
 def start(everything, quiet):
-    """His yes: install.py's remove, apart from the board, which is stopped on the way. quiet: no AI is working."""
+    """His yes: the keeper is asked to take flow off. quiet: no AI is working."""
     if not quiet:
         return {"said": msg("AI 还在做事。等它做完，或先停下它，再卸载。")}
-    update.apart([str(flowhome.PLUGIN / "install.py"), "remove"] + (["all"] if everything else []), Path(tempfile.gettempdir()) / "flow-uninstall.log")
+    flowhome.ask("remove all" if everything else "remove")
     return {"started": True}
 
 

@@ -55,9 +55,9 @@ from home import (IMAGES, UPLOAD_COUNT, UPLOAD_DAYS, UPLOAD_MAX, add_project as 
 from boarddata import (BOARD, ai_states, doc as doc_text, doc_file, home_data, langs, language_preview, project_data, project_files,  # noqa: E402
                        version, board_words)
 from msg import msg  # noqa: E402
+from flowhome import PORT  # noqa: E402
 
 USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()
-PORT = int(os.environ.get("FLOW3_PORT", "8871"))
 
 
 STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
