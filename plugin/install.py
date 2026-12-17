@@ -22,19 +22,18 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 import webbrowser
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
 import flowhome  # noqa: E402
+import keeper  # noqa: E402
 import shortcut  # noqa: E402
 import remote  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
-from flowhome import HOME  # noqa: E402
+from flowhome import HOME, PORT  # noqa: E402
 DEST = flowhome.PLUGIN
 LABEL = "ai.flow3.board"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
@@ -140,18 +139,20 @@ def project_keys():
 
 
 def board_service():
-    """Start the board now and at every login, the way each system does it for one user's own program."""
-    server = DEST / "board" / "server.py"
+    """The keeper (scripts/keeper.py: it starts the board and keeps it running) now and at every login, the way each
+    system does it for one user's own program."""
+    run = [sys.executable, *keeper.command()]
     path = os.pathsep.join(dict.fromkeys(
         [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "copilot", "grok", "git", "python3") if shutil.which(x)]
         + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
     if sys.platform == "darwin":
         PLIST.parent.mkdir(parents=True, exist_ok=True)
+        words = "".join(f"<string>{x}</string>" for x in run)
         PLIST.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>{LABEL}</string>
-<key>ProgramArguments</key><array><string>{sys.executable}</string><string>{server}</string></array>
+<key>ProgramArguments</key><array>{words}</array>
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string><key>HOME</key><string>{Path.home()}</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>StandardOutPath</key><string>{HOME / 'board.log'}</string><key>StandardErrorPath</key><string>{HOME / 'board.log'}</string>
@@ -169,16 +170,17 @@ def board_service():
         STARTUP.parent.mkdir(parents=True, exist_ok=True)
         exe = gui_python()
         STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{DEST / "install.py"}" start\r\n', encoding="utf-8", newline="")
-        stop_windows_board()
+        keeper.stop(keeper=True)
         subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return "board: started (Startup folder)"
     UNIT.parent.mkdir(parents=True, exist_ok=True)
+    words = " ".join(f'"{x}"' for x in run)
     UNIT.write_text(f"""[Unit]
 Description=flow board
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart="{sys.executable}" "{server}"
+ExecStart={words}
 Environment=PATH={path}
 Restart=always
 RestartSec=2
@@ -194,21 +196,13 @@ WantedBy=default.target
     return "board: started (systemd user service)" if code == 0 else "board: " + out
 
 
-def start_windows_board():
-    """The board with a console nobody sees: the programs it runs share it. Without one (pythonw), Windows opens a black
+def start_on_windows():
+    """The keeper with a console nobody sees: the programs it runs share it. Without one (pythonw), Windows opens a black
     window for each of them, every second or two."""
     with open(HOME / "board.log", "a", encoding="utf-8") as log:
-        subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), str(DEST / "board" / "server.py")], stdin=subprocess.DEVNULL,
+        subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), *keeper.command()], stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
     return 0
-
-
-def stop_windows_board():
-    """Windows has no service to restart: the board running now is found by its program file and ended (the AIs it
-    started run on, as everywhere)."""
-    sh("powershell", "-NoProfile", "-Command",
-       "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*"
-       + str(DEST / "board" / "server.py").replace("'", "''") + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
 
 
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
@@ -267,8 +261,6 @@ def board_https(install=True):
     """The board also at https://<this computer's Tailscale name>/: a phone's share panel (save to Files, to Photos) opens
     only for https pages. Tailscale's own serve hands the board on, with Tailscale's certificate, reachable only from his
     own devices as before (not Funnel: nothing is open to the internet); the board still asks for its token."""
-    sys.path.insert(0, str(DEST / "board"))
-    from server import PORT  # noqa: E402
     if not install:
         return "board https: " + ("removed" if remote.close_board(PORT) else "nothing to remove")
     remote.network(fresh=True)
@@ -285,32 +277,13 @@ def gui_python():
     return str(quiet if quiet.exists() else sys.executable)
 
 
-def answers():
-    """The port the board answers on now, or None."""
-    sys.path.insert(0, str(DEST / "board"))
-    from server import PORT  # noqa: E402
-    try:
-        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/icon-180.png", timeout=3).close()
-    except urllib.error.HTTPError:
-        pass  # it answers: only the token is missing
-    except OSError:
-        return None
-    return PORT
-
-
 def open_board():
-    port = answers()
-    if not port:
+    if not keeper.answers():
         board_service()
-        for _ in range(40):
-            time.sleep(0.5)
-            port = answers()
-            if port:
-                break
-        else:
+        if not keeper.comes(20):
             print(f"the board did not start; what it said: {HOME / 'board.log'}")
             return 1
-    webbrowser.open(f"http://127.0.0.1:{port}/?token={flowhome.TOKEN.read_text().strip()}")
+    webbrowser.open(f"http://127.0.0.1:{PORT}/?token={flowhome.TOKEN.read_text().strip()}")
     return 0
 
 
@@ -347,8 +320,6 @@ def public(args):
 
 def url():
     token = flowhome.TOKEN.read_text().strip() if flowhome.TOKEN.exists() else "(start the board first)"
-    sys.path.insert(0, str(DEST / "board"))
-    from server import PORT  # noqa: E402
     if remote.address(PORT):
         print(remote.address(PORT) if remote.public() else f"{remote.address(PORT)}?token={token}")
     for a in remote.addresses():
@@ -362,7 +333,7 @@ def remove(everything=False):
         sh("launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}")
         PLIST.unlink(missing_ok=True)
     elif os.name == "nt":
-        stop_windows_board()
+        keeper.stop(keeper=True)
         STARTUP.unlink(missing_ok=True)
     else:
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
@@ -389,9 +360,9 @@ def main(args):
     if args[:1] == ["public"]:
         return public(args[1:])
     if args == ["start"]:  # what Windows runs at sign-in (board_service)
-        return start_windows_board()
+        return start_on_windows()
     if args[:1] == ["update"]:
-        return print(update.put_in()) or 0
+        return print(keeper.put_in()) or 0
     if args[:1] == ["open"]:
         return open_board()
     if args[:1] == ["remove"]:

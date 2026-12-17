@@ -1,6 +1,7 @@
-"""Where flow keeps its things on this computer, and which projects are on the board: the one home of both facts.
+"""Where flow keeps its things on this computer, the port its board answers on, which projects are on the board, and the
+note the board leaves for the keeper (keeper.py): the one home of these facts.
 HOME is ~/.flow3, or FLOW3_HOME when set (test boards); the installed plugin, the board's access token and the project
-list live in it. Only reads; writing the project list is the board's home (board/home.py). Uses nothing of flow."""
+list live in it. The project list is only read here; writing it is the board's home (board/home.py). Uses nothing of flow."""
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,25 @@ HOME = Path(os.environ.get("FLOW3_HOME", Path.home() / ".flow3"))
 PLUGIN = HOME / "plugin"  # where install.py puts the plugin; commands flow writes for AIs run it from here
 PROJECTS = HOME / "projects.json"
 TOKEN = HOME / "token"
+ASKED = HOME / "asked"
+PORT = int(os.environ.get("FLOW3_PORT", "8871"))
+
+
+def ask(what):
+    """The board's note for the keeper: "update", "again", "remove" or "remove all". The last one counts."""
+    tmp = ASKED.with_name(f".asked.{os.getpid()}")
+    tmp.write_text(what, encoding="utf-8")
+    os.replace(tmp, ASKED)
+
+
+def asked():
+    """The keeper takes the note: what it asks, once; "" when there is none."""
+    try:
+        what = ASKED.read_text(encoding="utf-8")
+        ASKED.unlink()
+    except OSError:
+        return ""
+    return what
 
 
 def projects():
