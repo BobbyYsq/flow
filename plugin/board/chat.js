@@ -1,6 +1,6 @@
 /* a chat project's page (module chat-project; his decision 38), laid out as a project of the Claude app: its name, his
    few lines about it, 「指令」「文件」「记忆」, its chats newest used first, 「＋」 for a new one. The board's page does
-   not know this file: index.html loads it and it registers itself in page.js's KIND_VIEWS, so the dependency goes one
+   not know this file: chatproj.py puts it on the page (on_page) and it registers itself in page.js's KIND_VIEWS, so the dependency goes one
    way (this uses the board's pieces, never the other way round). Its styles are chat.css, every class cp-. */
 import {$, S, WIDE, ago, api, ask, esc, md, toast, tr} from "./core.js";
 import {KIND_VIEWS, loadChat, loadProject, render} from "./page.js";

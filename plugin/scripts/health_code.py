@@ -1,17 +1,30 @@
-"""Part of the ruler (health.py): reads the code itself. Which of the project's own files each Python or JavaScript
-file imports, how many lines a file has, and code repeated in three places or more (principle 5). It only reads.
+"""Part of the ruler (health.py): reads the code itself. Which of the project's own files each file uses (imports in
+Python, JavaScript and styles, programs a Python file or a Mac, Linux or Windows script runs, files a page loads), how many lines a file has, and code repeated in three places or more (principle 5). It only reads.
 """
 import ast
 import hashlib
 import re
 
-CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".css", ".sh", ".go", ".rs", ".java", ".kt",
-        ".swift", ".c", ".h", ".cpp", ".rb", ".php", ".vue", ".svelte"}
-READ = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}  # languages whose calls it can read
-NOCALLS = {".css"}  # code that cannot call another module: counted for size only
+JS = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx", ".wxs"}
+STYLE = {".css", ".scss", ".less", ".wxss"}
+SCRIPT = {".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd"}
+PAGE = {".html", ".vue", ".svelte", ".wxml"}
+NOCALLS = {".sql"}  # code that cannot call another module: counted for size only
+READ = {".py"} | JS | STYLE | SCRIPT  # languages whose calls it can read whole (a page: unless it holds a program)
+CODE = READ | PAGE | NOCALLS | {".go", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".m", ".rb", ".php",
+                                ".lua", ".dart", ".cs", ".scala", ".pl", ".ex"}
 VENDOR = re.compile(r"(^|/)(vendor|node_modules|third_party|dist|build)/|\.min\.js$")
 DUP_LINES = 8  # a piece of code: this many lines in a row the same (spaces ignored)
 DUP_TIMES = 3  # reported from its third copy on (principle 5: twice is tolerated)
+
+
+# files that find faults (tests, checks run at a commit or on a server, their settings), told by their usual places and
+# names; one with a name of its own is missed
+CHECKS = re.compile(r"""(^|/)(tests?|__tests__|specs?|e2e|cypress|\.githooks|\.husky|\.github/workflows|[^/]+\.walks)/
+    |(^|/)(test_[^/]*|[^/]*_test|[^/]*[.-](test|spec)|conftest)\.\w+$
+    |(^|/)(\.eslintrc[^/]*|eslint\.config\.\w+|\.stylelintrc[^/]*|biome\.jsonc?|pytest\.ini|tox\.ini|\.flake8|\.?ruff\.toml|\.pylintrc
+        |\.pre-commit-config\.yaml|(jest|vitest|playwright|cypress|karma)\.config\.\w+|\.coveragerc|\.gitlab-ci\.yml)$
+    |(^|/)(health(_\w+)?|ruler_exam)\.py$""", re.X)
 
 
 def ext_of(f):
@@ -63,7 +76,75 @@ def _py_targets(root, f, files, fileset):
                     t = find(mod, base)
                 if t:
                     out.append((node.lineno, t))
+        elif isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in RUNS:
+            for x in ast.walk(node):  # a program it runs, where its path is written in the call itself
+                if isinstance(x, ast.Constant) and isinstance(x.value, str):
+                    out += [(x.lineno, t) for t in _named(x.value, here, fileset)]
     return out
+
+
+RUNS = {"run", "Popen", "call", "check_call", "check_output", "system", "create_subprocess_exec", "create_subprocess_shell"}
+A_PATH = re.compile(r"(?<![*\w.@~/-])[\w.@~/-]+(?![*\w.@~/-])")  # `*server.py*` looks for a name: it runs nothing
+
+
+def _find(path, here, fileset):
+    """The project's file a written path means: from the file's own folder, from the project's, or (the path starts
+    with a folder only known when it runs) the one file whose path ends the same way; two that do: nobody can say."""
+    for c in (_norm(f"{here}/{path}"), _norm(path)):
+        if c in fileset:
+            return c
+    names = [x for x in path.split("/") if x not in ("", ".", "..")]
+    for i in range(len(names)):
+        tail = "/".join(names[i:])
+        hits = [c for c in fileset if c == tail or c.endswith("/" + tail)]
+        if hits:
+            return hits[0] if len(hits) == 1 else None
+    return None
+
+
+def _named(text, here, fileset):
+    """The project's code files named in a command line; an address on the web names none."""
+    text = re.sub(r"https?://\S+", " ", text).replace("\\", "/")
+    found = (_find(p, here, fileset) for p in A_PATH.findall(text) if ext_of(p) in CODE)
+    return [t for t in found if t]
+
+
+def _read(root, f):
+    try:
+        return (root / f).read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return None
+
+
+def _script_targets(root, f, fileset):
+    """The programs a Mac, Linux or Windows script names; its comments name none."""
+    text = _read(root, f)
+    if text is None:
+        return None
+    here, ext, out = f.rsplit("/", 1)[0] if "/" in f else "", ext_of(f), []
+    if ext == ".ps1":
+        text = re.sub(r"<#.*?#>", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    comment = re.compile(r"\s*(::|@?rem\b)", re.I) if ext in (".bat", ".cmd") else re.compile(r"\s*#")
+    for i, line in enumerate(text.splitlines(), 1):
+        if not comment.match(line):
+            out += [(i, t) for t in _named(line, here, fileset)]
+    return out
+
+
+LOADS = re.compile(r"""<(?!a\b)\w[^<>]*?\s(?:src|href)\s*=\s*["']([^"'#?]+)""", re.I)  # not <a>: a link he may tap loads nothing
+STYLE_IMPORT = re.compile(r"""@import\s+(?:\([^)]*\)\s*)?(?:url\(\s*)?["']?([^"')\s;]+)""")
+
+
+def _loaded(root, f, fileset, rx):
+    """The project's files a page loads (src, href) or a style imports."""
+    text = _read(root, f)
+    if text is None:
+        return None
+    here = f.rsplit("/", 1)[0] if "/" in f else ""
+    text = re.sub(r"<!--.*?-->|/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    hits = ((text.count("\n", 0, m.start()) + 1, m.group(1)) for m in rx.finditer(text))
+    found = ((i, _find(p, here, fileset)) for i, p in hits if not re.match(r"[a-z][\w+.-]*:|//", p, re.I) and ext_of(p))
+    return [(i, t) for i, t in found if t]
 
 
 def _common(a, b):
@@ -75,23 +156,36 @@ def _common(a, b):
     return a.split("/")[:n]
 
 
-JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](\.{1,2}/[^'"]+|/[^'"]+)['"]""")
+JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"`](\.{1,2}/[^'"`]+|/[^'"`]+)['"`]""")
+
+
+def _without_comments(text):
+    """Each line of a JavaScript file, "" for a line that is only a comment. Only comments that begin a line: a `//` or
+    `/*` further on may stand in a string, and reading too much is one remark more, too little is a call not seen."""
+    inside = False
+    for line in text.splitlines():
+        s = line.strip()
+        if inside or s.startswith("/*"):
+            inside = "*/" not in s
+            line = "" if inside else s.split("*/", 1)[1]
+        elif s.startswith("//"):
+            line = ""
+        yield line
 
 
 def _js_targets(root, f, fileset):
-    try:
-        text = (root / f).read_text(encoding="utf-8")
-    except (UnicodeDecodeError, OSError):
+    text = _read(root, f)
+    if text is None:
         return None
     here = f.rsplit("/", 1)[0] if "/" in f else ""
     out = []
-    for i, line in enumerate(text.splitlines(), 1):
+    for i, line in enumerate(_without_comments(text), 1):
         for m in JS_IMPORT.finditer(line):
             spec = m.group(1)
             path = spec.lstrip("/") if spec.startswith("/") else _norm(f"{here}/{spec}" if here else spec)
             if path is None:
                 continue
-            for c in (path, *(path + e for e in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx")), path + "/index.js"):
+            for c in (path, *(path + e for e in sorted(JS)), path + "/index.js"):
                 if c in fileset:
                     out.append((i, c))
                     break
@@ -124,16 +218,20 @@ def lines_of(root, f):
 
 
 def calls(root, f, files, fileset):
-    """[(line, file)] this code file imports from the project; [] for code that cannot call (styles, a page without a
-    script, or a page whose scripts are only <script src> of files measured themselves); None when it cannot be read."""
+    """[(line, file)] this code file uses of the project; [] for code that cannot call; None when it cannot be read: a
+    language it does not know, or a page with a program written inside it."""
     ext = ext_of(f)
     if ext in NOCALLS:
         return []
-    if ext in (".html", ".vue", ".svelte"):
-        return [] if not _has_inline_script(root / f) else None
-    if ext not in READ:
-        return None
-    return _py_targets(root, f, files, fileset) if ext == ".py" else _js_targets(root, f, fileset)
+    if ext in PAGE:
+        return None if _has_inline_script(root / f) else _loaded(root, f, fileset, LOADS)
+    if ext in STYLE:
+        return _loaded(root, f, fileset, STYLE_IMPORT)
+    if ext in SCRIPT:
+        return _script_targets(root, f, fileset)
+    if ext in JS:
+        return _js_targets(root, f, fileset)
+    return _py_targets(root, f, files, fileset) if ext == ".py" else None
 
 
 def _has_inline_script(path):
@@ -145,16 +243,16 @@ def _has_inline_script(path):
     return any(body.strip() for body in re.findall(r"<script\b[^>]*>(.*?)</script>", text, re.S))
 
 
-def _norm_line(s):
+def _norm_line(s, style=False):
     s = re.sub(r"\s+", "", s)
-    if len(s) < 4 or s.startswith(("#", "//", "/*", "*")):
+    if len(s) < 4 or s.startswith(("//", "/*", "*") if style else ("#", "//", "/*", "*")):  # in a style # names a thing
         return ""  # brackets, blank lines and comments say nothing about repeated code
     return s
 
 
 def dups(root, files):
     """Pieces of code (DUP_LINES lines in a row, spaces ignored) found in DUP_TIMES places or more, across the
-    project's Python and JavaScript files: [{"lines": n, "at": ["file:line", ...]}]. Overlapping windows of one
+    project's files in the languages it reads: [{"lines": n, "at": ["file:line", ...]}]. Overlapping windows of one
     longer piece are reported once, at its start."""
     seen = {}
     for f in files:
@@ -164,7 +262,7 @@ def dups(root, files):
             raw = (root / f).read_text(encoding="utf-8").splitlines()
         except (UnicodeDecodeError, OSError):
             continue
-        kept = [(i, n) for i, n in ((i, _norm_line(x)) for i, x in enumerate(raw, 1)) if n]
+        kept = [(i, n) for i, n in ((i, _norm_line(x, ext_of(f) in STYLE)) for i, x in enumerate(raw, 1)) if n]
         for k in range(len(kept) - DUP_LINES + 1):
             h = hashlib.sha1("\n".join(n for _, n in kept[k:k + DUP_LINES]).encode()).hexdigest()
             seen.setdefault(h, []).append((f, k, kept[k][0]))

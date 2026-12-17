@@ -199,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
         pid = q.get("p", [""])[0]
         # one page per project: /p/<project> is the same page; the page reads the project from its address
         if url.path == "/" or (url.path.startswith("/p/") and NAME.match(unquote(url.path[3:]))):
-            return self.send(200, (BOARD / "index.html").read_bytes(), "text/html; charset=utf-8", extra)
+            return self.send(200, chatproj.on_page((BOARD / "index.html").read_bytes()), "text/html; charset=utf-8", extra)
         if url.path == "/api/home":
             return self.send(200, home_data())
         if url.path == "/api/project":

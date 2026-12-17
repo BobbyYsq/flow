@@ -9,7 +9,7 @@ import {SH, closeSheet, openAdd, openCls, openMod, openPSettings, openSettings, 
 import {openRemote, phoneLater} from "./remote.js";
 import {openAccounts} from "./accounts.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
-import {openUpdate, seenUpdate} from "./update.js";
+import {openUpdate, rulerBack, seenUpdate} from "./update.js";
 import {setGuide} from "./connect.js";
 import {firstAI, openStart} from "./firstrun.js";
 import {openUninstall} from "./uninstall.js";
@@ -38,7 +38,7 @@ export function setTab(k){if(SH.stack.length)return closeSheet().then(()=>setTab
    swipe of the home-screen board) returns to the page he was on before, not one level up. n: how many such steps this
    page has made (none after a reload: then going back leaves the project, as before) */
 function go(){if(location.hash!==addr())history.pushState({sd:0,n:(history.state?.n||0)+1},"",addr());render()}
-const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
+const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
   chatinfo:openChatInfo,now:sayNow,closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */

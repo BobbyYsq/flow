@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 
 import health_cards  # how a card's fields are read: the same for the ruler and the board
+from health_code import CHECKS  # which files are checks, by name: the same for the ruler and the board
 from health import reason  # a word the board shows him translated
 import translations
 
@@ -161,6 +162,20 @@ def changed(root, tid):
     return saved - {""}, unsaved - {""}
 
 
+def checks_changed(root, tid):
+    """The checks (tests, the ruler, their settings: told by name) that were there before this task and that it changed
+    or took away: what finds faults must not go soft unseen (his decision 40). A check it added is not listed. None: not known (no
+    branch of the task's name, or its file is not saved yet)."""
+    if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
+        return None
+    first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
+    if not first:
+        return None
+    here = git(root, "branch", "--show-current").strip() == tid
+    out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=MD", first[-1], *([] if here else [tid]))
+    return [f for f in out.splitlines() if CHECKS.search(f)]
+
+
 def added_cards(root, tid):
     """Class cards a task's branch added: classes it created."""
     if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
@@ -204,7 +219,7 @@ def task(root, tid, lang=None, own=None):
     if not re.match(r"^[\w.\-]+$", tid) or not p.is_file():
         return None
     text, src = text_of(root, p.relative_to(root), lang, own)
-    return {"id": tid, "header": header(text, HEADER_KEYS), "sections": sections(text), "src": src}
+    return {"id": tid, "header": header(text, HEADER_KEYS), "sections": sections(text), "src": src, "checks_changed": checks_changed(root, tid)}
 
 
 def cards(root, sub, keys, lang=None, own=None):

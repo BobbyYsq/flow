@@ -10,9 +10,9 @@ labels; what the board shows (kept measures, old versions) is in health_board.py
 What it measures:
 - every tracked file is in exactly one module card (`files:`) and one class card (`instances:`); class kinds; each
   module's `classes:` against its files' classes; each class: its parent, whether it is a root, its instances;
-- calls between modules: each Python and JavaScript file's imports of the project's own files, grouped by module,
-  against the module card's `uses:` (principle 3). An import of a module the card does not name is "extra" (with
-  file:line); a named module with no import seen is "not seen" (it may be used over the network or as a command);
+- calls between modules: the project's own files each file imports, runs or loads (health_code.py says in which
+  languages), grouped by module, against the module card's `uses:` (principle 3). An import of a module the card does not name is "extra" (with
+  file:line); a named module with no import seen is "not seen" (it may be used over the network); a named module that has no card is "ghosts";
   modules that call each other round are a "cycle";
 - size: lines of each code file; past LIMIT lines it is "oversize" (principle 9). Vendored code is not counted;
 - repeated code: the same 8 lines in 3 places or more (principle 5).
@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from health_cards import class_kinds, class_rows, count, field, module_classes, owners_of, tracked, uses_of, verdict, waits
-from health_code import CODE, VENDOR, calls, cycles, dups, ext_of, lines_of
+from health_code import CHECKS, CODE, VENDOR, calls, cycles, dups, ext_of, lines_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
 # which of numbers() measures which principle of the rules page's table (the board shows them under it); a file in
@@ -83,7 +83,8 @@ def measure(root, files=None):
             m["actual"] = {k: v for k, v in m["actual"].items() if v}
         for mid, m in out["modules"].items():
             m["extra"] = {k: v for k, v in sorted(m["actual"].items()) if k not in m["declared"]}
-            m["not_seen"] = [d for d in m["declared"] if d not in m["actual"]]
+            m["ghosts"] = [d for d in m["declared"] if d not in out["modules"]]
+            m["not_seen"] = [d for d in m["declared"] if d not in m["actual"] and d not in m["ghosts"]]
             m["uses"] = len(set(m["declared"]) | set(m["actual"]))
             # False: a call outside the card was seen; None: some code's calls could not be read, so it cannot say
             m["matches"] = False if m["extra"] else (None if m["unread"] else True)
@@ -92,6 +93,9 @@ def measure(root, files=None):
         for d in out["dups"]:
             d["modules"] = sorted({sorted(mod_of[f])[0] for f in (w.rsplit(":", 1)[0] for w in d["at"]) if mod_of.get(f)})
         out["classes"] = class_rows(root, files, mod_of)
+        for w in module_classes(root, files) if out["classes"] else []:  # no class cards yet: nothing to compare with
+            mid, _, why = w.partition(": ")
+            out["modules"][mid].setdefault("misclassed", []).append(why)
         label(out)
     except Exception as e:  # a ruler never stops the work: say what failed and go on
         out["cannot"].append(f"{type(e).__name__}: {e}")
@@ -106,14 +110,16 @@ def reason(text):
 
 def label(h):
     """Each module's and class's label and reasons, by the rule on flow's rules page (RULES.md, Health labels):
-    problem: a call outside its card, a card marked broken, a module card whose fits is no; a class not judged to fit (no, partly, not written), or
-    whose kind is misused; warn: a file past the line, in a cycle, code repeated 3 times, calls it cannot read;
+    problem: a call outside its card, a module on its card that does not exist, a card marked broken, a module card whose fits is no; a class not judged to fit (no, partly, not written), or
+    whose kind is misused; warn: a file past the line, in a cycle, code repeated 3 times, calls it cannot read, its card's classes not those of its files;
     instances in no module (a root class new since the last version: board() adds it, against the last version's
     roots); ok: none of these. The reasons are short words the board translates."""
     for mid, m in h["modules"].items():
         r = []
         if m["extra"]:
             r.append(("problem", reason("卡上没写的调用")))
+        if m["ghosts"]:
+            r.append(("problem", reason("卡上写了不存在的模块")))
         if m.get("broken"):
             r.append(("problem", reason("卡上标了有问题")))
         if m.get("fits") == "no":  # the AI's word on the card, judged again by the checker (not written: not judged yet)
@@ -126,6 +132,8 @@ def label(h):
             r.append(("warn", reason("重复的代码")))
         if m["unread"]:
             r.append(("warn", reason("没法全量")))
+        if m.get("misclassed"):
+            r.append(("warn", reason("卡上的类和文件对不上")))
         m["reasons"] = [w for _, w in r]
         m["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
     for c in h["classes"].values():
@@ -186,6 +194,9 @@ def compare(old, new):
             if not n:
                 continue
             o = {"extra": {}, "oversize": [], "lines": 0}
+        for key, what in (("ghosts", "its card names modules that do not exist"), ("misclassed", "its card's classes"), ("unread", "cannot be read whole")):
+            worse += [f"{mid}: {what}: {x}" for x in n.get(key, []) if x not in o.get(key, [])]
+            better += [f"{mid}: no longer: {what}: {x}" for x in o.get(key, []) if x not in n.get(key, [])]
         for other in sorted(set(n["extra"]) - set(o["extra"])):
             worse.append(f"{mid} now uses {other}, not in its card: {', '.join(n['extra'][other][:3])}")
         for other in sorted(set(o["extra"]) - set(n["extra"])):
@@ -250,6 +261,9 @@ def main():
             print("  better: " + b)
         for z in sizes:
             print("  size:   " + z)
+        there = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--diff-filter=MD", ref], cwd=root, capture_output=True, text=True).stdout
+        for f in filter(CHECKS.search, there.splitlines()):
+            print("  check changed: " + f + " (tell the owner at handing back: what changed in it, and that it still finds what it found)")
         return
     if "--json" in sys.argv:
         print(json.dumps(h, ensure_ascii=False, indent=1))
@@ -289,6 +303,8 @@ def main():
     for mid, m in h["modules"].items():
         for other, where in m["extra"].items():
             print(f"  {mid} uses {other}, not in its card: {', '.join(where[:3])}{' …' if len(where) > 3 else ''}")
+        for other in m["ghosts"]:
+            print(f"  {mid}'s card names {other}: there is no such module")
     print("  (a card that names a module no import shows is listed under --json as not_seen: maybe used over the")
     print("   network or as a command; the AI judges)")
     print(f"\nsize (principle 9: under {LIMIT} lines a file):")

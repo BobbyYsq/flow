@@ -11,7 +11,7 @@ import {updatedCard} from "./update.js";
 import {firstLanguage, firstRunView} from "./firstrun.js";
 
 /* a kind of project with its own page (a chat project: chat.js, his decision 38) registers it here: {page() the phone's
-   screen, desk() the computer's right-hand column}. This page never imports such a file (index.html loads it), so the
+   screen, desk() the computer's right-hand column}. This page never imports such a file (chatproj.py puts it on the page), so the
    dependency goes one way. A software project has no entry: the tabs below. */
 export const KIND_VIEWS={};
 const kindView=()=>KIND_VIEWS[S.proj?.kind];
