@@ -47,7 +47,7 @@ export async function api(path,body){
   const opt=body?{method:"POST",headers:{"Content-Type":"application/json","X-Flow-Board":"1"},body:JSON.stringify(body)}:{signal:AbortSignal.timeout(15000)};
   const r=await fetch(path,opt);
   if(r.status===401){location.reload();throw new Error("auth")}
-  const j=await r.json().catch(()=>({}));
+  const j=await r.json().catch(e=>{if(r.ok)throw e;return {}});/* a good answer cut off on its way is no answer, not an empty one */
   if(!r.ok)throw new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status));
   return j;
 }

@@ -1118,5 +1118,9 @@
  "这台电脑上的它和发布的不一样：{f}。按「换回原样」会把 flow 重装一遍，看板断开一会儿再回来；你的项目和对话不动。": "On this computer it differs from what was published: {f}. “Put it back” installs flow again; the board goes away for a moment and returns. Your projects and chats are not touched.",
  "这次动过检查：": "Checks changed in this task: ",
  "这次没动过检查（按文件名认，起了怪名字的认不出）": "No checks changed in this task (told by file name; an unusual name is missed)",
- "代码动过，AI 改判为符合": "The code changed, and the AI now judges that it fits"
+ "代码动过，AI 改判为符合": "The code changed, and the AI now judges that it fits",
+ "要你自己删": "For you to delete",
+ "还剩一个文件要你自己删：": "One file is left for you to delete:",
+ "这台电脑不让 flow 删这个文件，可能是安全软件拦的。卸载后请你自己删掉它，不然开机时可能弹出报错。": "This computer does not let flow delete this file; security software may be blocking it. Delete it yourself after removing flow, or an error may appear when the computer starts.",
+ "这台电脑不让 flow 设置开机自动打开，可能是安全软件拦的。开机后点桌面上的 flow 图标就能打开。": "This computer does not let flow open by itself when it starts; security software may be blocking it. After starting the computer, click the flow icon on your desktop."
 }

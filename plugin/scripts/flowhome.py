@@ -11,6 +11,7 @@ PLUGIN = HOME / "plugin"  # where install.py puts the plugin; commands flow writ
 PROJECTS = HOME / "projects.json"
 TOKEN = HOME / "token"
 ASKED = HOME / "asked"
+STARTUP = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "flow3-board.cmd"  # Windows: what opens flow at sign-in
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
 
 

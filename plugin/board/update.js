@@ -26,5 +26,6 @@ function body(d){
   return `<div class="group"><div class="row"><div class="main"><div class="t">flow ${esc(d.version)}</div><div class="s">${d.latest?tr("有新版 {v}",{v:esc(d.latest)}):d.checked?tr("已经是最新的")+" · "+tr("查过：{t}",{t:esc(ago(d.checked))}):tr("还没查过新版")}</div></div></div>`+
     (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("自动更新")}</div><div class="s">${tr("每天查一次，AI 都停着的时候装，大约一分钟")}</div></div><input type="checkbox" class="sw" id="upauto"${d.auto?" checked":""}></label>`)+
     `<a class="row" href="${esc(d.page)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${tr("每一版改了什么")}</div></div><span class="chev">›</span></a></div>`+
+    (d.startup?"":`<div class="explain">${tr("这台电脑不让 flow 设置开机自动打开，可能是安全软件拦的。开机后点桌面上的 flow 图标就能打开。")}</div>`)+
     (d.folder?`<div class="explain">${tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。")}</div>`:
       d.latest?`<button class="btn" id="upnow">${tr("现在更新到 {v}",{v:esc(d.latest)})}</button><div class="explain">${tr("看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。")}</div>`:`<button class="btn plain" id="upcheck">${tr("现在查一下")}</button>`)}
