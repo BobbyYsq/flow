@@ -1,5 +1,6 @@
 """From the flow people had before the keeper (3.26.0-beta.7) to this one, and back when this one does not start (run by
-install.yml): from_before_walk.py pack | walk <the folder served> <the folder with this version's package>"""
+install.yml): from_before_walk.py pack | walk <the folder served> <the folder with this version's package>
+[which one before]"""
 import hashlib
 import shutil
 import sys
@@ -7,7 +8,7 @@ import urllib.request
 from pathlib import Path
 
 PACK, WHOLE = Path(sys.argv[2]), Path(sys.argv[3])
-BEFORE = "3.26.0-beta.7"
+BEFORE = sys.argv[4] if len(sys.argv) > 4 else "3.26.0-beta.7"
 if sys.argv[1] == "pack":
     with urllib.request.urlopen(f"https://github.com/BobbyYsq/flow/releases/download/v{BEFORE}/flow.zip", timeout=120) as r:
         data = r.read()

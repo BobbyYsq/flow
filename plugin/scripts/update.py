@@ -81,7 +81,7 @@ def about():
     """What his settings show."""
     s = state()
     return {"version": installed(), "latest": s["latest"] if newer(s.get("latest")) else "", "checked": s.get("checked"),
-            "auto": s.get("auto", True), "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "",
+            "auto": s.get("auto", True), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 

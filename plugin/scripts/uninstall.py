@@ -30,11 +30,21 @@ def command(everything=False):
     return f"python3 {where} remove" + (" all" if everything else "")
 
 
+def stuck():
+    """Windows: the file that opens flow at sign-in, when this computer does not let flow delete it; else ""."""
+    try:
+        if os.name == "nt" and flowhome.STARTUP.exists():
+            flowhome.STARTUP.open("r+b").close()
+    except OSError:
+        return str(flowhome.STARTUP)
+    return ""
+
+
 def about():
     """What the page says before he decides."""
     ais_setup.find_programs()
     return {"projects": [flowhome.tilde(p["path"]) for p in flowhome.projects() if p.get("path")], "home": flowhome.tilde(HOME),
-            "programs": [name for cmd, name in USED.items() if shutil.which(cmd)], "command": command(True), "whole": not _projects_inside()}
+            "programs": [name for cmd, name in USED.items() if shutil.which(cmd)], "command": command(True), "whole": not _projects_inside(), "stuck": stuck()}
 
 
 def start(everything, quiet):

@@ -10,7 +10,7 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env: {FLOW_SOURCE: "http://127.0.0.1:8000"}
     steps:
       - uses: actions/checkout@v4
@@ -98,5 +98,11 @@ jobs:
           Invoke-Expression $script
           if ($LASTEXITCODE) { exit 1 }
           & $py .github\workflows\from_before_walk.py walk ..\pack ..\pack-whole
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\from_before_walk.py pack ..\pack ..\pack-whole 3.26.0-beta.1
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\startup_walk.py ..\pack ..\pack-whole
           if ($LASTEXITCODE) { exit 1 }
           exit 0

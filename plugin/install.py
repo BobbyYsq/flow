@@ -33,12 +33,11 @@ import shortcut  # noqa: E402
 import remote  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
-from flowhome import HOME, PORT  # noqa: E402
+from flowhome import HOME, PORT, STARTUP  # noqa: E402
 DEST = flowhome.PLUGIN
 LABEL = "ai.flow3.board"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 UNIT = Path.home() / ".config" / "systemd" / "user" / "flow3-board.service"
-STARTUP = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "flow3-board.cmd"
 SKILL_DIRS = {"codex": Path.home() / ".agents" / "skills", "antigravity": Path.home() / ".gemini" / "skills"}  # a folder the Antigravity CLI reads (antigravity.google/docs/skills)
 MARKET = "flow3"
 
@@ -138,6 +137,14 @@ def project_keys():
     return f"project keys: {len(list(ais_keys.KEYS_DIR.glob('*.env')))} key files"
 
 
+def _put(path, text):
+    """One of the system's own files that start flow, written only when it says something else: a guard on the computer
+    may refuse each write there, also one that changes nothing."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_bytes() != text.encode():
+        path.write_bytes(text.encode())
+
+
 def board_service():
     """The keeper (scripts/keeper.py: it starts the board and keeps it running) now and at every login, the way each
     system does it for one user's own program."""
@@ -146,9 +153,8 @@ def board_service():
         [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "copilot", "grok", "git", "python3") if shutil.which(x)]
         + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
     if sys.platform == "darwin":
-        PLIST.parent.mkdir(parents=True, exist_ok=True)
         words = "".join(f"<string>{x}</string>" for x in run)
-        PLIST.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+        _put(PLIST, f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>{LABEL}</string>
@@ -167,15 +173,17 @@ def board_service():
             time.sleep(1)
         return "board: " + out
     if os.name == "nt":
-        STARTUP.parent.mkdir(parents=True, exist_ok=True)
-        exe = gui_python()
-        STARTUP.write_text(f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{DEST / "install.py"}" start\r\n', encoding="utf-8", newline="")
+        exe, said = gui_python(), "opens at sign-in"
+        try:
+            _put(STARTUP, f'@echo off\r\nchcp 65001 >nul\r\nset "PATH={path};%PATH%"\r\nset PYTHONUTF8=1\r\nstart "" "{exe}" "{DEST / "install.py"}" start\r\n')
+        except OSError as e:  # refused (a guard, a read-only file): flow runs all the same, and an older file there does as well
+            said = f"{'an older file opens it' if STARTUP.exists() else 'does not open'} at sign-in: {e}"
         keeper.stop(keeper=True)
-        subprocess.Popen(["cmd", "/c", str(STARTUP)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return "board: started (Startup folder)"
-    UNIT.parent.mkdir(parents=True, exist_ok=True)
+        os.environ.update(PATH=path + os.pathsep + os.environ.get("PATH", ""), PYTHONUTF8="1")
+        start_on_windows()
+        return f"board: started ({said})"
     words = " ".join(f'"{x}"' for x in run)
-    UNIT.write_text(f"""[Unit]
+    _put(UNIT, f"""[Unit]
 Description=flow board
 StartLimitIntervalSec=0
 
@@ -334,7 +342,10 @@ def remove(everything=False):
         PLIST.unlink(missing_ok=True)
     elif os.name == "nt":
         keeper.stop(keeper=True)
-        STARTUP.unlink(missing_ok=True)
+        try:
+            STARTUP.unlink(missing_ok=True)
+        except OSError as e:  # the page named it before he said yes (uninstall.about)
+            print(f"left behind, not allowed to delete it: {e}")
     else:
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
         UNIT.unlink(missing_ok=True)
