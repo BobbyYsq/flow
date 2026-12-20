@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 
 import flowhome
+import store
 from flowhome import HOME
 
 SITES = os.environ.get("FLOW_FEEDBACK", "https://feedback.bobbyysq.com").split()  # where notes are received, the first that answers
@@ -35,29 +36,12 @@ PLACE = r"(?:~|/Users/[^/\s]+|/home/[^/\s]+|/Volumes|/mnt|\b[A-Za-z]:)(?![/\\]\.
 SIZE, HOLD, KEEP = 2000, 600, 60  # letters a note; seconds he can take one back; how many arrived ones stay to be seen
 
 
-def _read(path, default):
-    try:
-        v = json.loads(Path(path).read_text(encoding="utf-8"))
-        return v if isinstance(v, type(default)) else default
-    except (OSError, ValueError):
-        return default
-
-
-def _write(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(3)}")
-    tmp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
-
-
 def settings():
     """on: True, False, or None while he has not been asked; who: what he wants to be called, may be empty; install:
     this computer's number, made here and telling nothing about him."""
-    s = _read(SETTINGS, {})
+    s = store.load(SETTINGS, {}, lost_ok=True)
     if not s.get("install"):
-        s["install"] = secrets.token_hex(12)
-        _write(SETTINGS, s)
+        s = store.change(SETTINGS, lambda s: {"install": secrets.token_hex(12), **s}, {}, lost_ok=True)
     return {"on": s.get("on"), "who": s.get("who") or "", "install": s["install"]}
 
 
@@ -65,7 +49,11 @@ def clean(text):
     """The text without what is his: keys, his projects' folders and names of the folders above them, mail addresses,
     addresses on the net with what they carry, his name on this computer."""
     text = re.sub(KEYS, "[key]", str(text))
-    for p in sorted((str(p.get("path") or "") for p in flowhome.projects()), key=len, reverse=True):
+    try:
+        his = flowhome.projects()
+    except store.Broken:  # his folders are then still taken out by PLACE, below
+        his = []
+    for p in sorted((str(p.get("path") or "") for p in his), key=len, reverse=True):
         if len(p) > 3:
             text = text.replace(p, "[project]").replace(flowhome.tilde(p), "[project]")
     text = re.sub(PLACE, "[path]", text.replace(str(Path.home()), "~"))
@@ -80,7 +68,7 @@ def clean(text):
 
 
 def version():
-    return _read(Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json", {}).get("version", "?")
+    return store.load(Path(__file__).resolve().parent.parent / ".claude-plugin" / "plugin.json", {}, lost_ok=True).get("version", "?")
 
 
 def note(source, text, hold=HOLD):
@@ -92,7 +80,7 @@ def note(source, text, hold=HOLD):
     nid = hashlib.sha256("\n".join([settings()["install"], again, source, text]).encode()).hexdigest()[:32]
     f = NOTES / f"{nid}.json"
     if not f.exists():
-        _write(f, {"id": nid, "source": source, "text": text, "version": version(), "system": platform.platform(terse=True) + " " + platform.machine(),
+        store.save(f, {"id": nid, "source": source, "text": text, "version": version(), "system": platform.platform(terse=True) + " " + platform.machine(),
                    "at": time.time(), "after": time.time() + hold, "tries": 0, "state": "waiting"})
     return nid
 
@@ -121,14 +109,14 @@ def gather():
 
 def notes():
     """Every note kept here, the newest first."""
-    return sorted((n for f in NOTES.glob("*.json") if (n := _read(f, {})).get("id")), key=lambda n: -n["at"])
+    return sorted((n for f in NOTES.glob("*.json") if (n := store.load(f, {}, lost_ok=True)).get("id")), key=lambda n: -n["at"])
 
 
 def drop(nid):
     """He takes one back: it stays as a mark, without its words, so the same line is not gathered again."""
     n = next((n for n in notes() if n["id"] == nid and n["state"] == "waiting"), None)
     if n:
-        _write(NOTES / f"{nid}.json", {**n, "text": "", "state": "dropped"})
+        store.save(NOTES / f"{nid}.json", {**n, "text": "", "state": "dropped"})
 
 
 def _open_site():
@@ -170,9 +158,9 @@ def send(now=False):
         else:
             n.update(tries=n["tries"] + 1, after=time.time() + min(6 * 3600, 600 * 2 ** n["tries"]))
         if (NOTES / f"{n['id']}.json").exists():
-            _write(NOTES / f"{n['id']}.json", n)
+            store.save(NOTES / f"{n['id']}.json", n)
     for old in [n for n in notes() if n["state"] == "sent" and n["source"] in ("board-error", "owner", "install")][KEEP:]:
-        (NOTES / f"{old['id']}.json").unlink(missing_ok=True)
+        store.remove(NOTES / f"{old['id']}.json")
     return arrived
 
 
@@ -199,12 +187,10 @@ def act(body):
     """One thing he pressed: say yes or no (on), what to be called (who), send his own words (write), take one back
     (drop), try the waiting ones now (again). An error the page itself met comes the same way (page-error)."""
     do = str(body.get("do") or "")
-    s = {**_read(SETTINGS, {}), "install": settings()["install"]}
-    if "who" in body:
-        s["who"] = str(body["who"] or "").strip()[:60]
-    if do == "on":
-        s["on"] = body.get("on") is True
-    _write(SETTINGS, s)
+    settings()  # this computer's number is there
+    said = {**({"who": str(body["who"] or "").strip()[:60]} if "who" in body else {}), **({"on": body.get("on") is True} if do == "on" else {})}
+    if said:
+        store.change(SETTINGS, lambda s: {**s, **said}, {}, lost_ok=True)
     if do == "drop":
         drop(str(body.get("id") or ""))
     elif do == "page-error":

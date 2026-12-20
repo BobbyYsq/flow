@@ -3,12 +3,12 @@
 last numbers in ~/.flow3/usage/claude.json for the board's quota rings, and prints a short line under his chat.
 Installed by install.py only when he has no status line of his own; removed on uninstall."""
 import json
-import os
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import store  # noqa: E402
 from flowhome import HOME  # noqa: E402
 
 
@@ -24,11 +24,7 @@ def main():
         if isinstance(w.get("used_percentage"), (int, float)):
             out[k] = {"used": float(w["used_percentage"]), "resets_at": w.get("resets_at")}
     if len(out) > 1:
-        f = HOME / "usage" / "claude.json"
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name("claude.json.tmp")
-        tmp.write_text(json.dumps(out))
-        os.replace(tmp, f)
+        store.save(HOME / "usage" / "claude.json", out)
     parts = [f"{name} {out[k]['used']:.0f}%" for k, name in (("five_hour", "5h"), ("seven_day", "7d")) if k in out]
     model = (data.get("model") or {}).get("display_name") or ""
     print(" · ".join([x for x in [model] + parts if x]))

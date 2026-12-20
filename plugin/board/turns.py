@@ -19,8 +19,10 @@ from chatlog import STOPPED, log_append  # noqa: E402
 from msg import msg  # noqa: E402
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
+import flowhome  # noqa: E402
+import store  # noqa: E402
 import tools  # noqa: E402
-from home import ai_env, chat_dir, jload, jsave, projects, session_update  # noqa: E402
+from home import ai_env, chat_dir, session_update  # noqa: E402
 
 LOCK = threading.Lock()
 LIVE = {}      # project id -> {"ai", "pid", "pos", "stop"}
@@ -30,7 +32,7 @@ CHILDREN = {}  # process id -> Popen, for processes this board started (start ad
 
 
 def _save(pid, t):
-    jsave(chat_dir(pid) / "turn.json", t)
+    store.save(chat_dir(pid) / "turn.json", t)
 
 
 def running(pid):
@@ -233,20 +235,20 @@ def tail(pid):
         close_input(pid)
         with LOCK:
             LIVE.pop(pid, None)
-            (chat_dir(pid) / "turn.json").unlink(missing_ok=True)
+            store.remove(chat_dir(pid) / "turn.json")
 
 
 def resume_all():
     """At board start: read on the turns that were running when the board last stopped. A turn file it cannot read
     (not as start() writes it) is dropped, never guessed at."""
-    for p in projects():
-        f = chat_dir(p["id"]) / "turn.json"
-        t = jload(f, None)
+    for pid in flowhome.ids():
+        f = chat_dir(pid) / "turn.json"
+        t = store.load(f, lost_ok=True)
         if not t:
             continue
         if not isinstance(t, dict) or not all(k in t for k in ("ai", "pid", "pos", "stop", "events")) or not tools.reading(t["events"]):
-            f.unlink(missing_ok=True)
+            store.remove(f)
             continue
         with LOCK:
-            LIVE[p["id"]] = t
-        threading.Thread(target=tail, args=(p["id"],), daemon=True).start()
+            LIVE[pid] = t
+        threading.Thread(target=tail, args=(pid,), daemon=True).start()

@@ -1,9 +1,10 @@
 """Part of the ruler (health.py): reads the code itself. Which of the project's own files each file uses (imports in
-Python, JavaScript and styles, programs a Python file or a Mac, Linux or Windows script runs, files a page loads), how many lines a file has, and code repeated in three places or more (principle 5). It only reads.
+Python, JavaScript and styles, programs a Python file or a Mac, Linux or Windows script runs, files a page loads), how many lines and how much text a file has, and code repeated in three places or more (principle 5). It only reads.
 """
 import ast
 import hashlib
 import re
+import sys
 
 JS = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx", ".wxs"}
 STYLE = {".css", ".scss", ".less", ".wxss"}
@@ -15,6 +16,7 @@ CODE = READ | PAGE | NOCALLS | {".go", ".rs", ".java", ".kt", ".swift", ".c", ".
                                 ".lua", ".dart", ".cs", ".scala", ".pl", ".ex"}
 VENDOR = re.compile(r"(^|/)(vendor|node_modules|third_party|dist|build)/|\.min\.js$")
 DUP_LINES = 8  # a piece of code: this many lines in a row the same (spaces ignored)
+STDLIB = getattr(sys, "stdlib_module_names", frozenset())
 DUP_TIMES = 3  # reported from its third copy on (principle 5: twice is tolerated)
 
 
@@ -41,13 +43,15 @@ def _py_targets(root, f, files, fileset):
     here = f.rsplit("/", 1)[0] if "/" in f else ""
 
     def find(dotted, base=None):
-        rel = dotted.replace(".", "/")
+        rel, own = dotted.replace(".", "/"), dotted.split(".")[0] in STDLIB  # Python's own `json`, unless one lies beside this file
         if base is not None:  # relative import: from the package folder only
             for c in (f"{base}/{rel}.py" if base else f"{rel}.py", f"{base}/{rel}/__init__.py" if base else f"{rel}/__init__.py"):
                 if c in fileset:
                     return c
             return None
         hits = [c for c in files if c.endswith(".py") and (c == f"{rel}.py" or c.endswith(f"/{rel}.py") or c == f"{rel}/__init__.py" or c.endswith(f"/{rel}/__init__.py"))]
+        if own and base is None:
+            hits = [c for c in hits if c in (f"{here}/{rel}.py".lstrip("/"), f"{here}/{rel}/__init__.py".lstrip("/"))]
         if not hits:
             return None
         same = [c for c in hits if c.rsplit("/", 1)[0] == here or c.startswith(here + "/" + rel)]
@@ -215,6 +219,15 @@ def lines_of(root, f):
     if b"\0" in data[:4096]:
         return 0
     return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+
+
+WIDE = re.compile("[\u2e80-\uffef\U00020000-\U0003ffff]")  # a Chinese, Japanese or Korean letter: as much to read as about three Latin ones
+
+
+def size_of(root, f):
+    """How much there is to read in a file, in letters (a wide one counts three): lines say nothing of how long they are."""
+    text = _read(root, f)
+    return len(text) + 2 * len(WIDE.findall(text)) if text else 0
 
 
 def calls(root, f, files, fileset):

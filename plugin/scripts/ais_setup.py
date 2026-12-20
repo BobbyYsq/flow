@@ -22,6 +22,7 @@ import ais_keys
 import ais_models
 import flowhome
 import language
+import store
 import words
 from msg import msg
 
@@ -36,8 +37,8 @@ def guide(pick=None):
     """How he is led to an AI: "steps" (he never made a program: one question, one step at a time), "all" (he has: the
     whole list), "" while he was not asked. pick: what he chose now."""
     if pick in ("steps", "all"):
-        ais.jsave_private(GUIDE, {"guide": pick})
-    return ais.jload(GUIDE, {}).get("guide", "")
+        store.save(GUIDE, {"guide": pick})
+    return store.load(GUIDE, {}, lost_ok=True).get("guide", "")
 
 
 def program(ai):
@@ -65,7 +66,7 @@ def state(ai):
 def accounts():
     """Everything 「AI 账号」 shows: the AIs he signs in to, the ones he pastes a key for (a monthly plan, or paid by use),
     where he is with each, and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
-    known, ready = ais.entries(), ais.jload(READY, [])
+    known, ready = ais.entries(), store.load(READY, [])
     saved = {e.get("vendor"): e for e in sorted(ais.paid(), key=lambda e: e["id"] == e.get("vendor"))}  # a vendor's own entry before one he named
     asked = {}
     threads = [threading.Thread(target=lambda k=k: asked.update({k: state(k)})) for k, e in known.items() if not e.get("paid")]
@@ -194,11 +195,9 @@ def try_it(ai):
     ais_models.forget(ai)
     r = ais_models.probe(ai, "")
     if r["s"] == "ok":
-        rows = ais.jload(READY, None)
-        if rows is None:  # the first one tried here; projects he already has keep the AI they run on (the first is the default)
-            rows = [ais.with_defaults({})["developer"]] if flowhome.projects() else []
-        if ai not in rows:
-            ais.jsave_private(READY, rows + [ai])
+        # the first one tried here; projects he already has keep the AI they run on (the first is the default)
+        first = [] if READY.exists() or not flowhome.projects() else [ais.with_defaults({})["developer"]]
+        store.change(READY, lambda rows: list(dict.fromkeys([*(rows or first), ai])), [])
         return None
     name = (ais.entries().get(ai) or {}).get("name", ai)
     if ai.startswith("api:") and re.search(r"\b402\b|insufficient.{0,12}(balance|fund)|balance.{0,20}(low|insufficient)|arrear|overdue|余额不足|欠费", r["why"], re.I):  # not shown to him

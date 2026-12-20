@@ -2,14 +2,15 @@
 keeps it, he sees it in his own list, and flow asks about it at the moment it matters, keeping no copy of its state.
 One on a paid key is a turn the board runs (claude -p, its words going in on its input, so he can add some while it
 works)."""
+import contextlib
 import json
-import os
 import re
 import subprocess
 import time
 from pathlib import Path
 
 import flowhome
+import store
 from msg import msg
 from tools.base import Tool, home, json_lines, mtime, tokens_of, utc
 
@@ -25,37 +26,18 @@ COMMAND = re.compile(r"^<command-message>[^<]*</command-message>\s*<command-name
 def trust(folder):
     """He added this folder to the board: that is his yes for Claude to work in it (approved 2026-12-11, task open-work).
     Claude keeps that yes in ~/.claude.json (projects.<folder>.hasTrustDialogAccepted); a background chat cannot be
-    started in a folder without it. Written only when missing, in one replace, so Claude's own writes are not cut in half.
-    Claude may write the same file at the same moment: the file as it was is kept first (~/.flow3/claude-json-originals/,
-    the last five kept), and the replace happens only if the file did not change since it was read, else it is read again.
-    Claude itself replaces the file without a lock, so a write of Claude's in the same instant can still be lost; that
-    is why the originals are kept (said in flow/overview.md)."""
-    for _ in range(3):
-        try:
-            raw = CLAUDE_JSON.read_bytes()
-            seen = CLAUDE_JSON.stat().st_mtime_ns
-            data = json.loads(raw)
-        except (OSError, ValueError):
-            return
+    started in a folder without it. Written only when missing; Claude writes the same file without a lock, so a write of
+    Claude's in the same instant can still be lost: that is why the file as it was is kept (store.change, theirs; said in
+    flow/overview.md). Damaged: left alone, Claude itself says so."""
+    def yes(data):
         entry = data.setdefault("projects", {}).setdefault(str(Path(folder).resolve()), {})
         if entry.get("hasTrustDialogAccepted") is True:
-            return
+            return None
         entry["hasTrustDialogAccepted"] = True
-        mode = CLAUDE_JSON.stat().st_mode & 0o777
-        olds = flowhome.HOME / "claude-json-originals"
-        olds.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for stale in sorted(olds.iterdir())[:-4]:
-            stale.unlink()
-        keep = olds / f"{time.time_ns()}.json"
-        tmp = CLAUDE_JSON.with_name(f".claude.json.flow-tmp-{os.getpid()}-{time.time_ns()}")  # its own name: two chats started at once must not share it
-        for path, body in ((keep, raw), (tmp, json.dumps(data, indent=2, ensure_ascii=False).encode())):
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)  # never readable by others, not even briefly
-            with os.fdopen(fd, "wb") as f:
-                f.write(body)
-        if CLAUDE_JSON.stat().st_mtime_ns == seen:
-            tmp.replace(CLAUDE_JSON)
-            return
-        tmp.unlink()
+        return data
+    with contextlib.suppress(store.Broken):
+        if CLAUDE_JSON.exists():
+            store.change(CLAUDE_JSON, yes, {}, theirs=flowhome.HOME, indent=2)
 
 
 def run(args, timeout=30, cwd=None):
@@ -306,10 +288,7 @@ class Claude(Tool):
 
     def usage(self):
         """Claude Code gives its quota only to its status line, which flow's keeps (scripts/statusline.py)."""
-        try:
-            got = json.loads((flowhome.HOME / "usage" / "claude.json").read_text())
-        except (OSError, ValueError):
-            got = {}
+        got = store.load(flowhome.HOME / "usage" / "claude.json", {}, lost_ok=True)
         return {"five_hour": got.get("five_hour"), "seven_day": got.get("seven_day"), "at": got.get("at"),
                 "note": None if got else msg("还没有记录：在终端里开一个 Claude 对话说一句，底下那行会把额度记下来。")}
 

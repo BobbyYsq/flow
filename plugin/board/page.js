@@ -1,5 +1,5 @@
 /* the page itself: draws everything (render), follows the address, reads the board's data and keeps it current; the entry the page loads */
-import {$, ICON, S, STATE, TABS, WIDE, ago, api, ask, bar, draft, esc, loadWords, openPage, orig, pending, seg, toast, tr} from "./core.js";
+import {$, ICON, S, STATE, TABS, WIDE, ago, api, ask, bar, draft, esc, loadWords, openPage, orig, pending, seg, toast, tr,cut} from "./core.js";
 import {addr, chatView, loadUsage, overviewView, quotaStrip, took} from "./overview.js";
 import {docsView, drawGraph, structureView} from "./structure.js";
 import {SH, openTask} from "./sheets.js";
@@ -18,10 +18,11 @@ const kindView=()=>KIND_VIEWS[S.proj?.kind];
 /* what is on screen: a phone shows one screen; a computer shows the project list, the chat and one right-hand tab together */
 const shows=x=>x==="home"?(WIDE.matches||S.view==="home"):x==="chat"?(S.view==="project"&&(WIDE.matches||S.tab==="chat")):(S.view==="project"&&S.tab===x);
 WIDE.addEventListener("change",()=>{if(WIDE.matches&&S.tab==="chat")S.tab="overview";render();route()});
+const atEnd=m=>!m||m.scrollHeight-m.scrollTop-m.clientHeight<80;
 export function render(force){
   const a=$("#app");const m=$("#msgs");
-  const stick=!m||m.scrollHeight-m.scrollTop-m.clientHeight<80;  /* at the end of the chat: stay at the end as lines arrive */
-  const off=S.online?"":`<div class="offline">${tr("连不上电脑上的看板服务，正在重试…")}</div>`;
+  const stick=atEnd(m);  /* at the end of the chat: stay at the end as lines arrive */
+  const off=S.online?"":`<div class="offline">${S.trouble?esc(S.trouble):tr("连不上电脑上的看板服务，正在重试…")}</div>`;
   const html=off+(WIDE.matches?deskView():S.view==="home"?homeView():projectView());
   /* what he types belongs to him, not to the page: the redraw never writes a field's value, focused or not (a field is filled only when it first appears) */
   Idiomorph.morph(a,html,{morphStyle:"innerHTML",callbacks:{
@@ -31,12 +32,15 @@ export function render(force){
   scrolled();
   const t=$("#say");if(t){if(!t._seen){t._seen=1;t.value=draft.get()}grow(t);slashMenu()}
   const mm=$("#msgs");if(mm&&(stick||force||!mm._seen)){mm._seen=1;mm.scrollTop=mm.scrollHeight}
+  chatEnd();
   a.querySelectorAll("[data-graph]").forEach(drawGraph);
   const gf=$("#g-full");if(gf)drawGraph(gf);
 }
+/* away from the end of the chat: the round arrow that brings him back to it shows */
+function chatEnd(){$("#app").classList.toggle("up",!atEnd($("#msgs")))}
 /* the large title folds into the bar as he scrolls, as in iOS */
 function scrolled(){const sc=[...document.querySelectorAll("#app .scroll")].find(x=>x.offsetParent);const a=$("#app");a.classList.toggle("scrolled",!!sc&&sc.scrollTop>40)}
-document.addEventListener("scroll",e=>{const el=e.target;if(el.classList&&el.classList.contains("scroll")&&el.id){S.sp[el.id]=el.scrollTop;if(el.closest("#app"))scrolled()}},true);
+document.addEventListener("scroll",e=>{const el=e.target;if(el.id==="msgs")return chatEnd();if(el.classList&&el.classList.contains("scroll")&&el.id){S.sp[el.id]=el.scrollTop;if(el.closest("#app"))scrolled()}},true);
 /* computer: projects | chat | overview, structure, documents side by side, as three panes with a gap like iPad's split
    view. Dragging a line between two panes changes their widths, kept in this browser; a double click puts it back.
    The widths live here while dragging, so a redraw mid-drag draws them where his mouse is. */
@@ -113,10 +117,10 @@ function projectView(){
   return h+tabbar()}
 function tabbar(){return `<nav class="tabbar">`+TABS.map(([k,t])=>`<button class="${S.tab===k?"on":""}" data-tab="${k}" aria-label="${t}">${ICON[k]}<span>${t}</span></button>`).join("")+`</nav>`}
 /* ---------- data ---------- */
-export async function loadHome(){try{S.home=await api("/api/home");S.online=true;if(!S.home.settings.chosen&&!S.home.projects.length)await firstLanguage()}catch(e){S.online=false}if(shows("home"))render()}
+export async function loadHome(){try{S.home=await api("/api/home");S.online=true;if(!S.home.settings.chosen&&!S.home.projects.length)await firstLanguage()}catch(e){cut(e)}if(shows("home"))render()}
 export async function loadProject(){
   try{const p=await api(`/api/project?p=${encodeURIComponent(S.pid)}`);S.proj=p;S.running=p.running;S.online=true}
-  catch(e){if(e.message==="no such project"){openPage(null);return}S.online=false}
+  catch(e){if(e.message==="no such project"){openPage(null);return}cut(e)}
   await loadChat(true)}
 export async function loadChat(reset){
   if(!S.pid)return;if(reset){S.chat=[];S.chatN=0}
@@ -137,7 +141,7 @@ async function tick(){
     if(r.page&&S.page&&r.page!==S.page)return location.reload();S.page=r.page;
     if(r.v!==S.ver){S.ver=r.v;/* the first answer counts too: something may have changed between the page's own load and now */
       if(shows("home"))S.home=await api("/api/home").catch(()=>S.home);if(pid)S.proj=await api(`/api/project?p=${encodeURIComponent(pid)}`).catch(()=>S.proj);render();if(pid)await loadChat()}
-  }catch(e){if(S.online){S.online=false;render()}}
+  }catch(e){const was=S.online+S.trouble;cut(e);if(was!==S.online+S.trouble)render()}
   finally{S.ticking=false}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();heartbeat()});
 /* the address says which project (path) and which tab (hash); only the tab can change inside a page. A tab it does not

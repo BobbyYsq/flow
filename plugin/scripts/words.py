@@ -6,6 +6,7 @@ import json
 import re
 
 import language
+import store
 from language import HOME, PLUGIN
 
 CHINESE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")  # Chinese characters and full-width punctuation (：，「」); not shown to him
@@ -84,10 +85,7 @@ def word(key, _in=None, **values):
     _in: say it in this language instead of his (the status card for someone who has not picked one: English)."""
     lang = _in or language.language()
     for f in (words_file(lang), words_file("English") if lang != language.DEFAULT_LANGUAGE else None):
-        try:
-            said = json.loads(f.read_text(encoding="utf-8")).get(key) if f else None
-        except (OSError, ValueError):
-            said = None
+        said = store.load(f, {}, lost_ok=True).get(key) if f else None
         if said:
             return said.format(**values)
     return key.format(**values)
@@ -99,10 +97,7 @@ def every_form(key):
     out = [key]
     for d in (HOME / "words", PLUGIN / "board" / "words"):
         for f in sorted(d.glob("*.json")) if d.is_dir() else []:
-            try:
-                v = json.loads(f.read_text(encoding="utf-8")).get(key)
-            except (OSError, ValueError):
-                v = None
+            v = store.load(f, {}, lost_ok=True).get(key)
             if v and v not in out:
                 out.append(v)
     return out
@@ -110,5 +105,5 @@ def every_form(key):
 
 def missing_words(lang):
     f = words_file(lang)
-    have = json.loads(f.read_text(encoding="utf-8")) if f else {}
+    have = store.load(f, {}) if f else {}
     return [k for k in board_keys() if k not in have]

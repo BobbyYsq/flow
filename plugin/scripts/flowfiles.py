@@ -93,7 +93,7 @@ def tasks(root, lang=None, own=None):
         out.append({"id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
                     "ai": h.get("ai", ""), "chat": h.get("chat", "-"), "checks": checks(h.get("checks")), **progress(root, p.stem, h),
-                    "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(text) if live else {})})
+                    "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(parts(text, read(p))) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
     n = 0
     for t in out:
@@ -108,15 +108,25 @@ def checks(v):
     return int(m.group(1)) if m else 0
 
 
-DESIGN, PROGRESS = ("设计", "Design"), ("进度", "Progress")  # not shown to him: section names as written or translated
+PARTS = {"asked": ("他要的", "What he wants"), "plan": ("方案", "Plan"), "design": ("设计", "Design"), "summary": ("总结", "Summary"),  # not shown to him: a task file's sections (templates/task.md)
+         "progress": ("进度", "Progress"), "handback": ("交付", "Handback")}  # not shown to him: as a task written in Chinese or English names them
 
 
-def outline(text):
-    """For the overview of an open task: its steps (the last numbered list of 设计, which is where the template puts
+def parts(text, original=None):
+    """A task file's sections under the names of PARTS, the same in every language. A translation keeps its original's
+    sections in their order, so each is named by its place there (original: that file's text), whatever it is called."""
+    sec, names = sections(text), list(sections(original if original is not None else text))
+    if len(names) != len(sec):  # a translation not whole: by what its sections are called
+        names = list(sec)
+    key = {name: k for k, all_ in PARTS.items() for name in all_}
+    return {key[n]: body for n, body in zip(names, sec.values()) if n in key}
+
+
+def outline(sec):
+    """For the overview of an open task, from its sections (parts): its steps (the last numbered list of 设计, which is where the template puts
     the steps: a numbered list earlier in 设计 is something else; each cut to its name before the first （ or ：) and
     the last 5 lines of 进度, newest first. Copied, never judged."""
-    sec = sections(text)
-    design = next((sec[k] for k in DESIGN if k in sec), "")
+    design = sec.get("design", "")
     steps = []
     for line in design.splitlines():
         m = re.match(r"^(\d+)\.\s+(.*)$", line)
@@ -124,7 +134,7 @@ def outline(text):
             if m.group(1) == "1":
                 steps = []
             steps.append(re.split(r"[（(：:]", m.group(2), maxsplit=1)[0].strip()[:40] or m.group(2)[:40])  # not shown to him: a pattern
-    prog = next((sec[k] for k in PROGRESS if k in sec), "")
+    prog = sec.get("progress", "")
     recent = [re.sub(r"^-\s*", "", x).strip() for x in prog.splitlines() if x.startswith("- ")][-5:][::-1]
     return {"steps": steps, "recent": recent}
 
@@ -219,7 +229,7 @@ def task(root, tid, lang=None, own=None):
     if not re.match(r"^[\w.\-]+$", tid) or not p.is_file():
         return None
     text, src = text_of(root, p.relative_to(root), lang, own)
-    return {"id": tid, "header": header(text, HEADER_KEYS), "sections": sections(text), "src": src, "checks_changed": checks_changed(root, tid)}
+    return {"id": tid, "header": header(text, HEADER_KEYS), "sections": parts(text, read(p)), "src": src, "checks_changed": checks_changed(root, tid)}
 
 
 def cards(root, sub, keys, lang=None, own=None):
@@ -238,27 +248,13 @@ def cards(root, sub, keys, lang=None, own=None):
 
 
 def modules(root, lang=None, own=None):
-    mods = cards(root, "map", ("name", "group", "does", "inputs", "outputs", "uses", "classes", "files", "fits", "gap", "waits", "state"), lang, own)
-    judged = card_dates(root)
+    mods = cards(root, "map", ("name", "group", "does", "inputs", "outputs", "uses", "classes", "files", "gap", "waits", "state"), lang, own)
     for m in mods:
-        m["fits"] = health_cards.verdict(m["fits"])  # yes, no, or "" (not judged yet)
-        m["judged"] = judged.get(m["id"], "") if m["fits"] else ""  # the AI judges fits whenever it changes the card
         # each use may carry what flows: "card (status card text)" / "card（状态卡文字）"
         uses = health_cards.items(m["uses"])
         m["uses"], m["labels"] = [i for i, _ in uses], {i: r for i, r in uses if r}
         m["classes"] = [i for i, _ in health_cards.items(m["classes"])]
     return mods
-
-
-def card_dates(root):
-    """{module id: the day its card was last committed}: one git log over flow/map, newest first."""
-    out, day = {}, ""
-    for line in git(root, "log", "--format=@%cs", "--name-only", "--", "flow/map/").splitlines():
-        if line.startswith("@"):
-            day = line[1:]
-        elif line.endswith(".md"):
-            out.setdefault(Path(line).stem, day)
-    return out
 
 
 def classes(root, lang=None, own=None):

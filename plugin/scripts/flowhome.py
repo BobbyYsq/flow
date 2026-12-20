@@ -1,10 +1,11 @@
 """Where flow keeps its things on this computer, the port its board answers on, which projects are on the board, and the
 note the board leaves for the keeper (keeper.py): the one home of these facts.
 HOME is ~/.flow3, or FLOW3_HOME when set (test boards); the installed plugin, the board's access token and the project
-list live in it. The project list is only read here; writing it is the board's home (board/home.py). Uses nothing of flow."""
-import json
+list live in it. What a project's entry says is the board's home's (board/home.py)."""
 import os
 from pathlib import Path
+
+import store
 
 HOME = Path(os.environ.get("FLOW3_HOME", Path.home() / ".flow3"))
 PLUGIN = HOME / "plugin"  # where install.py puts the plugin; commands flow writes for AIs run it from here
@@ -17,9 +18,7 @@ PORT = int(os.environ.get("FLOW3_PORT", "8871"))
 
 def ask(what):
     """The board's note for the keeper: "update", "again", "remove" or "remove all". The last one counts."""
-    tmp = ASKED.with_name(f".asked.{os.getpid()}")
-    tmp.write_text(what, encoding="utf-8")
-    os.replace(tmp, ASKED)
+    store.write(ASKED, what)
 
 
 def asked():
@@ -33,12 +32,27 @@ def asked():
 
 
 def projects():
-    """The projects on the board ({id, name, path, language, roles, …}); [] when the list is missing or unreadable."""
+    """The projects on the board ({id, name, path, language, roles, …}); [] when there is no list yet; a
+    damaged one is store.Broken, never an empty one."""
+    return _whole(store.load(PROJECTS, []))
+
+
+def _whole(plist):
+    return [p for p in plist if isinstance(p, dict) and p.get("id")]
+
+
+def change_projects(fn):
+    """The one way the list is changed (by the board's home): fn(the projects) → the projects from now on, or None."""
+    store.change(PROJECTS, lambda plist: fn(_whole(plist)), [])
+
+
+def ids():
+    """The projects' ids for a loop that runs by itself: none while the list is damaged (the page says so), so the loop
+    goes on when it is whole again."""
     try:
-        plist = json.loads(PROJECTS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return [p["id"] for p in projects()]
+    except store.Broken:
         return []
-    return [p for p in plist if isinstance(p, dict) and p.get("id")] if isinstance(plist, list) else []
 
 
 def kind(p):

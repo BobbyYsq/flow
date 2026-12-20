@@ -4,9 +4,10 @@ conversation.py): what waits for a chat's turn to end (watch), and his 「换并
 import sys
 import time
 
-import handover  # noqa: E402  (server.py put plugin/scripts on the path)
+import flowhome  # noqa: E402  (server.py put plugin/scripts on the path)
+import handover  # noqa: E402
 import conversation  # noqa: E402
-from home import projects, session, session_update  # noqa: E402
+from home import session, session_update  # noqa: E402
 
 
 def watch():
@@ -18,22 +19,22 @@ def watch():
     wait = {}
     while True:
         time.sleep(3)
-        for p in projects():
+        for pid in flowhome.ids():
             try:
-                s = session(p["id"])
-                if s.get("queue") and wait.get(p["id"], 0) < time.time() and not conversation.busy(p["id"]) and not conversation.held(p["id"]):
-                    if conversation.deliver(p["id"]) == "unsent":
-                        wait[p["id"]] = time.time() + 60
-                    s = session(p["id"])
-                if s.get("translating") and not conversation.busy(p["id"]):
-                    session_update(p["id"], translating=None)
-                if s.get("handover_wanted") and not conversation.busy(p["id"]) and not conversation.held(p["id"]):
-                    if s["handover_wanted"] in handover.board_chat(p["id"]):
-                        conversation.handover(p["id"])
+                s = session(pid)
+                if s.get("queue") and wait.get(pid, 0) < time.time() and not conversation.busy(pid) and not conversation.held(pid):
+                    if conversation.deliver(pid) == "unsent":
+                        wait[pid] = time.time() + 60
+                    s = session(pid)
+                if s.get("translating") and not conversation.busy(pid):
+                    session_update(pid, translating=None)
+                if s.get("handover_wanted") and not conversation.busy(pid) and not conversation.held(pid):
+                    if s["handover_wanted"] in handover.board_chat(pid):
+                        conversation.handover(pid)
                     else:  # the chat that asked is no longer the board's (he switched or handed over meanwhile)
-                        session_update(p["id"], handover_wanted=None, handover_to=None)
+                        session_update(pid, handover_wanted=None, handover_to=None)
             except Exception as e:  # one project's trouble never stops the others; it shows in the board's log
-                print(f"handover {p['id']}: {e!r}", file=sys.stderr)
+                print(f"handover {pid}: {e!r}", file=sys.stderr)
 
 
 def translate_all(lang, preview):

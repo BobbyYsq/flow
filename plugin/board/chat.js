@@ -46,7 +46,7 @@ const DOCS={about:[()=>tr("说明"),()=>tr("写给你自己看：这个项目是
 function openDocSheet(which){const [title,why]=DOCS[which];
   sheet(title(),`<div class="large">${esc(title())}</div><div class="explain" style="margin-top:0">${why()}</div><div class="group"><textarea class="field cp-text" id="cpdoc" rows="10">${esc(P()[which]||"")}</textarea></div><button class="btn" id="cpsave">${tr("保存")}</button>`,sh=>{
     $("#cpsave",sh).onclick=async e=>{e.target.disabled=true;try{const r=await api("/api/chat-doc",{p:S.pid,doc:which,text:$("#cpdoc",sh).value});
-        if(r.result!=="ok")throw new Error(r.result);await loadProject();closeSheet();toast(tr("已保存"))}catch(err){toast(err.message);e.target.disabled=false}}})}
+        if(r.result!=="ok"&&r.result!=="unkept")throw new Error(r.result);await loadProject();closeSheet();toast(r.result==="ok"?tr("已保存"):tr("保存了，但没存进版本历史，以后找不回这一版。"))}catch(err){toast(err.message);e.target.disabled=false}}})}
 /* the files he put in: open one, take one out, put more in (only kinds the AI answering now can read, as attachments) */
 const size=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
 const fileRow=f=>`<div class="row"><button class="main cp-left" data-cpopen="${esc(f.id)}"><div class="t" style="overflow-wrap:anywhere">${esc(f.id)}</div><div class="s">${esc(size(f.size)+" · "+ago(f.t))}</div></button><button class="btn plain cp-rm" data-cprm="${esc(f.id)}">${tr("移除")}</button></div>`;
@@ -58,12 +58,12 @@ function openFiles(){
     sh.addEventListener("click",async e=>{const t=e.target.closest("[data-cpopen],[data-cprm],[data-cpadd]");if(!t)return;const d=t.dataset;
       if(d.cpopen)return viewFile("chat-file",d.cpopen,d.cpopen);
       if(d.cprm){if(!await ask(tr("从这个项目里移除「{f}」？存档里还留着，要找回跟 AI 说一声。",{f:d.cprm}),tr("移除"),true))return;
-        const r=await api("/api/chat-file/remove",{p:S.pid,f:d.cprm});if(r.result!=="ok")toast(tr("那个文件已经不在了"));return redraw()}
+        const r=await api("/api/chat-file/remove",{p:S.pid,f:d.cprm});if(r.result!=="ok")toast(r.result==="failed"?tr("没删成，文件还在。过一会儿再试。"):tr("那个文件已经不在了"));return redraw()}
       if("cpadd" in d){const i=document.createElement("input");i.type="file";i.multiple=true;
         i.accept=(P().reads||["text"]).map(k=>(KINDS()[k]||{}).accept).filter(Boolean).join(",");
         i.onchange=async()=>{for(const file of i.files){if(file.size>(P().uploads?.max||0)){toast(tr("「{name}」超过 {mb}MB，没加上。",{name:file.name,mb:Math.round((P().uploads?.max||0)/1048576)}));continue}
             try{const r=await fetch(`/api/chat-file?p=${encodeURIComponent(S.pid)}&name=${encodeURIComponent(file.name)}`,{method:"POST",headers:{"X-Flow-Board":"1","Content-Type":"application/octet-stream"},body:file});
-              const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status))}catch(err){toast(tr("没传上去：")+err.message)}}
+              const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status));if(j.kept===false)toast(tr("放进去了，但没存进版本历史，以后找不回这一版。"))}catch(err){toast(tr("没传上去：")+err.message)}}
           redraw()};i.click()}})})}
 /* 「…」 on a chat: rename it, or hide it from the list (nothing deleted) */
 function openMore(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)return;

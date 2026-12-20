@@ -1,8 +1,11 @@
 """Part of the ruler (health.py): reads the project's cards. Which module and class cards each file belongs to, what
-each card names (`files:`, `instances:`, `uses:`, `classes:`), and mechanical checks of class kinds. It only reads.
+each card names (`files:`, `instances:`, `uses:`, `classes:`), mechanical checks of class kinds, and whether what an
+independent AI said of a module still holds (judged). It only reads, but for stamp(), which writes that one line.
 """
+import hashlib
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from documents import OUTPUT  # what AIs made for him to look at: not the project's code, never measured
@@ -135,6 +138,43 @@ def verdict(text):
     return m.group(0).lower() if m and m.group(0).lower() in ("yes", "no") else ""
 
 
+RECORDS = "flow/"  # what flow writes all day as it works (tasks, cards, lessons): it makes no module "changed"
+
+
+def fingerprint(root, card, files):
+    """A module as it is now: the words of its card (but `judged`) and the content of its files (but flow's records)."""
+    words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith("judged:")]
+    h = hashlib.sha256("\n".join(words).encode())
+    for f in sorted(f for f in files if not f.startswith(RECORDS)):
+        try:
+            data = (Path(root) / f).read_bytes()
+        except OSError:
+            data = b""
+        h.update(f"\0{f}\0{hashlib.sha256(data).hexdigest()}".encode())
+    return h.hexdigest()[:12]
+
+
+def judged(root, card, files):
+    """Who looked at this module without having built it (`judged: <fingerprint> <day> <who>`, written by stamp() for
+    skill health): {"by", "day", "holds"}, or None when nobody did. holds: nothing of it changed since."""
+    m = re.match(r"([0-9a-f]{12}) (\S+) (.+)", field(card, "judged"))
+    return {"by": m.group(3), "day": m.group(2), "holds": m.group(1) == fingerprint(root, card, files)} if m else None
+
+
+def stamp(root, mid, who):
+    """Write on a module's card that an independent AI (who: its vendor and model) has just looked at it as it is now.
+    False: no such card."""
+    card = Path(root) / "flow" / "map" / f"{mid}.md"
+    if not card.is_file():
+        return False
+    files = [f for f, ids in owners(Path(root), "map", "files", tracked(root)).items() if mid in ids]
+    lines = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith("judged:")]
+    at = next((i + 1 for i, x in enumerate(lines) if x.startswith("fits:")), len(lines))
+    lines.insert(at, f"judged: {fingerprint(root, card, files)} {time.strftime('%Y-%m-%d')} {who}")
+    card.write_bytes(("\n".join(lines) + "\n").encode())
+    return True
+
+
 def class_kinds(root):
     """Mechanical checks of what he said a class is (2026-12-11): an abstract class is only a definition, so it holds
     no things itself and at least one class derives from it; a concrete class has at least one instance."""
@@ -169,8 +209,10 @@ def count(root, folder, key, files):
 
 
 def tracked(root):
-    out = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-z"], cwd=root, capture_output=True, text=True).stdout
-    return [f for f in out.split("\0") if f and not f.startswith(OUTPUT + "/")]
+    r = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-z"], cwd=root, capture_output=True, text=True)
+    if r.returncode:  # not "no files": nothing can be said of the project
+        raise OSError("git: " + r.stderr.strip()[:200])
+    return [f for f in r.stdout.split("\0") if f and not f.startswith(OUTPUT + "/")]
 
 
 def uses_of(card):

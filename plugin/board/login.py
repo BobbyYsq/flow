@@ -7,8 +7,6 @@ logins.json (one line per device, its secret only as a hash, so this file does n
 import hashlib
 import hmac
 import html
-import json
-import os
 import re
 import secrets
 import threading
@@ -16,6 +14,7 @@ import time
 from urllib.parse import parse_qs, quote, urlparse
 
 import flowhome  # (server.py put plugin/scripts on the path)
+import store
 import words
 
 PASSWORD, SESSIONS = flowhome.HOME / "login.json", flowhome.HOME / "logins.json"
@@ -26,21 +25,6 @@ EACH, ALL = (5, 900), (60, 3600)  # guesses, within seconds: one sender, everyon
 LOCK = threading.Lock()
 
 
-def _read(f):
-    try:
-        return json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def _write(f, d):
-    tmp = f.with_name(f.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        json.dump(d, out)
-    os.replace(tmp, f)
-
-
 def _hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 15, r=8, p=1, maxmem=2 ** 26).hex()
 
@@ -49,19 +33,20 @@ def new_password(address):
     """A fresh password for this web address, told once (who installs reads it); every device signs in again."""
     password = "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(4))
     salt = secrets.token_hex(16)
-    _write(PASSWORD, {"address": address, "salt": salt, "hash": _hash(password, salt)})
-    _write(SESSIONS, {})
+    store.save(PASSWORD, {"address": address, "salt": salt, "hash": _hash(password, salt)})
+    store.save(SESSIONS, {})
     return password
 
 
 def address():
-    """The public web address (https://…) the door is open for, "" while it is closed."""
-    return _read(PASSWORD).get("address", "")
+    """The public web address (https://…) the door is open for, "" while it is closed (a damaged password file closes it:
+    nobody gets in until a new password is made)."""
+    return store.load(PASSWORD, {}, lost_ok=True).get("address", "")
 
 
 def forget():
-    PASSWORD.unlink(missing_ok=True)
-    SESSIONS.unlink(missing_ok=True)
+    store.remove(PASSWORD)
+    store.remove(SESSIONS)
 
 
 def _recent(who, span):
@@ -74,7 +59,7 @@ def sign_in(password, sender, device):
     with LOCK:  # one guess at a time: they cannot be tried side by side
         if len(_recent(sender, EACH[1])) >= EACH[0] or len(_recent("", ALL[1])) >= ALL[0]:
             return None, "wait"
-        p = _read(PASSWORD)
+        p = store.load(PASSWORD, {}, lost_ok=True)
         if not p.get("hash") or not hmac.compare_digest(_hash(password.strip()[:200], p["salt"]), p["hash"]):
             for who in (sender, ""):
                 WRONG.setdefault(who, []).append(time.time())
@@ -83,7 +68,7 @@ def sign_in(password, sender, device):
                     del WRONG[who]
             return None, "wrong"
         secret = secrets.token_urlsafe(32)
-        _write(SESSIONS, {**_live(), _key(secret): {"t": time.time(), "device": device[:200]}})
+        store.save(SESSIONS, {**_live(), _key(secret): {"t": time.time(), "device": device[:200]}})
         return secret, ""
 
 
@@ -92,7 +77,7 @@ def _key(secret):
 
 
 def _live():
-    return {k: s for k, s in _read(SESSIONS).items() if time.time() - s.get("t", 0) < DAYS * 86400}
+    return {k: s for k, s in store.load(SESSIONS, {}, lost_ok=True).items() if time.time() - s.get("t", 0) < DAYS * 86400}
 
 
 def signed_in(secret):
@@ -103,7 +88,7 @@ def signed_in(secret):
         s = live.get(_key(secret))
         if s and time.time() - s["t"] > 3600:  # its use noted once an hour, not at every request
             s["t"] = time.time()
-            _write(SESSIONS, live)
+            store.save(SESSIONS, live)
         return bool(s)
 
 
@@ -113,7 +98,7 @@ def devices():
 
 def sign_out_all():
     with LOCK:
-        _write(SESSIONS, {})
+        store.save(SESSIONS, {})
 
 
 def entrance(Handler):

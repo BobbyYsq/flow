@@ -6,6 +6,8 @@ labels; what the board shows (kept measures, old versions) is in health_board.py
 
     python3 health.py [project folder] [--json]
     python3 health.py [project folder] --base <git ref>   # what changed since that commit (e.g. develop)
+    python3 health.py [project folder] --to-check [--base <git ref>]   # modules nobody independent has looked at as they are
+    python3 health.py [project folder] --checked <module> <vendor model>   # skill health: an independent AI just did
 
 What it measures:
 - every tracked file is in exactly one module card (`files:`) and one class card (`instances:`); class kinds; each
@@ -14,10 +16,11 @@ What it measures:
   languages), grouped by module, against the module card's `uses:` (principle 3). An import of a module the card does not name is "extra" (with
   file:line); a named module with no import seen is "not seen" (it may be used over the network); a named module that has no card is "ghosts";
   modules that call each other round are a "cycle";
-- size: lines of each code file; past LIMIT lines it is "oversize" (principle 9). Vendored code is not counted;
+- size: lines and letters of each code file; past LIMIT lines or LETTERS letters it is "oversize" (principle 9). Vendored code is not counted;
 - repeated code: the same 8 lines in 3 places or more (principle 5).
-Each module and class gets a label, by the rule on flow's rules page (RULES.md, Health labels): problem, warn or ok,
-with the reasons.
+Each module and class gets a label, by the rule on flow's rules page (RULES.md, Health labels): what was found wrong
+(problem, warn, or ok: nothing found), with the reasons. "Nothing found" is not "healthy": `shown`, what he sees, is ok
+only when an AI that did not build the module has looked at it as it is now (health_cards.judged), else unjudged.
 
 A card entry is a path, a glob (`src/*.js`, `docs/**`) or a folder (`data/` or `data`); words before it are ignored
 (`看板服务 server.py`); a bare file name matches every tracked file of that name. An entry that matches no tracked file
@@ -29,10 +32,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from health_cards import class_kinds, class_rows, count, field, module_classes, owners_of, tracked, uses_of, verdict, waits
-from health_code import CHECKS, CODE, VENDOR, calls, cycles, dups, ext_of, lines_of
+from health_cards import class_kinds, class_rows, count, field, judged, module_classes, owners_of, stamp, tracked, uses_of, verdict, waits
+from health_code import CHECKS, CODE, VENDOR, calls, cycles, dups, ext_of, lines_of, size_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
+LETTERS = 30000  # 500 lines of 60 letters: the same size, however the lines are cut
 # which of numbers() measures which principle of the rules page's table (the board shows them under it); a file in
 # no module or class is not a principle's measure: the board lists those files on their own
 RULERS = {3: ("extra", "cycles"), 5: ("dups",), 6: ("roots",), 9: ("oversize",)}
@@ -52,7 +56,10 @@ def measure(root, files=None):
         for mid, card in cards.items():
             out["modules"][mid] = {"declared": sorted(uses_of(card)), "actual": {}, "lines": 0, "files": 0, "oversize": [],
                                    "unread": [], "broken": field(card, "state").startswith("broken"),
-                                   "fits": verdict(field(card, "fits")), "gap": field(card, "gap"), "waits": waits(card)}
+                                   "fits": verdict(field(card, "fits")), "gap": field(card, "gap"), "waits": waits(card),
+                                   "judged": judged(root, card, [f for f in files if mid in mod_of.get(f, ())])}
+            if out["modules"][mid]["fits"] == "yes" and broken_principles(field(card, "gap")):
+                out["modules"][mid]["fits"] = "no"  # its own gap names principles it breaks
         for f in files:
             owners = mod_of.get(f, set())
             if not owners:
@@ -67,8 +74,9 @@ def measure(root, files=None):
                 continue
             n = lines_of(root, f)
             m["lines"] += n
-            if n > LIMIT:
-                m["oversize"].append({"file": f, "lines": n})
+            size = size_of(root, f)
+            if n > LIMIT or size > LETTERS:
+                m["oversize"].append({"file": f, "lines": n, "letters": size})
             targets = calls(root, f, files, fileset)
             if targets is None:  # a language it cannot read, or a file it could not parse: its calls are unknown
                 m["unread"].append(f)
@@ -108,6 +116,11 @@ def reason(text):
     return text
 
 
+# the reasons a label gives; health_watch tells by them how a fault went, so they are written once, here
+CALLS, GHOSTS, BROKEN, UNFIT = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("卡上标了有问题"), reason("不符合原则")
+MISCLASSED, CLASS_UNFIT, CLASS_UNSAID, KIND = reason("卡上的类和文件对不上"), reason("不符合"), reason("没写符不符合"), reason("种类用错")
+
+
 def label(h):
     """Each module's and class's label and reasons, by the rule on flow's rules page (RULES.md, Health labels):
     problem: a call outside its card, a module on its card that does not exist, a card marked broken, a module card whose fits is no; a class not judged to fit (no, partly, not written), or
@@ -117,13 +130,13 @@ def label(h):
     for mid, m in h["modules"].items():
         r = []
         if m["extra"]:
-            r.append(("problem", reason("卡上没写的调用")))
+            r.append(("problem", CALLS))
         if m["ghosts"]:
-            r.append(("problem", reason("卡上写了不存在的模块")))
+            r.append(("problem", GHOSTS))
         if m.get("broken"):
-            r.append(("problem", reason("卡上标了有问题")))
-        if m.get("fits") == "no":  # the AI's word on the card, judged again by the checker (not written: not judged yet)
-            r.append(("problem", reason("不符合原则")))
+            r.append(("problem", BROKEN))
+        if m.get("fits") == "no":  # written on the card; whether anyone independent said yes is apart (unjudged)
+            r.append(("problem", UNFIT))
         if m["oversize"]:
             r.append(("warn", reason("太大")))
         if any(mid in c["modules"] for c in h["cycles"]):
@@ -133,18 +146,23 @@ def label(h):
         if m["unread"]:
             r.append(("warn", reason("没法全量")))
         if m.get("misclassed"):
-            r.append(("warn", reason("卡上的类和文件对不上")))
+            r.append(("warn", MISCLASSED))
         m["reasons"] = [w for _, w in r]
         m["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
+        j = m["judged"]
+        m["unjudged"] = reason("还没查过") if not j or m["fits"] == "" else "" if j["holds"] else reason("改过，还没查")
+        m["shown"] = "unjudged" if m["label"] == "ok" and m["unjudged"] else m["label"]
     for c in h["classes"].values():
         r = []
         if c["fits"] != "yes":  # no, partly, or not written: not judged to fit is not healthy
-            r.append(("problem", reason("不符合") if c["fits"] else reason("没写符不符合")))
-        r += [("problem", reason("种类用错")) for _ in c["kind_problem"][:1]]
+            r.append(("problem", CLASS_UNFIT if c["fits"] else CLASS_UNSAID))
+        r += [("problem", KIND) for _ in c["kind_problem"][:1]]
         if c["unowned"]:
             r.append(("warn", reason("有文件不归任何模块")))
         c["reasons"] = [w for _, w in r]
         c["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
+        c["unjudged"] = reason("没单独查过")  # skill health looks at modules; a class is only counted
+        c["shown"] = "unjudged" if c["label"] == "ok" else c["label"]
     return h
 
 
@@ -154,9 +172,12 @@ def who(x):
 
 
 def broken_principles(gap):
-    """The principle numbers a card's `gap` names first ("2, 4：…" → {2, 4}): written by the AI, read mechanically."""
-    m = re.match(r"\s*([\d\s,，、]+)[：:]", gap or "")  # not shown to him
+    """The principle numbers a card's `gap` names first ("2, 4：…", "原则 2、4：…" → {2, 4}): written by the AI, read mechanically."""
+    m = re.match(r"\s*(?:违反)?\s*(?:原则|principles?)?\s*([\d\s,，、]+)[：:]", gap or "")  # not shown to him
     return {int(n) for n in re.findall(r"\d+", m.group(1))} if m else set()
+
+
+SHOWN = ("ok", "unjudged", "warn", "problem")  # what he sees of a module or a class
 
 
 def numbers(h):
@@ -166,8 +187,8 @@ def numbers(h):
             "cycles": len(h.get("cycles", [])), "dups": len(h.get("dups", [])),
             "roots": sum(1 for c in cs if c["root"]), "unread": len(h.get("unread", [])),
             "unmapped": len(h.get("unmapped", [])), "twice": len(h.get("twice", {})), "noclass": len(h.get("noclass", [])),
-            "modules": {k: sum(1 for m in ms if m.get("label") == k) for k in ("ok", "warn", "problem")},
-            "classes": {k: sum(1 for c in cs if c.get("label") == k) for k in ("ok", "warn", "problem")}}
+            "modules": {k: sum(1 for m in ms if m.get("shown") == k) for k in SHOWN},
+            "classes": {k: sum(1 for c in cs if c.get("shown") == k) for k in SHOWN}}
 
 
 def at(root, ref):
@@ -197,19 +218,23 @@ def compare(old, new):
         for key, what in (("ghosts", "its card names modules that do not exist"), ("misclassed", "its card's classes"), ("unread", "cannot be read whole")):
             worse += [f"{mid}: {what}: {x}" for x in n.get(key, []) if x not in o.get(key, [])]
             better += [f"{mid}: no longer: {what}: {x}" for x in o.get(key, []) if x not in n.get(key, [])]
+        if n["fits"] == "no" and o.get("fits") != "no":
+            worse.append(f"{mid}: does not fit now: {n['gap']}")
+        if n["broken"] and not o.get("broken"):
+            worse.append(f"{mid}: its card is marked broken now")
         for other in sorted(set(n["extra"]) - set(o["extra"])):
             worse.append(f"{mid} now uses {other}, not in its card: {', '.join(n['extra'][other][:3])}")
         for other in sorted(set(o["extra"]) - set(n["extra"])):
             better.append(f"{mid} no longer uses {other} outside its card")
-        ob = {x["file"]: x["lines"] for x in o["oversize"]}
-        nb = {x["file"]: x["lines"] for x in n["oversize"]}
+        ob = {x["file"]: (x["lines"], x["letters"]) for x in o["oversize"]}
+        nb = {x["file"]: (x["lines"], x["letters"]) for x in n["oversize"]}
         for f in sorted(nb):
             if f not in ob:
-                worse.append(f"{f}: {nb[f]} lines, past {LIMIT} now")
-            elif nb[f] > ob[f]:
-                worse.append(f"{f}: {ob[f]} -> {nb[f]} lines (already past {LIMIT}, grew)")
+                worse.append(f"{f}: {nb[f][0]} lines, {nb[f][1]} letters, past {LIMIT} or {LETTERS} now")
+            elif nb[f][0] > ob[f][0] or nb[f][1] > ob[f][1]:
+                worse.append(f"{f}: {ob[f]} -> {nb[f]} lines and letters (already past {LIMIT} or {LETTERS}, grew)")
         for f in sorted(set(ob) - set(nb)):
-            better.append(f"{f}: under {LIMIT} lines now")
+            better.append(f"{f}: under {LIMIT} lines and {LETTERS} letters now")
         if n["lines"] != o["lines"]:
             sizes.append(f"{mid}: {o['lines']} -> {n['lines']} lines of code")
     oc = {tuple(c["modules"]) for c in old.get("cycles", [])}
@@ -234,7 +259,24 @@ def compare(old, new):
     return worse, better, sizes
 
 
+def to_check(root, h, files, ref=None):
+    """Modules an independent AI has not looked at as they are now, and have no known fault to repair first: [(id, why,
+    letters to read)]. ref: only those changed since it."""
+    mod_of = owners_of(root, files)[0]
+    moved = None
+    if ref:
+        names = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "-z", ref], cwd=root, capture_output=True, text=True).stdout.split("\0")
+        moved = {i for f in names for i in mod_of.get(f, ())} | {Path(f).stem for f in names if f.startswith("flow/map/")}
+    return [(mid, m["unjudged"], sum(size_of(root, f) for f in files if mid in mod_of.get(f, ()) and ext_of(f) in CODE | {".md", ".json"} and not VENDOR.search(f) and not f.startswith("flow/")))
+            for mid, m in h["modules"].items() if m["unjudged"] and m["fits"] != "no" and (moved is None or mid in moved)]
+
+
 def main():
+    if "--checked" in sys.argv:
+        i = sys.argv.index("--checked")
+        root, (mid, *by) = Path(sys.argv[1] if i > 1 else ".").resolve(), sys.argv[i + 1:] or [""]
+        print(f"{mid}: looked at by {' '.join(by)}, written on its card" if by and stamp(root, mid, " ".join(by)) else "not written: --checked <module id> <vendor model>, a module that has a card")
+        return
     args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--base"]
     root = Path(args[0] if args else ".").resolve()
     try:
@@ -243,6 +285,12 @@ def main():
         print(f"cannot list the project's files ({e}); nothing measured")
         return
     h = measure(root, files)
+    if "--to-check" in sys.argv:
+        rows = to_check(root, h, files, sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv[:-1] else None)
+        print(f"not looked at by an independent AI as they are now: {len(rows)} modules (skill health)")
+        for mid, why, n in rows:
+            print(f"  {mid}: {why}; {n} letters")
+        return
     if "--base" in sys.argv:
         i = sys.argv.index("--base")
         ref = sys.argv[i + 1] if i + 1 < len(sys.argv) else "develop"
@@ -296,6 +344,8 @@ def main():
     roots = sorted(c for c, x in h["classes"].items() if x["root"])
     print(f"\nroot classes (principle 6): {len(roots)}: {', '.join(roots)}")
     bad = {k: v for k, v in [*h["modules"].items(), *h["classes"].items()] if v.get("label") != "ok"}
+    unseen = [k for k, m in h["modules"].items() if m.get("shown") == "unjudged"]
+    print(f"\nno fault found, but not looked at by an independent AI as they are now: {len(unseen)} modules: {', '.join(unseen)}")
     print(f"\nlabels: {len(bad)} modules or classes not ok")
     for k, v in bad.items():
         print(f"  {k}: {v['label']}: {', '.join(v['reasons'])}" + {"": "", "ai": "; yours to repair", "owner": f"; waits for the owner: {v['waits']}"}[who(v)])
@@ -307,10 +357,10 @@ def main():
             print(f"  {mid}'s card names {other}: there is no such module")
     print("  (a card that names a module no import shows is listed under --json as not_seen: maybe used over the")
     print("   network or as a command; the AI judges)")
-    print(f"\nsize (principle 9: under {LIMIT} lines a file):")
+    print(f"\nsize (principle 9: under {LIMIT} lines and {LETTERS} letters a file):")
     for mid, m in h["modules"].items():
         for o in m["oversize"]:
-            print(f"  {o['file']}: {o['lines']} lines ({mid})")
+            print(f"  {o['file']}: {o['lines']} lines, {o['letters']} letters ({mid})")
     if h["unread"]:
         print(f"\ncalls not measured ({len(h['unread'])} files in a language it cannot read, or that did not parse; their")
         print("modules cannot be said to match their cards — the checker reads them):")

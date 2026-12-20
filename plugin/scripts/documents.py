@@ -185,27 +185,41 @@ def paths_at(root, v, folder):
 
 
 def remove_output(root, doc):
-    """Take something an AI made for the owner out of output/ (swiped away on the board): "ok", "gone", or
-    "failed" (nothing changed). It can always be brought back: in a repository the removal is committed on its own
-    (only that path, whatever else is in progress) and the version history keeps the file; a file never committed is
-    moved to the removed/ folder of flow's home (~/.flow3) under the project's folder and the time, never deleted."""
+    """Take something an AI made for the owner out of output/ (swiped away on the board): take_out's answers."""
+    return take_out(root, doc, f"board: output {doc} removed by the owner") if doc in {d["id"] for d in docs(root) if d["group"] == "output"} else "gone"
+
+
+def take_out(root, doc, message):
+    """Take one file out of a project so that it can always be brought back: "ok", or "failed" (it is still there).
+    In a repository the removal is committed on its own (only that path, whatever else is in progress) and the version
+    history keeps the file. What the history does not hold as it is now is first put into the removed/ folder of flow's
+    home (~/.flow3), under the project's folder and the time."""
     root = Path(root)
-    if doc not in {d["id"] for d in docs(root) if d["group"] == "output"}:
-        return "gone"
-    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "--", doc], cwd=root, capture_output=True).returncode == 0
-    if tracked:
-        rm = subprocess.run(["git", "rm", "-q", "--", doc], cwd=root, capture_output=True)
-        done = rm.returncode == 0 and subprocess.run(["git", "commit", "-q", "-m", f"board: output {doc} removed by the owner",
-                                                      "--", doc], cwd=root, capture_output=True).returncode == 0
-        if not done:  # a merge in progress, a hook that refused: put the file back as it was, change nothing
-            subprocess.run(["git", "reset", "-q", "--", doc], cwd=root, capture_output=True)
-            subprocess.run(["git", "checkout", "-q", "--", doc], cwd=root, capture_output=True)
+    def git(*args):
+        return subprocess.run(["git", *args, "--", doc], cwd=root, capture_output=True).returncode == 0
+    tracked = git("ls-files", "--error-unmatch")
+    keep = None
+    if not tracked or not git("diff", "--quiet", "HEAD"):
+        keep = flowhome.HOME / "removed" / root.name / time.strftime("%Y%m%d-%H%M%S") / doc
+        try:
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / doc, keep)
+        except OSError:
+            return "failed"
+    if not tracked:
+        try:
+            (root / doc).unlink()
+        except OSError:
             return "failed"
         return "ok"
-    keep = flowhome.HOME / "removed" / root.name / time.strftime("%Y%m%d-%H%M%S") / doc
-    keep.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(root / doc), str(keep))
-    return "ok"
+    if git("rm", "-q", "-f") and git("commit", "-q", "-m", message):
+        return "ok"
+    git("reset", "-q")  # a merge in progress, a hook that refused: the file back as it was
+    if keep:
+        shutil.copy2(keep, root / doc)
+    else:
+        git("checkout", "-q")
+    return "failed"
 
 
 # where a document names a picture beside it: src="a.png", srcset="a.png 1x, b.png 2x", url(a.png) in its styles,
@@ -272,8 +286,11 @@ def pdf_of(html):
     with tempfile.TemporaryDirectory(prefix="flow-pdf-") as tmp:
         page, out = Path(tmp) / "page.html", Path(tmp) / "page.pdf"
         page.write_bytes(html)
-        subprocess.run([exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                        f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
-                        "--run-all-compositor-stages-before-draw", "--virtual-time-budget=4000",
-                        f"--print-to-pdf={out}", page.as_uri()], capture_output=True, timeout=120)
+        try:
+            subprocess.run([exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                            f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
+                            "--run-all-compositor-stages-before-draw", "--virtual-time-budget=4000",
+                            f"--print-to-pdf={out}", page.as_uri()], capture_output=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            return b""  # it did not come to an end: nothing was made
         return out.read_bytes() if out.is_file() and out.stat().st_size else b""

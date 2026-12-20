@@ -10,11 +10,11 @@
   python3 install.py public <web address>   on a rented Linux server: the board at https://<web address>/ behind a
                               password, which is printed once ("public off": closed again)
   python3 install.py url      print the board's addresses (with the access token)
-  python3 install.py update   a newer version of flow, if there is one (the board does this by itself once a day)
+  python3 install.py update   a newer version of flow, if there is one (the board does this by itself)
   python3 install.py remove   take flow off this computer, his settings kept for a later install ("remove all": those and
                               his keys too). Projects are never touched
 """
-import json
+import contextlib
 import os
 import platform
 import secrets
@@ -31,6 +31,7 @@ import flowhome  # noqa: E402
 import keeper  # noqa: E402
 import shortcut  # noqa: E402
 import remote  # noqa: E402
+import store  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
 from flowhome import HOME, PORT, STARTUP  # noqa: E402
@@ -221,22 +222,22 @@ def claude_statusline(install=True):
     """Claude gives its 5-hour and weekly quota only to the status line, so flow's status line keeps the numbers for
     the board's rings (his yes, 2026-12-11). Added only when he has no status line of his own; removed only if it is
     flow's. The rest of his Claude settings is kept as it is."""
+    said = []
+
+    def put(cfg):
+        mine = (cfg.get("statusLine") or {}).get("command") == STATUSLINE
+        if install and not cfg.get("statusLine"):
+            said[:] = ["flow's added"]
+            return {**cfg, "statusLine": {"type": "command", "command": STATUSLINE}}
+        if not install and mine:
+            said[:] = ["flow's removed"]
+            return {k: v for k, v in cfg.items() if k != "statusLine"}
+        said[:] = ["flow's" if mine else "his own, left alone (the board shows Claude's quota as unknown)"]
     try:
-        cfg = json.loads(CLAUDE_SETTINGS.read_text()) if CLAUDE_SETTINGS.exists() else {}
-    except ValueError:
+        store.change(CLAUDE_SETTINGS, put, {}, theirs=HOME, indent=2)
+    except store.Broken:
         return "Claude settings unreadable: status line left alone (the board shows Claude's quota as unknown)"
-    mine = (cfg.get("statusLine") or {}).get("command") == STATUSLINE
-    if install and not cfg.get("statusLine"):
-        cfg["statusLine"] = {"type": "command", "command": STATUSLINE}
-    elif not install and mine:
-        del cfg["statusLine"]
-    else:
-        return "status line: " + ("flow's" if mine else "his own, left alone (the board shows Claude's quota as unknown)")
-    CLAUDE_SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CLAUDE_SETTINGS.with_name("settings.json.flow-tmp")
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-    os.replace(tmp, CLAUDE_SETTINGS)
-    return "status line: flow's " + ("added" if install else "removed")
+    return "status line: " + said[0]
 
 
 CODEX_HOOKS = Path.home() / ".codex" / "hooks.json"
@@ -247,22 +248,22 @@ def codex_hooks(install=True):
     """flow adds nothing to Codex's hooks: what every AI must keep reaches it through what every AI gets (the status
     card, the rules page, the skills). Earlier versions added a line after every tool call (card.py step); it is taken
     out here, on install and on uninstall alike. His own hooks there are kept."""
+    said = ["codex: no flow hook"]
+
+    def put(cfg):
+        hooks = cfg.get("hooks") or {}
+        groups = hooks.get("PostToolUse", [])
+        kept = [g for g in groups if not any(h.get("command") == CODEX_STEP for h in g.get("hooks", []))]
+        if kept == groups:
+            return None
+        said[:] = ["codex: flow's old hook removed"]
+        return {**cfg, "hooks": {k: v for k, v in {**hooks, "PostToolUse": kept}.items() if k != "PostToolUse" or v}}
     try:
-        cfg = json.loads(CODEX_HOOKS.read_text()) if CODEX_HOOKS.exists() else {}
-    except ValueError:
+        if CODEX_HOOKS.exists():
+            store.change(CODEX_HOOKS, put, {}, theirs=HOME, indent=2)
+    except store.Broken:
         return "Codex hooks file unreadable: left alone"
-    hooks = cfg.get("hooks") or {}
-    groups = hooks.get("PostToolUse", [])
-    kept = [g for g in groups if not any(h.get("command") == CODEX_STEP for h in g.get("hooks", []))]
-    if kept == groups:
-        return "codex: no flow hook"
-    hooks = {**hooks, "PostToolUse": kept}
-    if not kept:
-        del hooks["PostToolUse"]
-    tmp = CODEX_HOOKS.with_name("hooks.json.flow-tmp")
-    tmp.write_text(json.dumps({**cfg, "hooks": hooks}, ensure_ascii=False, indent=2) + "\n")
-    os.replace(tmp, CODEX_HOOKS)
-    return "codex: flow's old hook removed"
+    return said[0]
 
 
 def board_https(install=True):
@@ -344,7 +345,7 @@ def remove(everything=False):
         keeper.stop(keeper=True)
         try:
             STARTUP.unlink(missing_ok=True)
-        except OSError as e:  # the page named it before he said yes (uninstall.about)
+        except OSError as e:  # the page named it before he said yes (uninstall.about); clean() names it again
             print(f"left behind, not allowed to delete it: {e}")
     else:
         sh("systemctl", "--user", "disable", "--now", "flow3-board.service")
@@ -354,15 +355,21 @@ def remove(everything=False):
     print(claude_statusline(install=False))
     print(codex_hooks(install=False))
     print(board_https(install=False))
-    shortcut.remove()
+    left = shortcut.remove()
+    with contextlib.suppress(OSError):
+        if f"flow@{MARKET}" in (Path.home() / ".claude" / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"):
+            left.append(f"Claude Code: claude plugin uninstall flow@{MARKET}")
     for folder in SKILL_DIRS.values():
         for old in folder.glob("flow-*"):
-            if old.is_symlink():
-                old.unlink()
-            elif (old / ".flow-copy").exists():
-                shutil.rmtree(old)
-    print(uninstall.clean(everything))
-    print("removed (projects kept)")
+            try:
+                if old.is_symlink():
+                    old.unlink()
+                elif (old / ".flow-copy").exists():
+                    shutil.rmtree(old)
+            except OSError:
+                left.append(old)
+    print(uninstall.clean(everything, left, shortcut.desktop()))
+    print("projects kept")
 
 
 def main(args):
@@ -373,7 +380,7 @@ def main(args):
     if args == ["start"]:  # what Windows runs at sign-in (board_service)
         return start_on_windows()
     if args[:1] == ["update"]:
-        return print(keeper.put_in()) or 0
+        return print(keeper.put_in(pressed=True)) or 0
     if args[:1] == ["open"]:
         return open_board()
     if args[:1] == ["remove"]:

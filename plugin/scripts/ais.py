@@ -3,16 +3,14 @@ paid-API entries he fills on the board (~/.flow3/apikeys.json, readable only by 
 runs (its commands, its environment), the vendors he can add a key for. A paid entry runs the program of its format
 with his key and none of his subscription logins, so it spends the API's money and never subscription quota; a
 subscription entry runs without any paid key (ai_env). Module ais. Offered to the modules beside it: the entries, the
-default roles (with_defaults), and writing a file only he can read under one lock (jsave_private, locked)."""
-import contextlib
-import json
+default roles (with_defaults)."""
 import os
 import re
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import store  # noqa: E402
 import words  # noqa: E402
 from msg import msg  # noqa: E402
 import tools  # noqa: E402
@@ -140,27 +138,14 @@ AUTH = {"bearer": lambda k: {"Authorization": f"Bearer {k}"}, "anthropic": lambd
 FORMATS = tuple(t.format for t in tools.ALL.values() if t.format)
 
 
-def jload(p, default):
-    try:
-        return json.loads(Path(p).read_text())
-    except (OSError, ValueError):
-        return default
-
-
-def jsave_private(p, data):
-    """Write a file only he can read (it holds keys or what they spent)."""
-    p = Path(p)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(json.dumps(data, ensure_ascii=False, indent=1))
-    os.replace(tmp, p)
-
-
 def paid():
     """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens}]."""
-    return [e for e in jload(KEYS, {}).get("entries", []) if isinstance(e, dict) and e.get("id")]
+    return paid_of(store.load(KEYS, {}))
+
+
+def paid_of(kept):
+    """The same, of what the keys file holds (kept)."""
+    return [e for e in kept.get("entries", []) if isinstance(e, dict) and e.get("id")]
 
 
 def metered(entry):
@@ -200,7 +185,7 @@ def redact(text):
 def entries():
     """id -> entry: ais.json's subscription AIs, then one per paid-API entry (id api:<his id>)."""
     out = {k: {**v, "readonly": v["readonly"].replace("{plugin}", flowhome.tilde(flowhome.PLUGIN))} if "readonly" in v else v
-           for k, v in jload(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}
+           for k, v in store.load(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}
     for e in paid():
         tool = tools.speaking(e.get("format"))
         if not tool:
@@ -228,13 +213,13 @@ def entry_name(e):
     return words.word(m["key"])
 
 
-VENDORS = [k for k in jload(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
+VENDORS = [k for k in store.load(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
 
 
 def ready():
     """The AIs that answered a real question when he set them up (ready.json, module ais-setup), in that order."""
     known = entries()
-    return [k for k in jload(HOME / "ready.json", []) if k in known]
+    return [k for k in store.load(HOME / "ready.json", []) if k in known]
 
 
 def with_defaults(roles):
@@ -273,31 +258,3 @@ def paid_env(eid, env):
     key, vendor = str(e.get("key") or ""), PRESETS.get(e.get("vendor") or "", {})
     env.update(tools.speaking(e["format"]).paid_env(address(e), key, e.get("model") or vendor.get("model") or "", vendor.get("window", 0)))
     return env
-
-
-@contextlib.contextmanager
-def locked(path, wait=10):
-    """Hold a lock file while a counter or his keys are read, changed and written; works on every system (creating a
-    file that must not exist yet is atomic everywhere). A lock left by a crash is taken over after `wait` seconds, so
-    waiting always ends; nothing is ever written without the lock (two runs ending together must both count: his
-    daily limit is money)."""
-    fd = None
-    while fd is None:
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                if time.time() - os.path.getmtime(path) > wait:
-                    os.remove(path)
-                    continue
-            except OSError:
-                continue
-            time.sleep(0.02)
-    try:
-        yield
-    finally:
-        os.close(fd)
-        try:
-            os.remove(path)
-        except OSError:
-            pass

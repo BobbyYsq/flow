@@ -6,8 +6,9 @@ install. What replaces or takes away the board cannot be done by the board itsel
   python3 keeper.py update    put in a newer version, if there is one (the keeper starts this apart, since it is restarted on the way)
   python3 keeper.py again     the same, and this version once more when nothing is newer
 
-A package that does not match its fingerprint is not used. The new version's own install.py puts it in; if its board
-does not answer afterwards, the version before is put back and this one is not tried again by itself.
+A package that does not match its fingerprint is not used. His settings are saved first (HOME/before, the last time
+only). The new version's own install.py puts it in; if its board does not answer afterwards, the version before is put
+back with those settings, and this one is not tried again by itself.
 """
 import hashlib
 import os
@@ -49,9 +50,11 @@ def stop(keeper=False):
     else:
         cmd = ["pkill", "-U", str(os.getuid()), "-f", "[Pp]ython[^ ]* " + re.escape(str(BOARD)) + "$"]
     try:
-        subprocess.run(cmd, capture_output=True)
-    except OSError:
-        pass  # no such program on this system: nothing was left over, or the port says so
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+        if r.returncode not in (0, 1):  # 1: none was running
+            print(f"the board running before could not be ended: {r.stderr.strip()[-300:]}", flush=True)
+    except OSError as e:
+        print(f"the board running before could not be looked for: {e}", flush=True)
 
 
 def apart(args, log):
@@ -115,17 +118,62 @@ def _install(folder):
     return "" if r.returncode == 0 and comes(1) else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
 
 
-def put_in(again=False):
-    """The newest version put in, if it is newer than this one; again: also this same version, over files changed here.
-    A line saying what happened."""
-    found = update.check()
-    if not found or not (update.newer(found[0]) or again and found[0] == update.installed()):
+def save(to):
+    """His settings as they are now, into a folder that is whole or not there: his choices, his keys, the projects and
+    what flow keeps of the chats. Not update.json: it says what happened to flow itself, also after a step back."""
+    new = to.with_name(to.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(mode=0o700)
+    for p in [*(f for f in HOME.glob("*.json") if f != update.STATE), *(HOME / n for n in ("token", "plugin-issues.md", "chats", "words"))]:
+        if p.is_dir():
+            shutil.copytree(p, new / p.name)
+        elif p.exists():
+            shutil.copy2(p, new / p.name)
+    if to.exists():
+        shutil.rmtree(to)
+    new.rename(to)
+
+
+def step_back(program, settings, away):
+    """An earlier version put in, with the settings saved then. The program here is moved away first: no board of it can
+    start and write over them meanwhile."""
+    if PLUGIN.exists():
+        shutil.move(str(PLUGIN), str(away))
+    stop()
+    for p in settings.iterdir():
+        here, new = HOME / p.name, HOME / (p.name + ".new")
+        try:
+            if p.is_dir():
+                shutil.rmtree(new, ignore_errors=True)
+                shutil.copytree(p, new)
+                shutil.rmtree(here, ignore_errors=True)
+            else:
+                shutil.copy2(p, new)
+            os.replace(new, here)
+        except OSError as e:  # the program is put in all the same: without it there is no flow at all
+            print(f"not given back: {here}: {e}", flush=True)
+    return _install(program)
+
+
+def put_in(again=False, pressed=False):
+    """The version this computer should have (update.choose) put in, if it is not here; again: also this same version,
+    over files changed here. A line saying what happened."""
+    found = update.check(pressed)
+    if not found or not (found["go"] or again and found["version"] == update.installed()):
         update.state(began=0)
         return "nothing newer" if found else "no place answers"
-    version, url, mark = found
-    was = update.installed()
+    version, url, mark = found["version"], found["url"], found["mark"]
+    was, before = update.installed(), HOME / "before"
+    with_settings = found["settings"] and before.is_dir() and (update.state().get("done") or {}).get("version") == was
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
+        kept = tmp / "settings" if found["back"] else before  # going back, the ones from before that version stay
+        try:
+            save(kept)
+        except OSError as e:
+            update.state(began=0)
+            feedback.note("install", f"update {was} → {version} not begun, the settings could not be saved first: {e}")
+            return f"not begun, the settings could not be saved first: {e}"
         try:
             data = update.get(url, 200_000_000)
         except (OSError, ValueError) as e:
@@ -136,14 +184,16 @@ def put_in(again=False):
             return "the package does not match its fingerprint: not used"
         (tmp / "flow.zip").write_bytes(data)
         zipfile.ZipFile(tmp / "flow.zip").extractall(tmp)
-        why = _install(tmp / "flow" / "plugin")
+        new = tmp / "flow" / "plugin"
+        why = step_back(new, before, tmp / "was") if with_settings else _install(new)
         if not why:
-            update.state(began=0, failed="", done={"version": version, "from": was, "at": time.time()})
-            return f"updated: {was} → {version}"
+            update.state(began=0, failed="", back="", done={"version": version, "from": was, "at": time.time(), "back": found["back"]})
+            return f"{'taken back' if found['back'] else 'updated'}: {was} → {version}" + (", with the settings from before" if with_settings else "")
         feedback.note("install", f"update {was} → {version} did not work, {was} put back\n{why}")
-        if (HOME / "plugin.old").exists() and update.installed() != was:
-            shutil.move(str(HOME / "plugin.old"), str(tmp / "plugin"))
-            why = _install(tmp / "plugin")
+        if not with_settings and (HOME / "plugin.old").exists() and update.installed() != was:
+            shutil.move(str(HOME / "plugin.old"), str(tmp / "was"))
+        if (tmp / "was").exists():
+            why = step_back(tmp / "was", kept, tmp / "wrong")
         update.state(began=0, failed=version)
         return f"{version} did not work: {was} put back" + (", and its board does not answer" if why else "")
 

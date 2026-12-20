@@ -13,12 +13,14 @@ The rest of the board does not know this module: server.py hands it a chat proje
 registers itself. It uses the board's own pieces only through their usual entries (module card chat-project: uses).
 """
 import subprocess
+import time
 from pathlib import Path
 
 import chatlist  # noqa: E402  (server.py put plugin/scripts on the path)
 import conversation  # noqa: E402
 import flowhome  # noqa: E402
 import documents  # noqa: E402
+import store  # noqa: E402
 import tools  # noqa: E402
 import translations  # noqa: E402
 from boarddata import summary  # noqa: E402
@@ -41,10 +43,15 @@ def is_chat(pid):
 
 def _commit(root, message, *paths):
     """Commit these paths in the chat project's own repository (his records of it; never pushed). Nothing changed:
-    nothing committed."""
-    subprocess.run(["git", "add", "-A", "--", *paths], cwd=root, capture_output=True)
-    if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=root).returncode:
-        subprocess.run(["git", "commit", "-q", "-m", message], cwd=root, capture_output=True)
+    nothing committed. False: the history does not hold them as they are now."""
+    def git(*args):
+        return subprocess.run(["git", *args, "--", *paths], cwd=root, capture_output=True).returncode == 0
+    for left in range(5, -1, -1):  # an AI committing in the same moment holds the repository for an instant
+        if git("add", "-A") and (git("diff", "--cached", "--quiet") or git("commit", "-q", "-m", message)):
+            return True
+        if left:
+            time.sleep(0.3)
+    return False
 
 
 def create(path):
@@ -100,13 +107,13 @@ def data(pid):
 
 
 def set_doc(pid, which, text):
-    """One of the three texts written back whole and committed: "ok", or "bad" (not one of them)."""
+    """One of the three texts written back whole and committed: "ok", "unkept" (written,
+    but not in the version history), or "bad" (not one of them)."""
     if which not in DOCS:
         return "bad"
     root = Path(project(pid)["path"])
-    (root / DOCS[which]).write_text(text.rstrip() + "\n" if text.strip() else "", encoding="utf-8")
-    _commit(root, f"chat: {which}", DOCS[which])
-    return "ok"
+    store.write(root / DOCS[which], text.rstrip() + "\n" if text.strip() else "")
+    return "ok" if _commit(root, f"chat: {which}", DOCS[which]) else "unkept"
 
 
 def file_path(pid, name):
@@ -119,7 +126,7 @@ def file_path(pid, name):
 
 def add_file(pid, name, data):
     """Keep a file he puts in, under his name made safe (a name already there gets -2, -3…, nothing is overwritten);
-    committed. Its name as kept."""
+    committed. (Its name as kept, whether the version history has it)."""
     d = Path(project(pid)["path"]) / FILES
     d.mkdir(exist_ok=True)
     name = safe_name(name)
@@ -129,15 +136,12 @@ def add_file(pid, name, data):
         n += 1
         f = d / safe_name(f"{stem[:60 - len(dot + ext) - len(str(n)) - 1]}-{n}{dot}{ext}")
     f.write_bytes(data)
-    _commit(d.parent, f"chat: file {f.name} put in", f"{FILES}/{f.name}")
-    return f.name
+    return f.name, _commit(d.parent, f"chat: file {f.name} put in", f"{FILES}/{f.name}")
 
 
 def remove_file(pid, name):
-    """Take a file out of the project: "ok" or "gone". Committed, so it can still be brought back from the history."""
+    """Take a file out of the project: "gone", or documents.take_out's answers (it can always be brought back)."""
     f = file_path(pid, name)
     if not f:
         return "gone"
-    f.unlink()
-    _commit(f.parent.parent, f"chat: file {name} taken out", f"{FILES}/{name}")
-    return "ok"
+    return documents.take_out(f.parent.parent, f"{FILES}/{name}", f"chat: file {name} taken out")

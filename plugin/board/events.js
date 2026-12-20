@@ -39,7 +39,7 @@ export function setTab(k){if(SH.stack.length)return closeSheet().then(()=>setTab
    page has made (none after a reload: then going back leaves the project, as before) */
 function go(){if(location.hash!==addr())history.pushState({sd:0,n:(history.state?.n||0)+1},"",addr());render()}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,now:sayNow,closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+  chatinfo:openChatInfo,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
@@ -76,7 +76,7 @@ document.addEventListener("click",e=>{const el=e.target.closest("[data-act],[dat
 document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
    between pressing and lifting (the tab bar comes back when typing ends, which would move the button away) */
-document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
+document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
 document.addEventListener("input",e=>{if(e.target.id==="say"){draft.set(e.target.value);grow(e.target);slashMenu()}});
 document.addEventListener("keydown",e=>{const t=e.target;if(t.id!=="say")return;if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();send()}
   if(e.key==="Backspace"&&!t.value&&compose.get().chip){const c=compose.get();c.chip="";compose.set(c);refreshCompose()}});  /* backspace in an empty box removes the tag, as in Slack */
@@ -94,7 +94,7 @@ document.addEventListener("focusin",fit);vv.addEventListener("resize",placeSlash
 export function grow(t){t.style.height="auto";t.style.height=Math.min(t.scrollHeight,140)+"px"}
 /* like any chat app: pressing send moves the words out of the box at once; if they are not accepted they come back in front of whatever he typed since */
 function giveBack(p,why){pending.set(null);const d=draft.get(),w=p.words??p.text;draft.set(d&&w?w+"\n"+d:w||d);
-  const c=compose.get();if(!c.chip&&p.chip)c.chip=p.chip;c.att=(p.att||[]).concat(c.att).slice(0,5);compose.set(c);
+  const c=compose.get();if(!c.chip&&p.chip)c.chip=p.chip;c.att=(p.att||[]).concat(c.att);compose.set(c);
   const t=$("#say");if(t){t.value=draft.get();grow(t)}refreshCompose();render();if(why)toast(why)}
 /* slash commands, as in a terminal or Slack: typing "/" lists flow's skills; picking one only fills "/plan " in, he goes on writing and sends himself */
 /* the skills, their short names and lines for him, and their groups come from the board (skills.json) */

@@ -99,7 +99,7 @@ export async function openTask(tid){
       (w&&!w.board&&w.id?`<button class="btn plain" id="tadopt" style="margin:0 0 8px;width:100%">${tr("换成它")}</button>`:"")+
       `<button class="btn" id="tgo" style="margin:0;width:100%">${w&&!w.board&&w.id?tr("换成它，去「对话」里说"):tr("去「对话」里说这件事")}</button></div>`}
     if(h["needs-him"]&&h["needs-him"]!=="-")b+=`<div class="needs"><b>${tr("需要你")}</b><div class="s">${esc(h["needs-him"])}</div></div>`;
-    for(const [k,label] of [["交付",tr("验收（做完了什么、怎么试）")],["方案",tr("方案")],["总结",tr("总结")],["进度",tr("每一步的记录")],["他要的",tr("你的原话")]])
+    for(const [k,label] of [["handback",tr("验收（做完了什么、怎么试）")],["plan",tr("方案")],["summary",tr("总结")],["progress",tr("每一步的记录")],["asked",tr("你的原话")]])
       if(sec[k])b+=`<div class="sec">${label}</div><div class="doc md">${md(sec[k])}</div>`;
     sheet(h._title||tid,b,sh=>{
       const tm=$("#tmap",sh);if(tm)tm.onclick=()=>{closeSheet();showStructure({task:tid})};

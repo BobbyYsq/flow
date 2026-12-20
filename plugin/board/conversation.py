@@ -249,20 +249,29 @@ def unqueue(pid, i):
         return "ok"
 
 
+DELIVER_FILES = 10  # attachments in one message to an AI
+
+
 def deliver(pid):
     """This round is over: what he sent meanwhile goes to the AI as one message, in his order (as Claude Code joins
     what was typed while it worked). Stays queued while the chat is held (open in his terminal, or work running):
-    sending then needs his yes. An attachment cleaned up meanwhile is left out."""
+    sending then needs his yes. An attachment cleaned up meanwhile is left out; more than
+    DELIVER_FILES go in several rounds."""
     with lock(pid):
         q = list(session(pid).get("queue") or [])
         if not q:
             return "ok"
-    text = "\n\n".join(x["text"] for x in q if x.get("text"))
-    files = [f for f in (upload_path(pid, n) for x in q for n in x.get("files") or []) if f][:10]
-    r = say(pid, text, files=files)  # the lines stay queued until they are handed over: nothing lost if this fails
+    go, files = [], []
+    for x in q:
+        his = [f for f in (upload_path(pid, n) for n in x.get("files") or []) if f]
+        if go and len(files) + len(his) > DELIVER_FILES:
+            break  # this line and the later ones wait for the next round, whole
+        go.append(x)
+        files += his
+    r = say(pid, "\n\n".join(x["text"] for x in go if x.get("text")), files=files)  # the lines stay queued until they are handed over: nothing lost if this fails
     if r == "ok":  # only what was sent leaves; a line queued meanwhile (or taken back meanwhile) keeps its place
         with lock(pid):
-            sent = {qid(x) for x in q}
+            sent = {qid(x) for x in go}
             session_update(pid, queue=[x for x in session(pid).get("queue") or [] if qid(x) not in sent])
     return r
 
