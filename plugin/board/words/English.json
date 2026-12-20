@@ -1143,5 +1143,8 @@
  "后来那一版有毛病，收回了。": "The version after it had a fault and was taken back.",
  "每 6 小时查一次，AI 都停着的时候装，大约一分钟": "Looks every 6 hours and installs while no AI is working, about a minute",
  "现在换回 {v}": "Go back to {v} now",
- "这一版有毛病，收回了。会换回 {v}": "This version had a fault and was taken back. flow will go back to {v}"
+ "这一版有毛病，收回了。会换回 {v}": "This version had a fault and was taken back. flow will go back to {v}",
+ "要换回 {v}": "going back to {v}",
+ "看板会断开一会儿再回来。这一版写坏了设置，所以设置、项目列表和 flow 存的聊天也换回它装上以前的样子；你的项目文件夹不动。": "The board goes away for a moment and comes back. This version damaged the settings, so the settings, the list of projects and the chats flow keeps also go back to how they were before it; your project folders are not touched.",
+ "它写坏了设置，所以设置、项目列表和 flow 存的聊天也换回了装它以前的样子。": "It damaged the settings, so the settings, the list of projects and the chats flow keeps also went back to how they were before it."
 }

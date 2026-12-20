@@ -4,7 +4,7 @@ import {sheet} from "./sheets.js";
 const KEY="flow3-seen-version",wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* after an update, once, on the home page */
 export function updatedCard(){const d=S.home?.update?.done;if(!d||localStorage.getItem(KEY)===d.version)return "";
-  return `<div class="needs"><b>${d.back?tr("flow 换回了 {v}",{v:esc(d.version)}):tr("flow 已更新到 {v}",{v:esc(d.version)})}</b><div class="s">${d.back?tr("后来那一版有毛病，收回了。"):tr("{t}自动装好的。",{t:esc(ago(d.at))})} <a href="${esc(S.home.update.page)}" target="_blank" rel="noopener" style="color:var(--blue)">${tr("看改了什么")}</a> · <button data-act="upseen" style="color:var(--blue)">${tr("知道了")}</button></div></div>`}
+  return `<div class="needs"><b>${d.back?tr("flow 换回了 {v}",{v:esc(d.version)}):tr("flow 已更新到 {v}",{v:esc(d.version)})}</b><div class="s">${d.back?tr("后来那一版有毛病，收回了。")+(d.settings?" "+tr("它写坏了设置，所以设置、项目列表和 flow 存的聊天也换回了装它以前的样子。"):""):tr("{t}自动装好的。",{t:esc(ago(d.at))})} <a href="${esc(S.home.update.page)}" target="_blank" rel="noopener" style="color:var(--blue)">${tr("看改了什么")}</a> · <button data-act="upseen" style="color:var(--blue)">${tr("知道了")}</button></div></div>`}
 export function seenUpdate(){localStorage.setItem(KEY,S.home?.update?.done?.version||"")}
 /* the board restarts on the way: not answering for a while is part of it */
 async function done(){for(let i=0;i<150;i++){await wait(2000);try{const d=await api("/api/update");if(!d.busy)return d}catch(e){}}return null}
@@ -28,4 +28,4 @@ function body(d){
     `<a class="row" href="${esc(d.page)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${tr("每一版改了什么")}</div></div><span class="chev">›</span></a></div>`+
     (d.startup?"":`<div class="explain">${tr("这台电脑不让 flow 设置开机自动打开，可能是安全软件拦的。开机后点桌面上的 flow 图标就能打开。")}</div>`)+
     (d.folder?`<div class="explain">${tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。")}</div>`:
-      d.latest?`<button class="btn" id="upnow">${d.back?tr("现在换回 {v}",{v:esc(d.latest)}):tr("现在更新到 {v}",{v:esc(d.latest)})}</button><div class="explain">${tr("看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。")}</div>`:`<button class="btn plain" id="upcheck">${tr("现在查一下")}</button>`)}
+      d.latest?`<button class="btn" id="upnow">${d.back?tr("现在换回 {v}",{v:esc(d.latest)}):tr("现在更新到 {v}",{v:esc(d.latest)})}</button><div class="explain">${d.settings?tr("看板会断开一会儿再回来。这一版写坏了设置，所以设置、项目列表和 flow 存的聊天也换回它装上以前的样子；你的项目文件夹不动。"):tr("看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。")}</div>`:`<button class="btn plain" id="upcheck">${tr("现在查一下")}</button>`)}

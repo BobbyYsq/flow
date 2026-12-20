@@ -16,7 +16,7 @@ import words
 from flowhome import HOME
 from msg import msg
 
-PROGRAM = ("plugin", "plugin.old", "before", "before.new", "python", "bin", ".claude-plugin")  # flow itself, and its copy of his settings from before an update; the rest of HOME is his: settings, keys, attachments
+PROGRAM = ("plugin", "plugin.old", "before", "before.now", "before.now.new", "python", "bin", ".claude-plugin")  # flow itself, and its copy of his settings from before an update; the rest of HOME is his: settings, keys, attachments
 USED = {"git": "Git", "claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "copilot": "GitHub Copilot", "grok": "Grok", "tailscale": "Tailscale"}
 
 

@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 HOME, PACK = Path.home() / ".flow3", Path(sys.argv[1])
+WHOLE = (PACK / "flow.zip").read_bytes()
 bad = 0
 
 
@@ -32,7 +33,7 @@ def api(data=None):
 def publish(version, broken=False, latest="{v}\n{mark}\n"):
     """latest: what the list says; {mark} is this package's fingerprint."""
     out = io.BytesIO()
-    with zipfile.ZipFile(PACK / "flow.zip") as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+    with zipfile.ZipFile(io.BytesIO(WHOLE)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
         for n in old.namelist():
             data = old.read(n)
             if n == "flow/plugin/.claude-plugin/plugin.json":
@@ -117,6 +118,8 @@ def shared():
     ok("and what he set since stays", json.loads(keep.read_text(encoding="utf-8"))["walk"] == "since", keep.read_text())
     publish("99.2.0", latest=one + "next {v} {mark} 100\n")
     ok("another one put in", by_itself("99.2.0"), api())
+    publish("99.3.0", broken=True)
+    ok("a later one that does not start: still the one before", by_itself("99.2.0"), api())
     keep.write_text("spoilt by it")
     publish("99.0.1", latest="{v}\n{mark}\nback 99.2.0 settings\n")
     ok("taken back with settings: the version before is here", by_itself("99.0.1"), api())

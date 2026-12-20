@@ -98,7 +98,7 @@ def check(pressed=False):
             found = choose(get(latest, 4000).decode(), pressed)
         except (OSError, ValueError, IndexError):
             continue
-        state(latest=found["version"], back=installed() if found["back"] and found["go"] else "", checked=time.time())
+        state(latest=found["version"], back=installed() if found["back"] and found["go"] else "", with_settings=found["settings"], checked=time.time())
         return {**found, "url": package.format(v=found["version"])}
     return None
 
@@ -111,7 +111,7 @@ def about():
     """What his settings show."""
     s, here = state(), installed()
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
-    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "checked": s.get("checked"),
+    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")), "checked": s.get("checked"),
             "auto": s.get("auto", True), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
