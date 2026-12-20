@@ -1,0 +1,162 @@
+"""Keeping things in files: the one way flow reads and writes what must not be lost (module store). It knows nothing of
+what the files hold.
+
+  load(path, default)         what the file holds; default when there is no such file
+  change(path, fn, default)   read it, give it to fn, keep what fn returns (None: keep nothing), one program at a time
+  save(path, value)           keep this whole, when what was there does not matter
+  write(path, text)           the same for a file that is words, not JSON
+  remove(path)                the file and its copy gone
+  alone(path)                 hold this lock while several files are written from others
+
+A file is never half written: the new one is complete on the disk before it takes the old one's place. Beside it stays
+a second copy of the same (<name>.last), read when the file itself cannot be. When neither can be read: Broken, and
+nothing is written over it; so a file that is damaged is never taken for an empty one. lost_ok=True: only for what can
+be made again or asked again (a list of models, a measure): then it counts as not there.
+
+A file that belongs to another program (Claude's settings, Codex's) is changed with theirs=<flow's folder>: nothing of
+flow's is put beside it, what it was is kept in that folder (the last five), and a damaged one is never replaced."""
+import contextlib
+import json
+import locale
+import os
+import secrets
+import time
+from pathlib import Path
+
+WAIT = 30  # seconds for another program to finish with a file
+
+
+class Broken(OSError):
+    """This file cannot be read, nor its copy. Nothing was changed."""
+
+    def __init__(self, path):
+        super().__init__(f"{path} is damaged and cannot be read; flow changed nothing")
+        self.path = Path(path)
+
+
+def _patient(do):
+    """Windows refuses a file for a moment while another program has it open."""
+    for left in range(40, -1, -1):
+        try:
+            return do()
+        except PermissionError:
+            if os.name != "nt" or not left:
+                raise
+            time.sleep(0.05)
+
+
+def _parse(path, default):
+    """What one file holds. FileNotFoundError: there is none; another OSError or ValueError: it cannot be read."""
+    raw = _patient(Path(path).read_bytes)
+    try:
+        text = raw.decode("utf-8-sig")
+    except ValueError:
+        text = raw.decode(locale.getpreferredencoding(False))  # kept by flow 3.27.0-beta.1 or older on Windows
+    value = json.loads(text)
+    if default is not None and not isinstance(value, type(default)):
+        raise ValueError("it holds another kind of thing")
+    return value
+
+
+def _last(path):
+    return path.with_name(path.name + ".last")
+
+
+def load(path, default=None, lost_ok=False, theirs=None):
+    path = Path(path)
+    try:
+        return _parse(path, default)
+    except (FileNotFoundError, NotADirectoryError):
+        return default
+    except (OSError, ValueError):
+        pass
+    if not theirs:
+        with contextlib.suppress(OSError, ValueError):
+            return _parse(_last(path), default)
+    if lost_ok:
+        return default
+    raise Broken(path)
+
+
+def write(path, text):
+    """Readable by him only, unless the file was there with other rights."""
+    path = Path(os.path.realpath(path))  # a link stays a link
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    new = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+    try:
+        with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        _patient(lambda: os.replace(new, path))
+    finally:
+        new.unlink(missing_ok=True)
+
+
+def _text(value, indent):
+    return json.dumps(value, ensure_ascii=False, indent=indent) + "\n"
+
+
+def save(path, value, indent=1):
+    text = _text(value, indent)
+    write(path, text)
+    write(_last(Path(path)), text)
+
+
+def remove(path):
+    for p in (Path(path), _last(Path(path))):
+        p.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def alone(at):
+    """One program, and one thread of it, at a time, while this file (made for it) is held. The system itself lets go of it when a program ends in between."""
+    at.parent.mkdir(parents=True, exist_ok=True)
+    fd, end = os.open(at, os.O_RDWR | os.O_CREAT, 0o600), time.time() + WAIT
+    try:
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except (BlockingIOError, PermissionError):
+                if time.time() > end:
+                    raise TimeoutError(f"another program does not let go of {at}") from None
+                time.sleep(0.02)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _keep_theirs(path, folder):
+    """Another program's file as it is now, kept before flow changes it: the last five."""
+    olds = Path(folder) / (path.name.strip(".").replace(".", "-") + "-originals")
+    olds.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for stale in sorted(olds.iterdir())[:-4]:
+        stale.unlink()
+    write(olds / f"{time.time_ns()}.json", path.read_text(encoding="utf-8"))
+
+
+def change(path, fn, default=None, lost_ok=False, theirs=None, indent=1):
+    """Returns what the file holds afterwards. fn may be called again (another program wrote its file meanwhile)."""
+    path = Path(path)
+    with alone((Path(theirs) if theirs else path.parent) / f"{path.name}.lock"):
+        while True:
+            seen = path.stat().st_mtime_ns if theirs and path.exists() else None
+            now = load(path, default, lost_ok, theirs)
+            new = fn(now)
+            if new is None:
+                return now
+            if not theirs:
+                save(path, new, indent)
+                return new
+            if path.exists():
+                _keep_theirs(path, theirs)
+            if (path.stat().st_mtime_ns if path.exists() else None) == seen:
+                write(path, _text(new, indent))
+                return new

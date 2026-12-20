@@ -3,8 +3,6 @@ tags, the principles with who checks each, the last check. The board never measu
 (`health_board.py <project> --now <stamp>` or `--history`), and the board shows it at its next ask. Module
 health-board; the measuring is module health (health.py)."""
 import hashlib
-import json
-import os
 import re
 import subprocess
 import sys
@@ -12,7 +10,8 @@ from pathlib import Path
 
 import flowhome
 import health_watch
-from health import RULERS, at, broken_principles, measure, numbers, reason, who
+import store
+from health import LETTERS, LIMIT, RULERS, at, broken_principles, measure, numbers, reason, who
 
 def tags(root, n=6):
     """The newest n version tags on this computer (the versions he accepted), newest first."""
@@ -37,10 +36,7 @@ def history(root, wait=False):
     ~/.flow3/health/. Missing ones are measured by a separate process (`health_board.py <root> --history`; wait=True: now,
     in this one), so the board never measures old versions itself (that slowed its answers); they show at the next ask."""
     p = _store(root)
-    try:
-        kept = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        kept = {}
+    kept = store.load(p, {}, lost_ok=True)
     want = tags(root)
     kept = {t: k for t, k in kept.items() if k.get("ruler") == RULER}  # two versions are compared only as one ruler measured both
     todo = [t for t in want if t not in kept]
@@ -53,10 +49,7 @@ def history(root, wait=False):
             kept[t] = {"ruler": RULER, "cannot": h["cannot"]} if h.get("cannot") else \
                 {"ruler": RULER, "numbers": numbers(h), "faults": health_watch.faults(h), "roots": sorted(c for c, x in h["classes"].items() if x["root"])}  # a version it cannot measure is not tried again
         try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_suffix(f".{os.getpid()}.tmp")  # never read half written, never two writers in one file
-            tmp.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(p)
+            store.save(p, kept)
         except OSError:
             pass
     elif todo:
@@ -124,26 +117,24 @@ def measure_now(root, stamp):
     """Measure the project and keep the result for the board, under the commit and flow files it was measured at."""
     p = _store(root).with_suffix(".now.json")
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(f".{os.getpid()}.tmp")  # two boards on one project never write the same file
         last = next(iter(tags(root, 1)), "")
         since = {"tag": last, "moved": health_watch.touched(root, last), "unplanned": health_watch.unplanned(root, last)} if last else {}
-        tmp.write_text(json.dumps({"key": [RULER, _head(root), stamp], "h": measure(root), "since": since}, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(p)
+        store.save(p, {"key": [RULER, _head(root), stamp], "h": measure(root), "since": since})
     except OSError:
         pass
 
 
+NEW_ROOT = reason("新加的根类")
 CELLS = {"one_job": 2, "coupling": 3, "dups": 5, "size": 9, "card": 3}  # each cell of a module's line and the principle it shows; "other": the rest. Who checks a principle is the rules table's, never written here
 
 
 def checks(mid, m, h):
     """The module's line on the health page, one cell per side of its health (CELLS): one_job, coupling (also: calling
     round), dups (also: repeated code), size (also: a file past the line), card (its card says what its code calls),
-    other (any other principle the AI says it breaks). Each ok, warn, problem, or unknown (not judged or not read).
-    Only regroups what was measured and what the card says."""
+    other (any other principle it is said to break, or a fault said without its number). Each ok, warn, problem, or
+    unknown (nobody independent looked at it as it is now, or not read). Only regroups what was measured and what the card says."""
     n, fits = broken_principles(m.get("gap")), m.get("fits")
-    judged = fits in ("yes", "no")
+    judged = not m["unjudged"]
     def cell(principle, warn=False):
         if fits == "no" and principle in n:
             return "problem"
@@ -153,7 +144,7 @@ def checks(mid, m, h):
             "dups": cell(CELLS["dups"], any(mid in d["modules"] for d in h["dups"])),
             "size": cell(CELLS["size"], bool(m["oversize"])),
             "card": "problem" if m["extra"] or m["ghosts"] or m.get("broken") else "warn" if m.get("misclassed") else ("unknown" if m["matches"] is None else "ok"),
-            "other": "problem" if fits == "no" and n - set(CELLS.values()) else ("ok" if judged else "unknown")}
+            "other": "problem" if fits == "no" and (not n or n - set(CELLS.values())) else ("ok" if judged else "unknown")}
 
 
 def explained(text):
@@ -184,7 +175,7 @@ def _shown(root, stamp, rules, explain):
     try:
         mt = p.stat().st_mtime
         if _LAST.get(str(p), (None,))[0] != mt:
-            _LAST[str(p)] = (mt, json.loads(p.read_text(encoding="utf-8")))
+            _LAST[str(p)] = (mt, store.load(p, {}, lost_ok=True))
         kept = _LAST[str(p)][1]
         if kept.get("key", [""])[0] != RULER:
             kept = {}
@@ -206,27 +197,34 @@ def _shown(root, stamp, rules, explain):
     new_roots = {c for c, x in h["classes"].items() if x["root"] and last and last["roots"] and c not in last["roots"]}
     classes = {}
     for cid, c in h["classes"].items():
-        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "reasons", "unowned")}
+        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "reasons", "unowned")}
         if cid in new_roots:
-            x["reasons"] = x["reasons"] + [reason("新加的根类")]
+            x["reasons"] = x["reasons"] + [NEW_ROOT]
             x["label"] = "warn" if x["label"] == "ok" else x["label"]
+            x["shown"] = "warn" if x["shown"] == "unjudged" else x["shown"]
         x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
         classes[cid] = x
     now = numbers({**h, "classes": classes})
+    for x in classes.values():  # the page knows one label: what he sees
+        x["label"] = x.pop("shown")
+    roots = sum(NEW_ROOT in x["reasons"] for x in classes.values())
+    found = {n: roots if n == 6 else sum(now[k] for k in keys) for n, keys in RULERS.items()}
+    unseen = sum(bool(m["unjudged"]) for m in h["modules"].values())
     ex, since = explained(explain), kept.get("since") or {}
     gone = health_watch.gone(last["faults"], h, since["moved"]) if last and since.get("tag") == last["tag"] else []
     return {"gone": gone, "unplanned": since.get("unplanned") or {}, "since": since.get("tag", ""), "modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
                               "extra": {k: v[:3] for k, v in m["extra"].items()}, "matches": m["matches"],
-                              "unread": m["unread"], "ghosts": m["ghosts"], "misclassed": m.get("misclassed", []), "label": m["label"], "reasons": m["reasons"],
+                              "unread": m["unread"], "ghosts": m["ghosts"], "misclassed": m.get("misclassed", []), "label": m["shown"], "reasons": m["reasons"],
+                              "fits": m["fits"], "unjudged": m["unjudged"], "judged": m["judged"],
                               "waits": m["waits"], "who": who(m),
                               "checks": checks(mid, m, h)}
                         for mid, m in h["modules"].items()},
             "classes": classes, "cycles": h["cycles"], "dups": h["dups"][:20],
             "homeless": {"unmapped": h["unmapped"][:20], "twice": dict(list(h["twice"].items())[:20]), "noclass": h["noclass"][:20]},
             "explain": {k: v for k, v in ex.items() if k != "why"},
-            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "modules": sorted(mid for mid, m in h["modules"].items() if m.get("fits") == "no" and p["n"] in broken_principles(m.get("gap"))),
+            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "found": found.get(p["n"], 0), "unjudged": unseen, "modules": sorted(mid for mid, m in h["modules"].items() if m.get("fits") == "no" and p["n"] in broken_principles(m.get("gap"))),
                             "classes": sorted(cid for cid, c in h["classes"].items() if c.get("fits") == "no" and p["n"] in broken_principles(c.get("gap")))}
-                           for p in principles(rules)] if rules else [], "rulers": RULERS, "cells": CELLS, "check": last_check(root), "now": now, "history": [{k: x[k] for k in ("tag", "numbers", "cannot") if k in x} for x in hist],
+                           for p in principles(rules)] if rules else [], "rulers": RULERS, "limits": {"lines": LIMIT, "letters": LETTERS}, "cells": CELLS, "check": last_check(root), "now": now, "history": [{k: x[k] for k in ("tag", "numbers", "cannot") if k in x} for x in hist],
             "measuring": measuring}
 
 

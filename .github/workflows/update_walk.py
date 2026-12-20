@@ -1,5 +1,6 @@
 """flow updates itself on a new computer (run by install.yml): a newer version pressed in the board, then one whose board
-does not start, put back by itself. argv[1]: the folder served as the place flow is published."""
+does not start, put back by itself with the settings from before; then versions shared with some, stopped, taken back. argv[1]: the folder served as the place flow is published."""
+import functools
 import hashlib
 import io
 import json
@@ -29,18 +30,25 @@ def api(data=None):
         return json.loads(r.read())
 
 
-def publish(version, broken=False):
+@functools.cache
+def whole():
+    """The package served when the first version is made from it: a broken one is never made into the next."""
+    return (PACK / "flow.zip").read_bytes()
+
+
+def publish(version, broken=False, latest="{v}\n{mark}\n"):
+    """latest: what the list says; {mark} is this package's fingerprint."""
     out = io.BytesIO()
-    with zipfile.ZipFile(PACK / "flow.zip") as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+    with zipfile.ZipFile(io.BytesIO(whole())) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
         for n in old.namelist():
             data = old.read(n)
             if n == "flow/plugin/.claude-plugin/plugin.json":
                 data = json.dumps({**json.loads(data), "version": version}).encode()
             if broken and n == "flow/plugin/board/server.py":
-                data = b"raise SystemExit('broken on purpose')\n"
+                data = b"import pathlib; (pathlib.Path.home() / '.flow3' / 'settings.json').write_text('spoilt on purpose')\nraise SystemExit('broken on purpose')\n"
             new.writestr(n, data)
     (PACK / "flow.zip").write_bytes(out.getvalue())
-    (PACK / "latest").write_text(f"{version}\n{hashlib.sha256(out.getvalue()).hexdigest()}\n")
+    (PACK / "latest").write_text(latest.format(v=version, mark=hashlib.sha256(out.getvalue()).hexdigest()))
 
 
 def press(do="now"):
@@ -94,6 +102,36 @@ def ended():
         ok("the keeper ended by force: both started again", back(was) and len(running("keeper.py")) == 1, running(".py"))
 
 
+def by_itself(version):
+    """The same without his pressing: what the board does every 6 hours."""
+    subprocess.run([sys.executable, str(HOME / "plugin" / "scripts" / "keeper.py"), "update"], cwd=Path.home())
+    return back([]) and api()["version"] == version
+
+
+def shared():
+    """A version for some computers only, stopped, and taken back, with and without the settings."""
+    one = "99.0.1\n" + "0" * 64 + "\n"
+    publish("99.1.0", latest=one + "next {v} {mark} 0\n")
+    ok("not drawn: stays", by_itself("99.0.1"), api())
+    publish("99.1.0", latest=one + "next {v} {mark} 100\n")
+    ok("drawn: put in", by_itself("99.1.0"), api())
+    (PACK / "latest").write_text(one)
+    ok("stopped: who has it keeps it", by_itself("99.1.0"), api())
+    keep = HOME / "settings.json"
+    keep.write_text(json.dumps({**json.loads(keep.read_text(encoding="utf-8")), "walk": "since"}))
+    publish("99.0.1", latest="{v}\n{mark}\nback 99.1.0\n")
+    ok("taken back: the version before is here", by_itself("99.0.1"), api())
+    ok("and what he set since stays", json.loads(keep.read_text(encoding="utf-8"))["walk"] == "since", keep.read_text())
+    publish("99.2.0", latest=one + "next {v} {mark} 100\n")
+    ok("another one put in", by_itself("99.2.0"), api())
+    publish("99.3.0", broken=True)
+    ok("a later one that does not start: still the one before", by_itself("99.2.0"), api())
+    keep.write_text("spoilt by it")
+    publish("99.0.1", latest="{v}\n{mark}\nback 99.2.0 settings\n")
+    ok("taken back with settings: the version before is here", by_itself("99.0.1"), api())
+    ok("and the settings from before it", json.loads(keep.read_text(encoding="utf-8"))["walk"] == "since", keep.read_text())
+
+
 def main():
     try:
         ended()
@@ -108,14 +146,17 @@ def main():
         ok("a loosened ruler is seen", look() == "['health.py']", look())
         now = press("again")
         ok("put back as published, and the board is back", look() == "[]" and now["version"] == "99.0.1", (look(), now))
+        (HOME / "settings.json").write_text(json.dumps({**(json.loads((HOME / "settings.json").read_text(encoding="utf-8")) if (HOME / "settings.json").exists() else {}), "walk": "his"}))
         publish("99.0.2", broken=True)
         now = press()
+        ok("his settings, spoilt by it, are as before", json.loads((HOME / "settings.json").read_text(encoding="utf-8")).get("walk") == "his", (HOME / "settings.json").read_text())
         ok("a version that does not start: the one before is back", now["version"] == "99.0.1" and now["failed"] == "99.0.2", now)
         notes = [json.loads(f.read_text(encoding="utf-8"))["text"] for f in (HOME / "feedback").glob("*.json")]
         ok("and it is noted", any("99.0.2" in t for t in notes), notes)
         (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
         now = press()
         ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
+        shared()
     finally:
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
     sys.exit(bool(bad))

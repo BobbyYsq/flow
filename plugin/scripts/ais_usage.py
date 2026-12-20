@@ -3,6 +3,7 @@
 import time
 
 import ais  # scripts folder, beside it
+import store
 
 USAGE = ais.HOME / "usage" / "paid.json"
 
@@ -12,16 +13,16 @@ def today():
 
 
 def used_today(eid):
-    return int((ais.jload(USAGE, {}).get(today()) or {}).get(eid, 0))
+    return int((store.load(USAGE, {}).get(today()) or {}).get(eid, 0))
 
 
 USAGE_DAYS = 7  # days of use kept: today's counts toward the limit, all of them toward 「大约够几句」
 
 
-def usage_days():
-    """The usage file's days still kept (the last USAGE_DAYS), {date: {entry id: tokens, "#turns": {...}}}."""
+def usage_days(kept=None):
+    """The usage file's days still kept (the last USAGE_DAYS; kept: what it holds, when read already), {date: {entry id: tokens, "#turns": {...}}}."""
     oldest = time.strftime("%Y-%m-%d", time.localtime(time.time() - USAGE_DAYS * 86400))
-    return {d: v for d, v in ais.jload(USAGE, {}).items() if d > oldest and isinstance(v, dict)}
+    return {d: v for d, v in (store.load(USAGE, {}) if kept is None else kept).items() if d > oldest and isinstance(v, dict)}
 
 
 def add_usage(eid, tokens, turn_tokens=None):
@@ -32,9 +33,9 @@ def add_usage(eid, tokens, turn_tokens=None):
     turn = turn_tokens is not None
     if not tokens and not turn:
         return
-    USAGE.parent.mkdir(parents=True, exist_ok=True)
-    with ais.locked(USAGE.with_name(USAGE.name + ".lock")):
-        u = usage_days()
+
+    def count(kept):
+        u = usage_days(kept)
         day = dict(u.get(today()) or {})
         day[eid] = int(day.get(eid, 0)) + int(tokens)
         if turn:  # "#turns" is not an entry id (ids are [a-z0-9-]): {id: [turns, their tokens]}
@@ -43,7 +44,8 @@ def add_usage(eid, tokens, turn_tokens=None):
             t[eid] = [int(n) + 1, int(k) + int(turn_tokens)]
             day["#turns"] = t
         u[today()] = day
-        ais.jsave_private(USAGE, u)
+        return u
+    store.change(USAGE, count, {})
 
 
 def turns_estimate(eid):

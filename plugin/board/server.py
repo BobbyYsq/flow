@@ -39,6 +39,8 @@ import publicdoor  # noqa: E402
 import backup  # noqa: E402
 import ais_setup  # noqa: E402
 import feedback  # noqa: E402
+import flowhome  # noqa: E402
+import store  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
 import chatlist  # noqa: E402
@@ -138,6 +140,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except store.Broken as e:  # nothing was changed: he is told which file, instead of an empty board
+            self.send(500, refusal("flow 存东西的一个文件坏了，读不出来：{file}。flow 没有改动它。把它修好，或者挪走它，flow 会重新建一个空的。", file=flowhome.tilde(e.path)))
 
     def authed(self):
         q = parse_qs(urlparse(self.path).query)
@@ -268,29 +276,18 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return self.send(400, {"error": "bad body"})
-        if url.path == "/api/upload":  # one file he attached in the chat: the raw bytes, its name in the address
+        if url.path in ("/api/upload", "/api/chat-file", "/api/pdf"):  # raw bytes, a file's name in the address
             q = parse_qs(url.query)
-            pid = q.get("p", [""])[0]
-            if not project(pid):
-                return self.send(404, {"error": "no such project"})
+            pid, name = q.get("p", [""])[0], q.get("name", ["file"])[0]
             if n > UPLOAD_MAX:
                 self.close_connection = True  # the body is not read
-                return self.send(413, refusal("「{name}」超过 {mb}MB，没加上。", name=q.get("name", [""])[0][:80], mb=UPLOAD_MAX // 1048576))
-            return self.send(200, {"f": save_upload(pid, q.get("name", ["file"])[0], self.rfile.read(n))})
-        if url.path == "/api/chat-file":  # a file he puts into a chat project: the raw bytes, its name in the address
-            q = parse_qs(url.query)
-            pid = q.get("p", [""])[0]
-            if not chatproj.is_chat(pid):
-                return self.send(404, {"error": "not a chat project"})
-            if n > UPLOAD_MAX:
-                self.close_connection = True
-                return self.send(413, refusal("「{name}」超过 {mb}MB，没加上。", name=q.get("name", [""])[0][:80], mb=UPLOAD_MAX // 1048576))
-            return self.send(200, {"f": chatproj.add_file(pid, q.get("name", ["file"])[0], self.rfile.read(n))})
-        if url.path == "/api/pdf":  # a page he keeps as a PDF: the page as the viewer made it, printed here by Chrome or Edge
-            if n > UPLOAD_MAX:
-                self.close_connection = True
-                return self.send(413, refusal("太大了，印不成 PDF"))
-            pdf = documents.pdf_of(self.rfile.read(n))
+                return self.send(413, refusal("太大了，印不成 PDF") if url.path == "/api/pdf" else
+                                 refusal("「{name}」超过 {mb}MB，没加上。", name=name[:80], mb=UPLOAD_MAX // 1048576))
+            if url.path == "/api/upload":  # one file he attached in the chat
+                return self.send(200, {"f": save_upload(pid, name, self.rfile.read(n))}) if project(pid) else self.send(404, {"error": "no such project"})
+            if url.path == "/api/chat-file":  # a file he puts into a chat project
+                return self.send(200, dict(zip(("f", "kept"), chatproj.add_file(pid, name, self.rfile.read(n))))) if chatproj.is_chat(pid) else self.send(404, {"error": "not a chat project"})
+            pdf = documents.pdf_of(self.rfile.read(n))  # a page he keeps as a PDF: the page as the viewer made it, printed here by Chrome or Edge
             if pdf is None:
                 return self.send(200, refusal("这台电脑上没有 Chrome 或 Edge。装上 Chrome，就能存成 PDF。"))
             return self.send(200, pdf, "application/pdf") if pdf else self.send(200, refusal("没印成 PDF，再试一次。"))
@@ -301,7 +298,9 @@ class Handler(BaseHTTPRequestHandler):
         pid = str(body.get("p", ""))
         if url.path == "/api/say":
             text = str(body.get("text", "")).strip()
-            names = [str(f) for f in body.get("files") or []][:UPLOAD_COUNT]
+            names = [str(f) for f in body.get("files") or []]
+            if len(names) > UPLOAD_COUNT:
+                return self.send(400, refusal("一次最多 {n} 个附件。", n=UPLOAD_COUNT))
             files = [upload_path(pid, f) for f in names]
             if None in files:
                 return self.send(400, refusal("附件「{name}」已经不在了（超过 {days} 天会清掉），拿掉它再发。", name=shown_name(names[files.index(None)]), days=UPLOAD_DAYS))

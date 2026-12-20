@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 import ais  # scripts folder, beside it
+import store
 import tools
 
 LISTS = ais.HOME / "model-lists.json"  # each AI's model list as last asked: every program (the status card too) reads the same
@@ -53,10 +54,7 @@ def forget(ai):
         for k in [k for k in _CACHE if len(k) > 1 and k[1] == ai]:
             del _CACHE[k]
     for f in (PROBES, LISTS):  # its probes' results and its kept model list
-        kept = ais.jload(f, {})
-        if ai in kept:
-            kept.pop(ai)
-            ais.jsave_private(f, kept)
+        store.change(f, lambda kept: {k: v for k, v in kept.items() if k != ai} if ai in kept else None, {}, lost_ok=True)
 
 
 def _own_settings(entry, model=""):
@@ -199,7 +197,7 @@ def model_list(ai, ask=True):
     after ten minutes. The list lives only in model-lists.json (a failed ask kept as nothing listed), so every program
     reads the same one and computes the same defaults; ask=False: that list however old, no AI's command run (the
     status card every turn)."""
-    kept = ais.jload(LISTS, {}).get(ai) or {}
+    kept = store.load(LISTS, {}, lost_ok=True).get(ai) or {}
     if not ask or kept and time.time() - kept.get("at", 0) < 600:
         return kept.get("rows") or []
     def make():
@@ -220,10 +218,7 @@ def model_list(ai, ask=True):
 
     def make_kept():
         rows = make()
-        with ais.locked(LISTS.with_name(LISTS.name + ".lock")):  # kept as asked, a failed ask too: all programs say the same
-            kept = ais.jload(LISTS, {})
-            kept[ai] = {"at": time.time(), "rows": rows}
-            ais.jsave_private(LISTS, kept)
+        store.change(LISTS, lambda kept: {**kept, ai: {"at": time.time(), "rows": rows}}, {}, lost_ok=True)  # kept as asked, a failed ask too: all programs say the same
         return rows
     return make_kept()
 
@@ -310,15 +305,13 @@ def probe(ai, model, effort=""):
     s = "ok" if code == 0 else "busy" if BUSY.search(said) else "bad"
     lines = [x for x in said.strip().splitlines() if x.strip()]
     out = {"s": s, "why": "" if s == "ok" else (lines[-1] if lines else "")[:160], "ms": int((time.time() - t0) * 1000), "at": time.time()}
-    allp = ais.jload(PROBES, {})
-    allp.setdefault(ai, {})[f"{model}|{effort}"] = out
-    ais.jsave_private(PROBES, allp)
+    store.change(PROBES, lambda kept: {**kept, ai: {**kept.get(ai, {}), f"{model}|{effort}": out}}, {}, lost_ok=True)
     return out
 
 
 def probes(ai):
     """What the last probe of each of this AI's models said: {"<model>|<effort>": {s, why, ms, at}}."""
-    return ais.jload(PROBES, {}).get(ai, {})
+    return store.load(PROBES, {}, lost_ok=True).get(ai, {})
 
 
 def readonly(ai, model, effort="", listed=True):

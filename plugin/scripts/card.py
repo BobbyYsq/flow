@@ -16,6 +16,7 @@ import ais_models  # noqa: E402
 import flowfiles  # noqa: E402
 import flowhome  # noqa: E402
 import home  # noqa: E402
+import store  # noqa: E402
 from language import chosen_language  # noqa: E402
 import words  # noqa: E402
 
@@ -155,4 +156,7 @@ def main(mode):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "turn"))
+    try:
+        sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "turn"))
+    except store.Broken as e:
+        print("[flow] " + word("flow 存东西的一个文件坏了，读不出来：{file}。先告诉负责人；负责人同意了再修它。", file=e.path))

@@ -42,14 +42,15 @@ def mac(start, png):
     run = APP / "Contents" / "MacOS" / "flow"
     run.write_text(f"#!/bin/sh\nexec {shlex.join(start)}\n", encoding="utf-8")
     run.chmod(0o755)
-    subprocess.run(["sips", "-s", "format", "icns", str(png), "--out", str(APP / "Contents" / "Resources" / "flow.icns")], capture_output=True)
+    drawn = subprocess.run(["sips", "-s", "format", "icns", str(png), "--out", str(APP / "Contents" / "Resources" / "flow.icns")], capture_output=True).returncode == 0
+    plain = "" if drawn else " (without its picture)"
     link = desktop() and desktop() / "flow.app"
     try:
         if link and not (link.exists() or link.is_symlink()):
             link.symlink_to(APP)
-        return "icon: flow on the desktop and in ~/Applications"
+        return "icon: flow on the desktop and in ~/Applications" + plain
     except OSError:  # he did not allow the terminal to write to his desktop
-        return "icon: flow in ~/Applications (the desktop was not allowed)"
+        return "icon: flow in ~/Applications (the desktop was not allowed)" + plain
 
 
 def windows(start, png):
@@ -83,10 +84,14 @@ def make(start, png):
 
 
 def remove():
+    """What could not be taken away: [path]."""
     shutil.rmtree(APP, ignore_errors=True)
-    MENU.unlink(missing_ok=True)
+    left = [APP] if APP.exists() else []
     folder = desktop()
-    for name in ("flow.app", "flow.lnk", "flow.desktop"):
-        f = folder and folder / name
-        if f and (f.is_symlink() or f.is_file()):
-            f.unlink()
+    for f in [MENU] + [folder / name for name in ("flow.app", "flow.lnk", "flow.desktop") if folder]:
+        try:
+            if f.is_symlink() or f.is_file():
+                f.unlink()
+        except OSError:  # the desktop is not allowed, a guard holds it
+            left.append(f)
+    return left

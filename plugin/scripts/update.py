@@ -1,38 +1,37 @@
-"""Is there a newer flow: once a day it asks where flow is published, and when no AI is working it asks for the newer one
+"""Is there a newer flow: every 6 hours it asks where flow is published, and when no AI is working it asks for the newer one
 to be put in (the keeper does that: keeper.py). Module update. It holds which version this is, what was found, and how the
 last update went (~/.flow3/update.json).
 
-It reads `latest` (the version and its package's fingerprint), as the one-line install does. Never to an older version,
-and never over a flow put in from a folder of someone changing flow (that folder is newer than any release).
+It reads `latest` where flow is published:
+  <version>                                 for everyone; the one-line install and flow up to 3.27.0-beta.1 read these two
+  <its package's fingerprint>
+  next <version> <fingerprint> <percent>    only for this many of 100 computers as yet: each draws its own number
+  back <version> [settings]                 taken back: who has it returns to the version for everyone (settings: and to
+                                            the settings saved before it was put in)
+Never to an older version but when the one here is named in a `back` line, and never over a flow put in from a folder of
+someone changing flow (that folder is newer than any release).
 """
-import json
+import hashlib
 import os
 import re
+import secrets
 import time
 import urllib.request
 from pathlib import Path
 
 import flowhome
+import store
 from flowhome import HOME, PLUGIN
 
-STATE, DAY = HOME / "update.json", 86400
+STATE, EVERY = HOME / "update.json", 6 * 3600
 GITHUB = "https://github.com/BobbyYsq/flow"
 PLACES = {"github": ("https://raw.githubusercontent.com/BobbyYsq/flow/main/latest", GITHUB + "/releases/download/v{v}/flow.zip")}
 
 
 def state(**change):
-    try:
-        s = json.loads(STATE.read_text(encoding="utf-8"))
-        s = s if isinstance(s, dict) else {}
-    except (OSError, ValueError):
-        s = {}
     if change:
-        s.update(change)
-        HOME.mkdir(parents=True, exist_ok=True)
-        tmp = STATE.with_name(f".update.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(s), encoding="utf-8")
-        os.replace(tmp, STATE)
-    return s
+        return store.change(STATE, lambda s: {**s, **change}, {}, lost_ok=True)
+    return store.load(STATE, {}, lost_ok=True)
 
 
 def order(version):
@@ -42,10 +41,7 @@ def order(version):
 
 
 def installed():
-    try:
-        return json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
-    except (OSError, ValueError, KeyError):
-        return ""
+    return store.load(PLUGIN / ".claude-plugin" / "plugin.json", {}, lost_ok=True).get("version", "")
 
 
 def installed_from(folder):
@@ -59,17 +55,51 @@ def get(url, size):
         return r.read(size)
 
 
-def check():
-    """Ask what is published now: (version, where its package is, its fingerprint), or None when no place answers."""
+def read(text):
+    """What `latest` says: (the version for everyone, its fingerprint), the next one or None, {taken back: with settings?}.
+    A line this version does not know is passed over."""
+    words = text.split()
+    first, nxt, back = (words[0], words[1]), None, {}
+    if not order(first[0]):
+        raise ValueError("not a version")
+    for w in (line.split() for line in text.splitlines()[2:]):
+        if w[:1] == ["next"] and len(w) == 4 and order(w[1]) and w[3].isdigit():
+            nxt = (w[1], w[2], int(w[3]))
+        elif w[:1] == ["back"] and len(w) in (2, 3):
+            back[w[1]] = w[2:] == ["settings"]
+    return first, None if nxt and nxt[0] in back else nxt, back
+
+
+def drawn(version):
+    """This computer's number for this version, 0 to 99: another one for each version, so nobody is always the first."""
+    mine = state().get("draw") or state(draw=secrets.token_hex(8))["draw"]
+    return int(hashlib.sha256(f"{mine} {version}".encode()).hexdigest(), 16) % 100
+
+
+def choose(text, pressed=False):
+    """Which version this computer should have: {version, mark, go: put it in, back: the one here was taken back,
+    settings: with the settings from before it}. pressed: he asked himself, so he may have the next one early."""
+    first, nxt, back = read(text)
+    here = installed()
+    if here in back:
+        return {"version": first[0], "mark": first[1], "go": first[0] != here, "back": True, "settings": back[here]}
+    if nxt and (here == nxt[0] or newer(nxt[0]) and (pressed or state().get("early") == nxt[0] or drawn(nxt[0]) < nxt[2])):
+        if pressed:
+            state(early=nxt[0])  # shown to him: what is put in is what he was shown
+        first = nxt
+    return {"version": first[0], "mark": first[1], "go": newer(first[0]), "back": False, "settings": False}
+
+
+def check(pressed=False):
+    """Ask what is published now: what choose() says and where its package is (url), or None when no place answers."""
     for place in (os.environ.get("FLOW_SOURCE") or state().get("source") or "github").split():
         latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
         try:
-            version, mark = get(latest, 1000).decode().split()[:2]
-        except (OSError, ValueError):
+            found = choose(get(latest, 4000).decode(), pressed)
+        except (OSError, ValueError, IndexError):
             continue
-        if order(version):
-            state(latest=version, checked=time.time())
-            return version, package.format(v=version), mark
+        state(latest=found["version"], back=installed() if found["back"] and found["go"] else "", with_settings=found["settings"], checked=time.time())
+        return {**found, "url": package.format(v=found["version"])}
     return None
 
 
@@ -79,8 +109,9 @@ def newer(version):
 
 def about():
     """What his settings show."""
-    s = state()
-    return {"version": installed(), "latest": s["latest"] if newer(s.get("latest")) else "", "checked": s.get("checked"),
+    s, here = state(), installed()
+    back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
+    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")), "checked": s.get("checked"),
             "auto": s.get("auto", True), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
@@ -99,7 +130,7 @@ def watch(quiet):
         try:
             s = about()
             if not s["folder"] and s["auto"]:
-                if time.time() - (s["checked"] or 0) > DAY:
+                if time.time() - (s["checked"] or 0) > EVERY:
                     check()
                     s = about()
                 if s["latest"] and s["latest"] != s["failed"] and quiet():
@@ -115,7 +146,7 @@ def act(do, on=None):
     if do == "auto":
         state(auto=on is True)
     elif do == "check":
-        return {**about(), "answered": bool(check()), **about()}
+        return {"answered": bool(check(pressed=True)), **about()}
     elif do in ("now", "again") and not about()["folder"]:
         start(do == "again")
     return about()

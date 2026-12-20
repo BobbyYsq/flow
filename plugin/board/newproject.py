@@ -2,6 +2,7 @@
 created under ~/code, a git repository started in it. Putting the folder on the board's list is module board-home."""
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -22,5 +23,12 @@ def create(path_text, name_text):
     if path.exists():
         return None, msg("这个文件夹已经存在，请填它的路径来添加")
     path.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q"], cwd=path)
+    try:
+        r = subprocess.run(["git", "init", "-q"], cwd=path, capture_output=True, text=True, errors="replace")
+        why = r.stderr.strip()[-200:] if r.returncode else ""
+    except OSError as e:
+        why = str(e)
+    if why:  # without it nothing could ever be undone: no project rather than one like that
+        shutil.rmtree(path)
+        return None, msg("项目没建成：Git 没跑起来（{why}）", why=why)
     return path, None

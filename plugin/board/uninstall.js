@@ -21,5 +21,5 @@ async function goodbye(d){const p=document.createElement("div");p.id="goodbye";p
   say(tr("正在卸载…"),tr("大约半分钟，先别关这个页面。"));document.body.append(p);
   for(let i=0,gone=0;i<60;i++){await new Promise(r=>setTimeout(r,1500));
     gone=await fetch("/icon-180.png?"+i,{cache:"no-store"}).then(()=>0,()=>gone+1);
-    if(gone>1)return say(tr("卸载好了"),tr("你的项目都还在原来的文件夹里。这个页面可以关了。")+(d.stuck?`<br>${tr("还剩一个文件要你自己删：")}<br><code style="user-select:all">${esc(d.stuck)}</code>`:""))}
+    if(gone>1)return say(tr("flow 已经停了"),tr("最后的文件正在删，一分钟内删完。有删不掉的，桌面上会多出一个文件「flow 没删干净」，写着是哪些。你的项目都还在原来的文件夹里。这个页面可以关了。")+(d.stuck?`<br>${tr("还剩一个文件要你自己删：")}<br><code style="user-select:all">${esc(d.stuck)}</code>`:""))}
   say(tr("没卸成"),tr("flow 还开着。在电脑的终端（Windows 是 PowerShell）里运行这一行：")+`<br><code style="user-select:all">${esc(d.command)}</code>`)}

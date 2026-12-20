@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import documents  # noqa: E402
 import flowhome  # noqa: E402
 import language  # noqa: E402
+import store  # noqa: E402
 import words  # noqa: E402
 from language import HOME, PLUGIN  # noqa: E402
 RULES, PRINCIPLES, CHAT_RULES, PLUGIN_DOCS = documents.RULES, documents.PRINCIPLES, documents.CHAT_RULES, documents.PLUGIN_DOCS
@@ -179,11 +180,19 @@ def fingerprint(path):
 
 
 def record(folder):
-    """A language folder's record {translation's path: source's fingerprint}."""
-    try:
-        return json.loads((Path(folder) / RECORD).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    """A language folder's record {translation's path: source's fingerprint}; a damaged one: all shown as out of date,
+    and stamp() will not write over it."""
+    return store.load(Path(folder) / RECORD, {}, lost_ok=True, **_whose(folder))
+
+
+def _whose(folder):
+    """In a project its history keeps the record, and nothing of flow's is put beside it (store: theirs)."""
+    return {} if Path(folder).resolve().is_relative_to(HOME.resolve()) else {"theirs": HOME}
+
+
+def _note(folder, marks):
+    """Put these fingerprints {translation's path: source's fingerprint} into a language folder's record."""
+    store.change(Path(folder) / RECORD, lambda rec: dict(sorted({**rec, **marks}.items())), {}, **_whose(folder))
 
 
 def languages(root, doc):
@@ -210,9 +219,7 @@ def stamp(root, doc, lang):
     """Record that the translation of doc in lang is made from its source as it is now."""
     target(root, doc, lang)  # refuses a bad language name
     folder = base(root, doc) / lang
-    rec = record(folder)
-    rec[rel(doc)] = fingerprint(source(root, doc))
-    (folder / RECORD).write_text(json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    _note(folder, {rel(doc): fingerprint(source(root, doc))})
     if doc in ai_files(flow_files()):
         render()
 
@@ -223,18 +230,19 @@ def adopt(folder):
     translations. Returns how many were moved."""
     n = 0
     for lang in sorted(Path(folder).iterdir()) if Path(folder).is_dir() else ():
-        rec = record(lang)
+        marks = {}
         for f in sorted(lang.rglob("*")):
             if f.suffix.lower() not in (".md", ".html") or not f.is_file():
                 continue
             text = f.read_text(encoding="utf-8", errors="replace")
             m = STAMP.match(text)
             if m:
-                rec[str(f.relative_to(lang))] = m.group(2)
-                f.write_text(STAMP.sub("", text, count=1), encoding="utf-8")
-                n += 1
-        if n:
-            (lang / RECORD).write_text(json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+                marks[str(f.relative_to(lang))] = m.group(2)
+        if marks:
+            _note(lang, marks)  # the record first: a stop in between loses no fingerprint
+        for r in marks:
+            store.write(lang / r, STAMP.sub("", (lang / r).read_text(encoding="utf-8", errors="replace"), count=1))
+        n += len(marks)
     return n
 
 

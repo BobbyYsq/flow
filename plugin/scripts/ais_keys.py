@@ -9,6 +9,7 @@ import secrets
 import ais  # scripts folder, beside it
 import ais_models
 import flowhome
+import store
 from msg import msg
 
 KEYS_DIR = flowhome.HOME / "keys"  # outside every project folder: never committed, never read by an AI program as its own login
@@ -42,13 +43,16 @@ def change_keys(change):
     """The one way the keys file is changed: read, change, write under one lock, so two saves at once (a limit lowered
     while another entry is saved) never undo each other (his limit is money). change(rows) -> (new rows, result), or
     (None, result) to write nothing. Returns the result."""
-    ais.KEYS.parent.mkdir(parents=True, exist_ok=True)
-    with ais.locked(ais.KEYS.with_name(ais.KEYS.name + ".lock")):
-        rows, out = change(ais.paid())
-        if rows is not None:
-            ais.jsave_private(ais.KEYS, {"entries": rows})
-            write_project_files()
-    return out
+    out = []
+
+    def put(d):
+        rows, said = change(ais.paid_of(d))
+        out[:] = [said, rows is not None]
+        return None if rows is None else {**d, "entries": rows}
+    store.change(ais.KEYS, put, {})
+    if out[1]:
+        write_project_files()
+    return out[0]
 
 
 def delete_entry(eid):
@@ -120,22 +124,19 @@ def write_project_files():
     """Write every project's key file again from his keys and switches: NAME=key lines, readable only by him; a project
     with none switched on, or no longer on the board, has no file. Called whenever a key, a switch or the project list
     changes, and at install."""
-    rows = {e["id"]: e for e in ais.paid()}
-    KEYS_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(KEYS_DIR, 0o700)
-    plist = flowhome.projects()
-    for old in KEYS_DIR.glob("*.env"):
-        if old.stem not in {p["id"] for p in plist}:
-            old.unlink(missing_ok=True)
-    for p in plist:
-        f = project_file(p["id"])
-        lines = [f"{n}={rows[eid]['key']}" for eid, n in project_file_names(p, list(rows.values()))]
-        if not lines:
-            f.unlink(missing_ok=True)
-            continue
-        tmp = f.with_name(f.name + ".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write("# Written by flow from the board (project settings, keys for the project's own program). Changes here are overwritten.\n"
-                      + "\n".join(lines) + "\n")
-        os.replace(tmp, f)
+    with store.alone(KEYS_DIR / ".lock"):  # read and written together: the last one writes what holds now
+        rows = {e["id"]: e for e in ais.paid()}
+        KEYS_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(KEYS_DIR, 0o700)
+        plist = flowhome.projects()
+        for old in KEYS_DIR.glob("*.env"):
+            if old.stem not in {p["id"] for p in plist}:
+                old.unlink(missing_ok=True)
+        for p in plist:
+            f = project_file(p["id"])
+            lines = [f"{n}={rows[eid]['key']}" for eid, n in project_file_names(p, list(rows.values()))]
+            if not lines:
+                f.unlink(missing_ok=True)
+                continue
+            store.write(f, "# Written by flow from the board (project settings, keys for the project's own program). Changes here are overwritten.\n"
+                        + "\n".join(lines) + "\n")

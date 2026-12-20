@@ -2,41 +2,23 @@
 folder, the roles he chose per project, each project's conversation file (session.json) and the files he attached in
 the chat (uploads/<project>/), cleared once they are older than UPLOAD_DAYS (cleaner). Plain file reading and writing;
 no state of its own."""
-import json
 import re
 import secrets
-import threading
 import time
 from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
 import ais_keys  # noqa: E402
 import flowhome  # noqa: E402
+import store  # noqa: E402
 import tools  # noqa: E402
-from flowhome import HOME, PROJECTS, projects  # noqa: E402,F401  (projects: read by the board's other parts through here)
-
-
-def jload(path, default):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def jsave(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+from flowhome import HOME, projects  # noqa: E402,F401  (projects: read by the board's other parts through here)
 
 
 def token():
     p = flowhome.TOKEN
     if not p.exists():
-        HOME.mkdir(parents=True, exist_ok=True)
-        p.write_text(secrets.token_urlsafe(24))
-        p.chmod(0o600)
+        store.write(p, secrets.token_urlsafe(24))
     return p.read_text().strip()
 
 
@@ -44,15 +26,24 @@ def add_project(path, language, kind=""):
     """Put a folder on the board: its id from the folder's name (made unique), the language it is written in (his,
     now), its kind ("chat" for a chat project, flowhome.kind; nothing written for a software project). The new id, or
     None when that folder is already on the board."""
-    plist = projects()
-    if any(Path(x["path"]) == Path(path) for x in plist):
-        return None
-    pid = re.sub(r"[^\w.\-]", "-", Path(path).name)[:64] or "project"
-    while any(x["id"] == pid for x in plist):
-        pid += "-2"
-    jsave(PROJECTS, plist + [{"id": pid, "name": Path(path).name, "path": str(path), "language": language,
-                              **({"kind": "chat"} if kind == "chat" else {})}])
-    return pid
+    new = []
+
+    def put(plist):
+        if any(Path(x["path"]) == Path(path) for x in plist):
+            return None
+        pid = re.sub(r"[^\w.\-]", "-", Path(path).name)[:64] or "project"
+        while any(x["id"] == pid for x in plist):
+            pid += "-2"
+        new.append(pid)
+        return plist + [{"id": pid, "name": Path(path).name, "path": str(path), "language": language,
+                         **({"kind": "chat"} if kind == "chat" else {})}]
+    flowhome.change_projects(put)
+    return new[0] if new else None
+
+
+def _set(pid, change):
+    """One project's entry in the list changed: change(entry) → the entry from now on."""
+    flowhome.change_projects(lambda plist: [change(x) if x["id"] == pid else x for x in plist])
 
 
 def project_key(pid, eid, on):
@@ -61,21 +52,20 @@ def project_key(pid, eid, on):
     def change(x):
         ids = [i for i in x.get("project_keys") or [] if i != eid] + ([eid] if on else [])
         return {**{k: v for k, v in x.items() if k != "allow_keys"}, "project_keys": ids}
-    jsave(PROJECTS, [change(x) if x["id"] == pid else x for x in projects()])
+    _set(pid, change)
     ais_keys.write_project_files()
 
 
 def set_web(pid, port):
     """The port this project's own web product runs on (0: none), kept so the board can open it on his phone
     (project settings → 高级 → 产品网页)."""
-    jsave(PROJECTS, [{**{k: v for k, v in x.items() if k != "web_port"}, **({"web_port": port} if port else {})}
-                     if x["id"] == pid else x for x in projects()])
+    _set(pid, lambda x: {**{k: v for k, v in x.items() if k != "web_port"}, **({"web_port": port} if port else {})})
 
 
 def remove_project(pid):
     """Take a project off the board; nothing of the project is deleted (only its key file, a copy of keys kept on the
     board, goes with its switches)."""
-    jsave(PROJECTS, [x for x in projects() if x["id"] != pid])
+    flowhome.change_projects(lambda plist: [x for x in plist if x["id"] != pid])
     ais_keys.write_project_files()
 
 
@@ -158,11 +148,11 @@ def cleaner():
     """Attachments past their days are removed: once when the board starts, then every hour (server.py runs this in
     a thread of its own)."""
     while True:
-        for p in projects():
+        for pid in flowhome.ids():
             try:
-                clean_uploads(p["id"])
+                clean_uploads(pid)
             except Exception as e:  # one project's folder must not stop the loop for all
-                print("clean uploads:", p["id"], e, flush=True)
+                print("clean uploads:", pid, e, flush=True)
         time.sleep(3600)
 
 
@@ -173,25 +163,16 @@ def roles(pid):
 
 def set_role(pid, role, ai, model="", effort=""):
     """The one place a role is written: which AI, which model and which effort ("" = the AI's own default) fill it."""
-    plist = projects()
-    for x in plist:
-        if x["id"] == pid:
-            x.setdefault("roles", {})[role] = ai
-            x.setdefault("models", {})[role] = model
-            x.setdefault("efforts", {})[role] = effort
-    jsave(PROJECTS, plist)
+    _set(pid, lambda x: {**x, **{k: {**(x.get(k) or {}), role: v} for k, v in (("roles", ai), ("models", model), ("efforts", effort))}})
 
 
 def drop_ai(ai):
     """An AI gone (his paid entry deleted): every role that named it goes back to its default, with its model and
     effort, so no project keeps a name a later entry could be given (it would run on another key: money)."""
-    plist = projects()
-    for x in plist:
-        for role, now in list((x.get("roles") or {}).items()):
-            if now == ai:
-                for k in ("roles", "models", "efforts"):
-                    (x.get(k) or {}).pop(role, None)
-    jsave(PROJECTS, plist)
+    def without(x):
+        gone = [role for role, now in (x.get("roles") or {}).items() if now == ai]
+        return {**x, **{k: {r: v for r, v in x[k].items() if r not in gone} for k in ("roles", "models", "efforts") if x.get(k)}}
+    flowhome.change_projects(lambda plist: [without(x) for x in plist])
 
 
 def models(pid):
@@ -207,16 +188,13 @@ def efforts(pid):
     return {k: str(m.get(k) or "") for k in ("developer", "checker")}
 
 
-SESSION_LOCK = threading.Lock()
-
-
 def session(pid):
     """The project's conversation (chats/<project>/session.json, read now): the developer's chat now under its entry's
     id, <entry>_sid (the chat's full id; for a background chat also <entry>_from, where in its record the page starts
     showing, and <entry>_opened, the board started it), handover (the next turn first takes over from the project
     files), conversation (its number); parked (the chats of the developers he switched away from, by chat_key, each
     with those same fields, kept to be taken up again when he switches back); plus "ai", his developer now."""
-    s = jload(chat_dir(pid) / "session.json", {})
+    s = store.load(chat_dir(pid) / "session.json", {})
     s["ai"] = roles(pid)["developer"]
     return s
 
@@ -234,37 +212,22 @@ def chat_notes(pid):
     """What a chat's own record cannot say, by chat id (chats/<project>/chat-notes.json): entry (which AI ran it: the
     subscription one or which paid key), name (his name for it), hidden (he asked it out of the list; nothing deleted),
     tasks (the tasks it worked on, from the task files' headers: board/chatlist.worked_on)."""
-    return jload(chat_dir(pid) / "chat-notes.json", {})
+    return store.load(chat_dir(pid) / "chat-notes.json", {})
 
 
 def note_chat(pid, sid, **fields):
     """The one place chat-notes.json is written: these fields of one chat (None removes one)."""
-    with SESSION_LOCK:
-        _note(pid, sid, fields)
-
-
-def _note(pid, sid, fields):
-    f = chat_dir(pid) / "chat-notes.json"
-    notes = jload(f, {})
-    n = {**notes.get(sid, {}), **fields}
-    notes[sid] = {k: v for k, v in n.items() if v is not None}
-    jsave(f, notes)
+    store.change(chat_dir(pid) / "chat-notes.json", lambda notes: {
+        **notes, sid: {k: v for k, v in {**notes.get(sid, {}), **fields}.items() if v is not None}}, {})
 
 
 def session_update(pid, **changes):
     """The one place session.json is written: read now, change these keys (None removes one), save. No caller keeps
     an old copy to write back, so one change never undoes another. A chat id set here (<entry>_sid) is noted with its
     entry (chat-notes.json): the record itself never says which paid key ran it."""
-    with SESSION_LOCK:
-        s = jload(chat_dir(pid) / "session.json", {})
+    def put(s):
         for k, v in changes.items():
             if k.endswith("_sid") and isinstance(v, str) and v and s.get(k) != v:
-                _note(pid, v, {"entry": k[:-4]})
-            if v is None:
-                s.pop(k, None)
-            else:
-                s[k] = v
-        s.pop("ai", None)
-        jsave(chat_dir(pid) / "session.json", s)
-        s["ai"] = roles(pid)["developer"]
-        return s
+                note_chat(pid, v, entry=k[:-4])
+        return {k: v for k, v in {**s, **changes}.items() if v is not None and k != "ai"}
+    return {**store.change(chat_dir(pid) / "session.json", put, {}), "ai": roles(pid)["developer"]}

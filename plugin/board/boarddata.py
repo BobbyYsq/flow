@@ -15,10 +15,10 @@ import words  # noqa: E402
 import language  # noqa: E402
 import conversation  # noqa: E402
 import flowfiles  # noqa: E402
-import health  # noqa: E402
 import health_board  # noqa: E402
 import chatlist  # noqa: E402
 import flowhome  # noqa: E402
+import store  # noqa: E402
 import documents  # noqa: E402
 import translations  # noqa: E402
 import remote  # noqa: E402
@@ -26,7 +26,7 @@ import feedback  # noqa: E402
 import update  # noqa: E402
 import tools  # noqa: E402
 from chatlog import log_len  # noqa: E402
-from home import PROJECTS, UPLOADS, background_chat, efforts, jload, models, project, projects, roles, session  # noqa: E402
+from home import UPLOADS, background_chat, efforts, models, project, projects, roles, session  # noqa: E402
 
 BOARD = Path(__file__).resolve().parent
 PLUGIN = BOARD.parent
@@ -44,9 +44,9 @@ def board_words(lang):
         return {"code": "zh", "words": {}, "language": lang}
     f = words.words_file(lang)
     if f:
-        w = jload(f, {})
+        w = store.load(f, {}, lost_ok=True)
         return {"code": w.get("_code", lang), "words": w, "language": lang}
-    w = jload(words.words_file("English"), {})
+    w = store.load(words.words_file("English"), {}, lost_ok=True)
     return {"code": "en", "words": w, "language": "English", "missing": lang}
 
 
@@ -157,7 +157,7 @@ def skills():
     with SKILL.md); one installed but not in skills.json goes in the last group under its id."""
     have = sorted(d.name for d in (PLUGIN / "skills").iterdir() if (d / "SKILL.md").is_file())
     groups = [{"name": g["name"], "skills": [s for s in g["skills"] if s["id"] in have]}
-              for g in jload(BOARD / "skills.json", {}).get("groups", [])] or [{"name": "", "skills": []}]
+              for g in store.load(BOARD / "skills.json", {}).get("groups", [])] or [{"name": "", "skills": []}]
     listed = {s["id"] for g in groups for s in g["skills"]}
     groups[-1]["skills"] += [{"id": i, "name": i, "desc": ""} for i in have if i not in listed]
     return [g for g in groups if g["skills"]]
@@ -241,7 +241,6 @@ def project_data(pid):
     data.update({"modules": flowfiles.modules(root, *langs(p)), "classes": flowfiles.classes(root, *langs(p)),
                  "health": {**health_board.board(root, flowfiles.version(root), rules, why),
                             "as_written": [d for d, o in ((translations.RULES, r_orig), (translations.PRINCIPLES, w_orig)) if o]},
-                 "limit": health.LIMIT,
                  "skills": skills(),
                  "docs": doc_rows(root, documents.docs(root), langs(p)[0])})
     data["outputs"] = [d for d in data["docs"] if d["group"] == "output"]  # what AIs made for him: the page's shared file parts read this
@@ -249,7 +248,7 @@ def project_data(pid):
 
 
 def version(pid=None):
-    parts = [str(f.stat().st_mtime) if f.exists() else "0" for f in (PROJECTS, ais.KEYS)]  # his paid entries are AIs a project can pick
+    parts = [str(f.stat().st_mtime) if f.exists() else "0" for f in (flowhome.PROJECTS, ais.KEYS)]  # his paid entries are AIs a project can pick
     rows = tools.running()
     for p in projects():
         if pid and p["id"] != pid:

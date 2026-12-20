@@ -64,7 +64,8 @@ ok("an address that points nowhere is refused, nothing stays open", r.returncode
 r = subprocess.run([*install, "public", "localhost"], capture_output=True, text=True, encoding="utf-8")
 m = re.search(r"(?:密码：|Password: )(\S+)", r.stdout)
 ok("the door opens and gives a password", r.returncode == 0 and bool(m), r.stdout + r.stderr)
-if not m:
+if not m:  # what the web program itself said
+    print(subprocess.run(["journalctl", "--user", "-u", "flow3-door.service", "-n", "60", "--no-pager"], capture_output=True, text=True).stdout)
     sys.exit(1)
 password, token = m[1], (HOME / "token").read_text().strip()
 ok("the password is kept only as a hash", password not in (HOME / "login.json").read_text())

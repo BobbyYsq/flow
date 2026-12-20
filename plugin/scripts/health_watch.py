@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from health import BROKEN, CALLS, CLASS_UNFIT, CLASS_UNSAID, GHOSTS, KIND, MISCLASSED, UNFIT
 from health_cards import owners_of
 from health_code import CODE, ext_of
 
@@ -62,7 +63,8 @@ def faults(h):
 
 def gone(was, h, moved):
     """Faults of the last version no longer there: [{kind, id, reason, how}]. how: "code" (its code changed), "card"
-    (only the words on its card), "judged" (its code changed, and it went because the AI now writes that it fits),
+    (only the words on its card), "judged" (its code changed, and an independent AI then found it to fit), "claimed"
+    (its code changed, and so far only who changed it says it fits),
     "left" (the module or class itself is no longer there). A fault of the card itself, and a call that was outside the
     card and is still in the code, went by the card, whatever else changed: never "code" when that is not what did it."""
     out = []
@@ -76,15 +78,13 @@ def gone(was, h, moved):
                 if now and (why in OF_THE_CARD or why == CALLS and set(x["extra"]) & set(now["actual"])):
                     how = "card"
                 elif how == "code" and why in THE_AIS_WORD:
-                    how = "judged"
+                    how = "judged" if not now["unjudged"] else "claimed"
                 out.append({"kind": kind, "id": i, "reason": why, "how": how})
     return out
 
 
-# not shown to him from here: the reasons health.label gives, compared with
-CALLS = "卡上没写的调用"  # not shown to him
-OF_THE_CARD = ("卡上写了不存在的模块", "卡上的类和文件对不上", "种类用错")  # not shown to him
-THE_AIS_WORD = ("不符合原则", "卡上标了有问题", "不符合", "没写符不符合")  # not shown to him
+OF_THE_CARD = (GHOSTS, MISCLASSED, KIND)
+THE_AIS_WORD = (UNFIT, BROKEN, CLASS_UNFIT, CLASS_UNSAID)
 
 
 def unplanned(root, tag, n=20):

@@ -99,7 +99,7 @@ export async function openTask(tid){
       (w&&!w.board&&w.id?`<button class="btn plain" id="tadopt" style="margin:0 0 8px;width:100%">${tr("换成它")}</button>`:"")+
       `<button class="btn" id="tgo" style="margin:0;width:100%">${w&&!w.board&&w.id?tr("换成它，去「对话」里说"):tr("去「对话」里说这件事")}</button></div>`}
     if(h["needs-him"]&&h["needs-him"]!=="-")b+=`<div class="needs"><b>${tr("需要你")}</b><div class="s">${esc(h["needs-him"])}</div></div>`;
-    for(const [k,label] of [["交付",tr("验收（做完了什么、怎么试）")],["方案",tr("方案")],["总结",tr("总结")],["进度",tr("每一步的记录")],["他要的",tr("你的原话")]])
+    for(const [k,label] of [["handback",tr("验收（做完了什么、怎么试）")],["plan",tr("方案")],["summary",tr("总结")],["progress",tr("每一步的记录")],["asked",tr("你的原话")]])
       if(sec[k])b+=`<div class="sec">${label}</div><div class="doc md">${md(sec[k])}</div>`;
     sheet(h._title||tid,b,sh=>{
       const tm=$("#tmap",sh);if(tm)tm.onclick=()=>{closeSheet();showStructure({task:tid})};
@@ -182,7 +182,7 @@ export function openSettings(replace){
   <button class="btn plain" id="langfill">${tr("翻译还没翻的")}</button>
   <div class="explain">${tr("看板上的字、项目的文档、任务和卡片、AI 对你说的话都跟着换。换之前看板先告诉你还有多少没翻；翻译由每个项目自己的对话来做，翻好存下来；换回来时只翻这期间改过的。")}</div>
   <div class="sec">${tr("AI 账号")}</div><button class="btn plain" data-act="accounts" style="margin-top:0">${tr("登录 AI，或填密钥")}</button>
-  <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${esc(S.home?.update?.version||"")}${S.home?.update?.latest?" · "+tr("有新版 {v}",{v:esc(S.home.update.latest)}):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
+  <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${esc(S.home?.update?.version||"")}${S.home?.update?.latest?" · "+tr(S.home.update.back?"要换回 {v}":"有新版 {v}",{v:esc(S.home.update.latest)}):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
     const set=v=>switchLanguage(v);
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
 /* why a role was not switched: the AI is answering, or the AI or model cannot run here */

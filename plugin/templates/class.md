@@ -6,6 +6,6 @@ kind: <concrete: real things are instances of it | abstract: only a definition; 
 parent: -
 links: <other classes it works with that are not its parent, each with how, e.g. ai（由谁来当）; or ->
 instances: <every concrete thing of this kind in the project (file, record, config entry…), comma-separated>
-fits: yes
+fits: <yes | no: does every instance keep the rules above and those of its parent>
 gap: <if fits is no: which instances break which rule, the owner's language; else ->
 waits: <as on a module card: what the owner must decide before the fault can be repaired; else ->

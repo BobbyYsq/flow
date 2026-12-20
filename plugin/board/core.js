@@ -17,7 +17,7 @@ export function said(m){if(!m)return "";if(!m.key)return m.text||"";const v={...
 export function orig(x){return x&&x.src==="original"?`<span class="orig">${tr("原文")}</span>`:""}  /* put before the name: a long name is cut at its end */
 export let STATE,MSTATE,TABS,DOCNAME,HL,CELLS;
 function labels(){
-HL={ok:[tr("健康"),"p-green"],warn:[tr("注意"),"p-orange"],problem:[tr("有问题"),"p-red"]};
+HL={ok:[tr("健康"),"p-green"],unjudged:[tr("还没查"),"p-gray"],warn:[tr("注意"),"p-orange"],problem:[tr("有问题"),"p-red"]};
 CELLS=[["one_job",tr("一件事")],["coupling",tr("牵连")],["dups",tr("重复")],["size",tr("大小")],["card",tr("卡对上")],["other",tr("其他")]];
 STATE={planning:[tr("写方案中"),"p-blue"],"awaiting-approval":[tr("等你看方案"),"p-orange"],queued:[tr("排队中"),"p-gray"],"in-progress":[tr("进行中"),"p-blue"],paused:[tr("暂停了"),"p-gray"],stuck:[tr("卡住了"),"p-red"],"awaiting-acceptance":[tr("等你验收"),"p-orange"],done:[tr("完成"),"p-green"],stopped:[tr("停了"),"p-gray"]};
 MSTATE={ok:[tr("可用"),"p-green"],broken:[tr("有问题"),"p-red"],stale:[tr("过时"),"p-gray"]};
@@ -30,7 +30,7 @@ export function docName(d){return DOCNAME[d.id]||d.title||d.path.split("/").pop(
 /* one page shows one project: its address is /p/<project>#<tab>; another project is another page load, so nothing late from one project can land in another */
 const PAGE_PID=(location.pathname.match(/^\/p\/([^/]+)/)||[])[1];
 /* S.sheetN: a ticket; every sheet that loads takes a new one, closing takes one too, so only the newest request may still open a page */
-export let S={view:PAGE_PID?"project":"home",pid:PAGE_PID?decodeURIComponent(PAGE_PID):null,tab:"overview",sview:"mods",sfilter:null,home:null,proj:null,chat:[],chatN:0,queue:[],running:false,ver:"",online:true,sheetN:0,sp:{},gh:{}};
+export let S={view:PAGE_PID?"project":"home",pid:PAGE_PID?decodeURIComponent(PAGE_PID):null,tab:"overview",sview:"mods",sfilter:null,home:null,proj:null,chat:[],chatN:0,queue:[],running:false,ver:"",online:true,trouble:"",sheetN:0,sp:{},gh:{}};
 export const draft={get:()=>localStorage.getItem("flow3-draft:"+S.pid)||"",set:v=>v?localStorage.setItem("flow3-draft:"+S.pid,v):localStorage.removeItem("flow3-draft:"+S.pid)};
 /* what goes with his next words: a skill picked from 「＋」 or by typing "/" (shown as a tag at the start of the box) and
    the files he attached (stored names from /api/upload; up: still uploading). Kept in the browser like the draft. */
@@ -48,9 +48,11 @@ export async function api(path,body){
   const r=await fetch(path,opt);
   if(r.status===401){location.reload();throw new Error("auth")}
   const j=await r.json().catch(e=>{if(r.ok)throw e;return {}});/* a good answer cut off on its way is no answer, not an empty one */
-  if(!r.ok)throw new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status));
+  if(!r.ok)throw Object.assign(new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status)),{said:!!j.key});/* said: the board answered, and this is what it has to say */
   return j;
 }
+/* the page has no new data: the board cannot be reached, or it answered what is wrong */
+export const cut=e=>{S.online=false;S.trouble=e.said?e.message:""};
 export function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
 /* yes/no drawn like an iOS alert (the browser's own box shows the board's address on top); resolves true on the right button */
 export function ask(text,ok,danger){return new Promise(res=>{const bg=document.createElement("div");bg.className="alert-bg";
@@ -61,18 +63,18 @@ export function ask(text,ok,danger){return new Promise(res=>{const bg=document.c
    with its reasons in words, never colour alone */
 export const HM=id=>S.proj?.health?.modules?.[id],HC=id=>S.proj?.health?.classes?.[id];
 export function hpill(h){return h?`<span class="pill ${HL[h.label][1]}">${HL[h.label][0]}</span>`:""}
-export function hwarn(id){const h=HM(id);return h&&h.label!=="ok"?h.reasons.map(r=>tr(r)):[]}
+export function hwarn(id){const h=HM(id);return h&&h.label!=="ok"&&h.label!=="unjudged"?h.reasons.map(r=>tr(r)):[]}
 /* a module's six cells on the health page and in its details: one job, coupling, repeats, size, card, other principles */
 export const CELLC={ok:"hc-ok",warn:"hc-warn",problem:"hc-bad",unknown:"hc-none"};
 export function cells(x){return `<span class="hcells">`+CELLS.map(([k,w])=>`<span class="hc ${CELLC[x.checks?.[k]||"unknown"]}">${w}</span>`).join("")+`</span>`}
 export function healthKv(id){const h=HM(id);if(!h)return "—";const by=Object.fromEntries((S.proj.modules||[]).map(x=>[x.id,x]));const H=S.proj.health;
   const sub=t=>`<div style="font-size:13px;color:var(--sub);overflow-wrap:anywhere">${t}</div>`;const nm=k=>esc(by[k]?.name||k);
-  const m=by[id]||{},fit=m.fits==="yes"?tr("AI 判：各条原则都符合"):m.fits==="no"?tr("AI 判：不符合"):tr("AI 还没判符不符合原则");
+  const m=by[id]||{},J=h.judged,fit=(h.fits==="no"?tr("AI 判：不符合"):!h.unjudged?tr("独立 AI 查过，没查出毛病"):tr(h.unjudged)+tr("：做它的 AI 自己说的不算数，要没参与开发的 AI 查过才算"))+(J?tr("（{w} 在 {d} 查过{o}）",{w:esc(J.by),d:esc(J.day),o:J.holds?"":tr("，后来又改过")}):"");
   /* each cell names its principle (from the health data) and who checks it as the rules table says: no copy here */
-  const P=Object.fromEntries((H.principles||[]).map(p=>[p.n,p])),day=m.judged?tr("（卡 {d} 更新时判的）",{d:esc(m.judged)}):"";
+  const P=Object.fromEntries((H.principles||[]).map(p=>[p.n,p]));
   const who=CELLS.map(([k,w])=>{const n=(H.cells||{})[k];return n?(P[n]?.by?tr("{c}：原则 {n}，{b}",{c:w,n,b:esc(P[n].by.replace(/`/g,""))}):tr("{c}：原则 {n}",{c:w,n})):tr("{c}：别的原则，各条谁来查见原则页",{c:w})}).join("；");
-  return `<div>${hpill(h)} ${h.reasons.map(r=>esc(tr(r))).join("、")}</div><div style="margin:4px 0">${cells(h)}</div>`+sub(who)+`<div>${fit}${day}</div>`+(m.fits==="no"&&m.gap&&m.gap!=="-"?sub(esc(m.gap)):"")+`<div>${tr("用到 {n} 个模块",{n:h.uses})}</div><div>${tr("代码 {n} 行，{f} 个文件",{n:h.lines,f:h.files})}</div>`+
-    h.oversize.map(o=>`<div>${tr("{f}：{n} 行，超过 {m} 行",{f:esc(o.file),n:o.lines,m:S.proj.limit||500})}</div>`).join("")+
+  return `<div>${hpill(h)} ${h.reasons.map(r=>esc(tr(r))).join("、")}</div><div style="margin:4px 0">${cells(h)}</div>`+sub(who)+`<div>${fit}</div>`+(h.fits==="no"&&m.gap&&m.gap!=="-"?sub(esc(m.gap)):"")+`<div>${tr("用到 {n} 个模块",{n:h.uses})}</div><div>${tr("代码 {n} 行，{f} 个文件",{n:h.lines,f:h.files})}</div>`+
+    h.oversize.map(o=>`<div>${tr("{f}：{n} 行、{k} 字，超过 {m} 行或 {l} 字",{f:esc(o.file),n:o.lines,k:o.letters,m:H.limits.lines,l:H.limits.letters})}</div>`).join("")+
     (h.ghosts||[]).map(g=>`<div>${tr("卡上写了「{m}」，没有这个模块",{m:esc(g)})}</div>`).join("")+(h.misclassed||[]).map(w=>`<div>${tr("卡上的类和文件对不上")}</div>`+sub(esc(w))).join("")+
     (h.matches===null?`<div>${tr("没法全量")}</div>`+sub(tr("这些文件的调用读不出来（看不懂的语言，或读坏了）：{f}",{f:esc(h.unread.join("、"))})):
      h.matches?`<div>${tr("卡和代码对得上")}</div>`:`<div>${tr("卡和代码对不上")}</div>`+

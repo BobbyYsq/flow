@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import store
 import words
 from flowhome import HOME
 from msg import msg
@@ -72,9 +73,8 @@ def _write(domain, ports):
 	}}
 }}
 """ for p in ports)
-    RULES.parent.mkdir(parents=True, exist_ok=True)
-    RULES.write_text(text, encoding="utf-8")
-    PRODUCTS.write_text(" ".join(map(str, ports)))
+    store.write(RULES, text)
+    store.write(PRODUCTS, " ".join(map(str, ports)))
 
 
 def set_products(ports):

@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 import flowhome
+import store
 import words
 from msg import msg
 
@@ -39,25 +40,11 @@ HOSTS = {  # the page where he makes a key, filled in as far as the host allows;
 }
 
 
-def _read(f):
-    try:
-        return json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def _write(f, d):
-    tmp = f.with_name(f.name + ".tmp")
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
-        json.dump(d, out, ensure_ascii=False, indent=1)
-    os.replace(tmp, f)
-
-
 def git(folder, *args, timeout=60):
     """(worked, what it said). It never stops to ask a question; a host he gave a key for gets that key."""
     cmd = ["git"]
     me = f'!"{Path(sys.executable).as_posix()}" "{Path(__file__).resolve().as_posix()}" credential'
-    for host in _read(KEYS):
+    for host in store.load(KEYS, {}):
         cmd += ["-c", f"credential.https://{host}.helper=", "-c", f"credential.https://{host}.helper={me}"]
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes", "LC_ALL": "C"}
     try:
@@ -109,7 +96,7 @@ def status(folder):
     name, at = target(folder)
     if not name:
         return {"where": ""}
-    done = _read(STATE).get(str(Path(folder).resolve()), {})
+    done = store.load(STATE, {}, lost_ok=True).get(str(Path(folder).resolve()), {})
     good, n = git(folder, "rev-list", "--count", *_branches(folder, at), "--not", f"--remotes={name}")
     return {"where": _web(at) or at, "folder": not _web(at), "own": name == NAME, "t": done.get("t", 0), "why": done.get("why"),
             "behind": int(n) if good and n.isdigit() else 0}
@@ -118,10 +105,8 @@ def status(folder):
 def push(folder):
     """None when the copy is up to date now, else the sentence that says why not."""
     why = _push(folder)
-    all_ = _read(STATE)
-    mine = all_.get(str(Path(folder).resolve()), {})
-    all_[str(Path(folder).resolve())] = {"t": mine.get("t", 0) if why else time.time(), "why": why}
-    _write(STATE, all_)
+    me = str(Path(folder).resolve())
+    store.change(STATE, lambda all_: {**all_, me: {"t": all_.get(me, {}).get("t", 0) if why else time.time(), "why": why}}, {}, lost_ok=True)
     return why
 
 
@@ -182,14 +167,14 @@ def _ask(host, key, path, data=None):
 def to_host(folder, host, key=""):
     """Make a private repository there with his key (the one kept, or a new one) and copy the project into it."""
     h = HOSTS[host]
-    key = key.strip() or _read(KEYS).get(h["host"], {}).get("key", "")
+    key = key.strip() or store.load(KEYS, {}).get(h["host"], {}).get("key", "")
     code, me = _ask(host, key, h["who"][0])
     if not code:
         return msg("没连上 {h}，过一会儿会再试。", h=h["name"])
     if code != 200 or not me.get(h["who"][1]):
         return msg("{h} 不认这把钥匙。重新复制一次，前后别漏字。", h=h["name"])
     user = me[h["who"][1]]
-    _write(KEYS, {**_read(KEYS), h["host"]: {"user": user, "key": key}})
+    store.change(KEYS, lambda keys: {**keys, h["host"]: {"user": user, "key": key}}, {})
     name, at = target(folder)
     if name == NAME and _web(at).startswith(f"https://{h['host']}/{user}/"):
         return push(folder)  # only a new key for the copy he already has
@@ -212,7 +197,7 @@ def _set(folder, at):
 def off(folder):
     """No more copies from here; the copy that is there stays."""
     git(folder, "remote", "remove", NAME)
-    _write(STATE, {k: v for k, v in _read(STATE).items() if k != str(Path(folder).resolve())})
+    store.change(STATE, lambda all_: {k: v for k, v in all_.items() if k != str(Path(folder).resolve())}, {}, lost_ok=True)
 
 
 def places():
@@ -223,7 +208,7 @@ def places():
 
 
 def about(folder):
-    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "user": _read(KEYS).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
+    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "user": store.load(KEYS, {}).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
 
 
 def act(folder, do, where="", key=""):
@@ -240,7 +225,7 @@ def act(folder, do, where="", key=""):
 def main(args):
     if args[:1] == ["credential"]:
         asked = dict(line.split("=", 1) for line in sys.stdin.read().splitlines() if "=" in line)
-        mine = _read(KEYS).get(asked.get("host", ""))
+        mine = store.load(KEYS, {}).get(asked.get("host", ""))
         if args[1:] == ["get"] and mine and asked.get("protocol") == "https":
             print(f"username={mine['user']}\npassword={mine['key']}")
         return 0
