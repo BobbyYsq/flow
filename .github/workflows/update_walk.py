@@ -1,5 +1,6 @@
 """flow updates itself on a new computer (run by install.yml): a newer version pressed in the board, then one whose board
 does not start, put back by itself with the settings from before; then versions shared with some, stopped, taken back. argv[1]: the folder served as the place flow is published."""
+import functools
 import hashlib
 import io
 import json
@@ -13,7 +14,6 @@ import zipfile
 from pathlib import Path
 
 HOME, PACK = Path.home() / ".flow3", Path(sys.argv[1])
-WHOLE = (PACK / "flow.zip").read_bytes()
 bad = 0
 
 
@@ -30,10 +30,16 @@ def api(data=None):
         return json.loads(r.read())
 
 
+@functools.cache
+def whole():
+    """The package served when the first version is made from it: a broken one is never made into the next."""
+    return (PACK / "flow.zip").read_bytes()
+
+
 def publish(version, broken=False, latest="{v}\n{mark}\n"):
     """latest: what the list says; {mark} is this package's fingerprint."""
     out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(WHOLE)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+    with zipfile.ZipFile(io.BytesIO(whole())) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
         for n in old.namelist():
             data = old.read(n)
             if n == "flow/plugin/.claude-plugin/plugin.json":
