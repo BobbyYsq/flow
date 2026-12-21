@@ -3,6 +3,7 @@
   card.py start   (SessionStart)      the status card, then the rules page (in a chat project: the chat rules, his
                                       instructions and what the AI remembers, never the rules page)
   card.py turn    (UserPromptSubmit)  the short status card, every turn
+  card.py step    (PostToolUse)       after every tool call (Claude, Codex): only the line with his language
 """
 import json
 import os
@@ -156,13 +157,21 @@ def main(mode):
     output and keeps the rest in a file (measured 2026-12-12: 16.7KB at a compaction, the card at line 128 never seen,
     the chat went on in English). The card is short and is what this chat must know now (his language, roles, tasks);
     the rules say themselves to read the whole page, and where it is."""
-    root = project_root()
-    chat = ""
-    try:  # Claude gives a hook its chat's id on stdin
-        if not sys.stdin.isatty():
-            chat = str(json.loads(sys.stdin.read() or "{}").get("session_id") or "")
+    try:  # the AI's tool says on stdin which chat this is and (Codex) which folder it works in
+        given = {} if sys.stdin.isatty() else json.loads(sys.stdin.read() or "{}")
     except (ValueError, OSError):
-        pass
+        given = {}
+    chat = str(given.get("session_id") or "")
+    if given.get("cwd") and not os.environ.get("CLAUDE_PROJECT_DIR"):
+        os.environ["CLAUDE_PROJECT_DIR"] = str(given["cwd"])
+    root = project_root()
+    if mode == "step":
+        # Measured 2026-12-21 (process-slips): a new chat's notes between tool calls were 17 of 17 in English, each
+        # written right after a tool's English output; his language was only at the chat's start and in his turns.
+        # The same line as the card's, put next to each result (the context Claude and Codex add after a tool).
+        if root:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": language_line()}}, ensure_ascii=False))
+        return 0
     if root:
         print(status_card(root, chat))
     elif mode == "start":

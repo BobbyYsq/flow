@@ -146,10 +146,22 @@ def _put(path, text):
         path.write_bytes(text.encode())
 
 
+def lasting_python():
+    """The Python that things started later (at login, from the desktop icon) run on: this one, unless it is a virtual
+    environment's (a throwaway copy, such as one an AI made in a temporary folder), then the system Python it was made
+    from. 2026-12-21: the login item and the icon named a virtual environment an AI had made in a chat's temporary
+    folder; the folder was cleared, the keeper could not start the update and the board stayed down (a blank page)."""
+    if sys.prefix == sys.base_prefix:
+        return sys.executable
+    base, v = Path(sys.base_prefix), f"{sys.version_info.major}.{sys.version_info.minor}"
+    found = next((c for c in ((base / "python.exe",) if os.name == "nt" else (base / "bin" / f"python{v}", base / "bin" / "python3")) if c.exists()), None)
+    return str(found or sys.executable)  # no system Python beside it: this one, as before
+
+
 def board_service():
     """The keeper (scripts/keeper.py: it starts the board and keeps it running) now and at every login, the way each
     system does it for one user's own program."""
-    run = [sys.executable, *keeper.command()]
+    run = [lasting_python(), *keeper.command()]
     path = os.pathsep.join(dict.fromkeys(
         [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "copilot", "grok", "git", "python3") if shutil.which(x)]
         + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
@@ -209,7 +221,7 @@ def start_on_windows():
     """The keeper with a console nobody sees: the programs it runs share it. Without one (pythonw), Windows opens a black
     window for each of them, every second or two."""
     with open(HOME / "board.log", "a", encoding="utf-8") as log:
-        subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), *keeper.command()], stdin=subprocess.DEVNULL,
+        subprocess.Popen([str(Path(lasting_python()).with_name("python.exe")), *keeper.command()], stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
     return 0
 
@@ -241,28 +253,31 @@ def claude_statusline(install=True):
 
 
 CODEX_HOOKS = Path.home() / ".codex" / "hooks.json"
-CODEX_STEP = f'python3 "{DEST / "scripts" / "card.py"}" step'  # what flow up to 3.20 added there
+CODEX_STEP = f'python3 "{DEST / "scripts" / "card.py"}" step'
 
 
 def codex_hooks(install=True):
-    """flow adds nothing to Codex's hooks: what every AI must keep reaches it through what every AI gets (the status
-    card, the rules page, the skills). Earlier versions added a line after every tool call (card.py step); it is taken
-    out here, on install and on uninstall alike. His own hooks there are kept."""
-    said = ["codex: no flow hook"]
+    """Codex gets what Claude gets from hooks/hooks.json after every tool call: the line with his language (card.py
+    step), in Codex's own hooks file. His own hooks there are kept; only flow's entry (known by its command) is added or
+    removed. Codex runs a new hook only once he trusts it (/hooks in Codex): its own safety, never bypassed; the entry
+    is written as earlier versions wrote it, so a trust he gave then still holds."""
+    said = ["codex: flow's language line " + ("already there" if install else "not there")]
 
     def put(cfg):
         hooks = cfg.get("hooks") or {}
         groups = hooks.get("PostToolUse", [])
         kept = [g for g in groups if not any(h.get("command") == CODEX_STEP for h in g.get("hooks", []))]
-        if kept == groups:
+        new = kept + ([{"matcher": ".*", "hooks": [{"type": "command", "command": CODEX_STEP, "timeout": 5}]}] if install else [])
+        if new == groups:
             return None
-        said[:] = ["codex: flow's old hook removed"]
-        return {**cfg, "hooks": {k: v for k, v in {**hooks, "PostToolUse": kept}.items() if k != "PostToolUse" or v}}
+        said[:] = ["codex: flow's language line " + ("added (Codex asks him once to trust it: /hooks)" if install else "removed")]
+        return {**cfg, "hooks": {k: v for k, v in {**hooks, "PostToolUse": new}.items() if k != "PostToolUse" or v}}
+    if not CODEX_HOOKS.parent.is_dir():
+        return "codex: not installed, no hooks"
     try:
-        if CODEX_HOOKS.exists():
-            store.change(CODEX_HOOKS, put, {}, theirs=HOME, indent=2)
+        store.change(CODEX_HOOKS, put, {}, theirs=HOME, indent=2)
     except store.Broken:
-        return "Codex hooks file unreadable: left alone"
+        return "Codex hooks file unreadable: left alone (Codex runs without flow's language line)"
     return said[0]
 
 
@@ -282,8 +297,9 @@ def desktop_icon():
 
 def gui_python():
     """This Python without a black window, where the system has one (Windows)."""
-    quiet = Path(sys.executable).with_name("pythonw.exe")
-    return str(quiet if quiet.exists() else sys.executable)
+    run = lasting_python()
+    quiet = Path(run).with_name("pythonw.exe")
+    return str(quiet if quiet.exists() else run)
 
 
 def open_board():
