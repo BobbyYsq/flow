@@ -1,0 +1,14 @@
+/* the island on top of the chat (island.js): one line folded; its details unfold under it, in place */
+.island{flex:none;align-self:center;width:max-content;max-width:calc(100% - 24px);margin:6px 12px;border-radius:18px;background:var(--card);box-shadow:0 1px 6px rgba(0,0,0,.08);border:.5px solid var(--line);overflow:hidden;font-size:13px;color:var(--sub)}
+.island.open{width:min(440px,calc(100% - 24px))}.island.warn{border-color:var(--orange)}
+.island .ihead{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:0 14px;background:none;border:0;font:inherit;color:inherit;text-align:left}
+.island .ihead:active,.island button.irow:active{background:var(--press)}
+.island .who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.island .bit{flex:none;display:flex;align-items:center;gap:4px}.island .due{flex:none;color:var(--orange);font-weight:600}
+.island .meter{display:block;width:22px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.island .meter i{display:block;height:100%;background:var(--sub)}
+.island .ihead .chev{transform:rotate(90deg);transition:transform .3s var(--ease)}.island.open .ihead .chev{transform:rotate(-90deg)}
+.island .fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s var(--ease)}.island.open .fold{grid-template-rows:1fr}.island .fold>div{overflow:hidden;min-height:0}
+.island .irow{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 14px;background:none;border:0;border-top:.5px solid var(--line);font:inherit;color:inherit;text-align:left}
+.island .k{flex:none;width:64px}.island .v{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;color:var(--text);overflow-wrap:anywhere}.island small{display:block;font-size:12px;color:var(--sub)}
+.island .btn{flex:none;width:auto;margin:0;padding:6px 12px}
+@media (prefers-reduced-motion:reduce){.island .fold,.island .ihead .chev{transition:none}}

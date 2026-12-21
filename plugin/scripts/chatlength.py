@@ -3,8 +3,9 @@ each chat's own record (tools/base.py: length); this keeps where each record was
 the bar and one of three pieces of advice. The lines below are the only place those lines are drawn: the status card
 and the board both ask here, so they never say different things.
 
-Advice is advice: nothing here stops a chat or hands it over (his decision 30). At "switch" the AI, reading the card,
-asks to hand over when its work comes to a stop (rules: Changing chats); the board shows it beside the Handover button."""
+Advice is advice: nothing here stops a chat or hands it over (his decisions 18 and 30). At "switch" the AI, reading the
+card, suggests it to him once when its work comes to a stop (rules: Changing chats); the board shows it beside the
+Handover button."""
 import sys
 import time
 from pathlib import Path
@@ -83,7 +84,7 @@ def of_chat(chat, sess):
             return judge({"missing": True})
         return judge(measure(tools.of(e), sess.get(chat[6:] + "_sid")))
     tool = next((t for t in tools.ALL.values() if t.record(chat)), None)
-    return judge(measure(tool, chat))
+    return judge(measure(tool, chat) if tool else {"missing": True})  # no tool has it (yet): never "does not say"
 
 
 def judge(m, now=None):
@@ -102,8 +103,8 @@ def judge(m, now=None):
     days = ((now or time.time()) - m["started"]) / 86400 if m.get("started") else 0
     if n >= COMPACTIONS or days >= DAYS:
         level = "switch"
-        why = (msg("已压缩 {n} 次：最早的内容只剩摘要的摘要。手上这件告一段落就换新对话。", n=n) if n >= COMPACTIONS
-               else msg("已经开了 {d} 天。手上这件告一段落就换新对话。", d=int(days)))
+        why = (msg("已压缩 {n} 次：最早的内容只剩摘要的摘要。手上这件告一段落时，建议你换新对话。", n=n) if n >= COMPACTIONS
+               else msg("已经开了 {d} 天。手上这件告一段落时，建议你换新对话。", d=int(days)))
     elif n:
         level, why = "fine", msg("压缩过 {n} 次，还行。压缩到 {m} 次建议换。", n=n, m=COMPACTIONS)
     else:

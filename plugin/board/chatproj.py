@@ -70,7 +70,7 @@ def create(path):
 
 def new_chat(pid, take=False):
     """His 「＋」: the chat now is left (still in the list, a tap brings it back: conversation.adopt) and his next words
-    start a new one. conversation.new_conversation's answers: "ok", "busy", "open", "background"."""
+    start a new one. conversation.new_conversation's answers: "ok" or one of its STAYS."""
     return conversation.new_conversation(pid, take, handover=False)
 
 

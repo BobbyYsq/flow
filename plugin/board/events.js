@@ -8,6 +8,7 @@ import {closeFull, openPrinciple, openPrinciples} from "./structure.js";
 import {SH, closeSheet, openAdd, openCls, openMod, openPSettings, openSettings, openTask, sheet, showStructure} from "./sheets.js";
 import {openRemote, phoneLater} from "./remote.js";
 import {openAccounts} from "./accounts.js";
+import {toggleIsland} from "./island.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {openUpdate, rulerBack, seenUpdate} from "./update.js";
 import {setGuide} from "./connect.js";
@@ -39,7 +40,7 @@ export function setTab(k){if(SH.stack.length)return closeSheet().then(()=>setTab
    page has made (none after a reload: then going back leaves the project, as before) */
 function go(){if(location.hash!==addr())history.pushState({sd:0,n:(history.state?.n||0)+1},"",addr());render()}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+  chatinfo:openChatInfo,island:toggleIsland,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
@@ -115,7 +116,7 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
   box.hidden=false;placeSlash()}
 /* just above the composer card and as wide as it, within the space visible above it (the page follows the visible
    area while typing: #app's own box), so the list scrolls inside and the composer stays where it is */
-function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".withbar")||$(".nav");if(!box||box.hidden||!c||!app)return;
+function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".island")||$(".nav");if(!box||box.hidden||!c||!app)return;
   const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().bottom:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
 /* 「＋」 opens the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do; a

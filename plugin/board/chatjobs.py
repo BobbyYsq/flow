@@ -12,7 +12,7 @@ from home import session, session_update  # noqa: E402
 
 def watch():
     """What waits for a chat's turn to end, checked every 3 seconds: what he sent while it answered (handed over
-    together, conversation.deliver); a handover a chat asked for (scripts/handover.py), carried out once nothing holds
+    together, conversation.deliver); a handover he agreed to in the chat (asked for by it, scripts/handover.py), carried out once nothing holds
     that chat (its turn is over and he does not have it open in his terminal); and a translation the board sent, which
     is over when that turn is. Lines Claude would not take wait a minute before the next try (the reason is a line in
     the chat each time)."""
@@ -30,9 +30,9 @@ def watch():
                     session_update(pid, translating=None)
                 if s.get("handover_wanted") and not conversation.busy(pid) and not conversation.held(pid):
                     if s["handover_wanted"] in handover.board_chat(pid):
-                        conversation.handover(pid)
+                        conversation.handover(pid, said=s.get("handover_said", ""))
                     else:  # the chat that asked is no longer the board's (he switched or handed over meanwhile)
-                        session_update(pid, handover_wanted=None, handover_to=None)
+                        session_update(pid, handover_wanted=None, handover_to=None, handover_said=None)
             except Exception as e:  # one project's trouble never stops the others; it shows in the board's log
                 print(f"handover {pid}: {e!r}", file=sys.stderr)
 

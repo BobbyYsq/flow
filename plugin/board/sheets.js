@@ -186,7 +186,7 @@ export function openSettings(replace){
     const set=v=>switchLanguage(v);
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
 /* why a role was not switched: the AI is answering, or the AI or model cannot run here */
-function roleWhy(r,why){return r==="busy"?tr("AI 还在做上一件事。等它做完，或先点红色按钮停下，再换。"):r==="unavailable"?aiWhy(why):tr("没换成：")+r}
+function roleWhy(r,why){return r==="busy"?tr("AI 还在做上一件事。等它做完，或先点红色按钮停下，再换。"):r==="unavailable"?aiWhy(why):sayWhy(r)}
 function aiWhy(why){return why==="not installed"?tr("这台电脑上没装它。"):why==="not logged in"?tr("还没登录。"):why==="model not offered"?tr("你的账号现在不能用这个模型。"):why||""}
 /* "AI · model", the AI's name left out when the model's name already starts with it (Claude Opus 5.5, not Claude · Claude Opus 5.5) */
 export const withName=(ai,m)=>{const n=m?modelName(m):tr("它自己的默认模型");return m&&n.split(" ")[0]===String(ai).split(" ")[0]?n:ai+" · "+n};
