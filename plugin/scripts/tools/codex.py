@@ -6,7 +6,7 @@ import re
 import time
 
 from msg import msg
-from tools.base import Tool, home, json_lines, mtime, tokens_of, utc, window
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc, window
 
 
 class Codex(Tool):
@@ -53,6 +53,39 @@ class Codex(Tool):
         return None
 
     # its chats
+
+    def record(self, sid):
+        """Its record files are named after the thread: rollout-<time>-<id>.jsonl, in folders by date."""
+        found = self._files(f"rollout-*-{sid}.jsonl") if sid and re.fullmatch(r"[0-9a-f-]{8,}", sid) else []
+        return found[0] if found else None
+
+    def length(self, f, seen):
+        """Each answer writes event_msg token_count: info.last_token_usage.input_tokens (what it holds now) and
+        info.model_context_window (what it can hold). A compaction writes a "compacted" line (and the event
+        context_compacted); its record says no size before and after, so those are the last count before it and the
+        next one after (checked against a real compacted record once one exists here: none had been, 2026-12-21)."""
+        lines, pos, again = lines_from(f, seen.get("pos", 0))
+        out = self.length_start(seen, again)
+        for line in lines:
+            if out["started"] is None and '"timestamp"' in line:
+                out["started"] = utc(obj(line).get("timestamp"))
+            if '"compacted"' in line or "context_compacted" in line:
+                d = obj(line)
+                if d.get("type") == "compacted" or (d.get("payload") or {}).get("type") == "context_compacted":
+                    if not out["compactions"] or out["compactions"][-1][0] != utc(d.get("timestamp")):
+                        out["compactions"].append([utc(d.get("timestamp")), out["now"], None])
+            elif "token_count" in line:
+                info = (obj(line).get("payload") or {}).get("info") or {}
+                held = (info.get("last_token_usage") or {}).get("input_tokens")
+                if isinstance(held, int):
+                    out["now"] = held
+                    if out["compactions"] and out["compactions"][-1][2] is None:
+                        out["compactions"][-1][2] = held
+                if isinstance(info.get("model_context_window"), int):
+                    out["full"] = info["model_context_window"]
+            elif '"turn_context"' in line:
+                out["model"] = (obj(line).get("payload") or {}).get("model") or out["model"]
+        return {**out, "pos": pos}
 
     def chats(self, here):
         return self._files()  # its folders are by date, not by project: the record says where the chat ran

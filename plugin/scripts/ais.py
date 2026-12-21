@@ -67,7 +67,7 @@ _CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["l
 
 
 PRESETS = {
-    "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-5",
+    "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-6",
                   "models_url": "https://api.anthropic.com/v1/models", "models_auth": "anthropic", "efforts": _CLAUDE_EFFORTS},
     "openai": {"name": msg("OpenAI"), "env": "OPENAI_API_KEY", "format": "openai", "url": "https://api.openai.com/v1", "model": "",
                "models_url": "https://api.openai.com/v1/models", "models_auth": "bearer", "efforts": _CODEX_EFFORTS},

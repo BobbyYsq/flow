@@ -5,6 +5,7 @@ import {hsum, mapLegend, workList} from "./structure.js";
 import {closeSheet, sheet, withName} from "./sheets.js";
 import {KINDS, attsHTML, chipHTML, tiles} from "./events.js";
 import {loadChat, loadHome, loadProject, render} from "./page.js";
+import {lengthBar} from "./length.js";
 
 /* ---------- overview: the whole state of development on one page ---------- */
 /* each finished AI turn's whole text (its answers joined), for its copy button: filled at every render of the chat */
@@ -62,7 +63,7 @@ export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   /* the bar on top: who the board talks to (tap: the chat's details) and that AI's quota ring (tap: its quota) */
   const W=S.with,qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null,qw=q?tightest(q):[null,""],qp=qw[0]?.used;
-  let h=`<div class="chat">`+(W?`<div class="withbar"><button class="wtxt" data-act="chatinfo"><span>${esc(withName(W.ai||ai,W.model))}${W.effort?" · "+effortName(W.effort):""}</span><span class="chev" style="flex:none">›</span></button>${q?`<button class="wring" data-quota="${qi}" aria-label="${esc(tr("{ai} 的额度",{ai:q.name}))}">${miniRing(qp)}<span>${qp==null?"—":Math.round(qp)+"%"}${qw[1]?" · "+esc(qw[1]):""}</span></button>`:""}</div>`:"")+`<div class="msgs" id="msgs">`;
+  let h=`<div class="chat">`+(W?`<div class="withbar"><button class="wtxt" data-act="chatinfo"><span>${esc(withName(W.ai||ai,W.model))}${W.effort?" · "+effortName(W.effort):""}</span><span class="chev" style="flex:none">›</span></button>${q?`<button class="wring" data-quota="${qi}" aria-label="${esc(tr("{ai} 的额度",{ai:q.name}))}">${miniRing(qp)}<span>${qp==null?"—":Math.round(qp)+"%"}${qw[1]?" · "+esc(qw[1]):""}</span></button>`:""}</div>`:"")+lengthBar(S.proj.length,S.proj.kind==="chat")+`<div class="msgs" id="msgs">`;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
   if(!S.chat.length)h+=`<div class="msg note">${chatP?tr("在这里直接和 {ai} 聊。它会先读这个项目的指令和记忆；花钱、对外发送、删不回来的事会先问你。",{ai}):tr("在这里直接对 {ai} 说你要做什么。它会自己出方案、做、做代码审查，遇到问题自己找根本原因去修；只有花钱、对外发布、删不回来的事才会问你。",{ai})}</div>`;
   let tools=[],n=0,turn=[];TURNS.length=0;
@@ -106,7 +107,7 @@ export async function openChatInfo(){const W=S.with||{};const ai=(S.proj.ais||{}
   const now=(C.find(c=>c.board)||{}).name||W.name,A=S.proj.ais||{},G=[];
   C.filter(c=>!c.board).forEach(c=>{let g=G.find(x=>x.ai===c.ai);if(!g)G.push(g={ai:c.ai,rows:[]});g.rows.push(c)});
   const gName=g=>!A[g.ai]?tr("那把密钥已经删掉了"):g.rows[0].paid?A[g.ai]:tr("{ai} · 订阅",{ai:A[g.ai]});
-  const chatRow=(c,i)=>`<div class="row"${i>=5?" data-later hidden":""}><div class="main"><div class="t" style="overflow-wrap:anywhere">${esc(c.name)}</div><div class="s">${esc([c.paid?c.model:c.model&&modelName(c.model),stName(c.state),when(c.last)?tr("{t} 用过",{t:when(c.last)}):"",c.parked?tr("换回原来的 AI 时接着用"):""].filter(Boolean).join(" · "))}</div></div>${!A[c.ai]?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-adopt="${esc(c.id)}" data-name="${esc(c.name)}" data-ai="${esc(c.ai)}">${tr("换成它")}</button>`}</div>`;
+  const chatRow=(c,i)=>`<div class="row"${i>=5?" data-later hidden":""}><div class="main"><div class="t" style="overflow-wrap:anywhere">${esc(c.name)}</div><div class="s">${esc([c.paid?c.model:c.model&&modelName(c.model),stName(c.state),c.compactions?tr("压缩 {n} 次",{n:c.compactions}):"",when(c.last)?tr("{t} 用过",{t:when(c.last)}):"",c.parked?tr("换回原来的 AI 时接着用"):""].filter(Boolean).join(" · "))}</div></div>${!A[c.ai]?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-adopt="${esc(c.id)}" data-name="${esc(c.name)}" data-ai="${esc(c.ai)}">${tr("换成它")}</button>`}</div>`;
   sheet(tr("对话详情"),`<div class="group"><div class="row"><div class="main"><div class="t">${esc(withName(W.ai||ai,W.model))}</div><div class="s">${W.model&&modelName(W.model)!==W.model?esc(W.model)+" · ":""}${W.takes_effort?tr("强度：{e}",{e:W.effort?effortName(W.effort):tr("它自己的默认")}):tr("强度：这家不提供")}</div></div><button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="psettings">${tr("换")}</button></div>
     <div class="row"><div class="main"><div class="t">${now?tr("对话「{n}」",{n:esc(now)}):tr("这个对话")}</div><div class="s">${W.started?tr("{t} 开始",{t:when(W.started)}):""}</div></div></div></div>`+
     (W.attach?`<div class="sec">${tr("在终端打开同一个对话")}</div><div class="doc"><code style="user-select:all;font-size:14px">${esc(W.attach)}</code></div><div class="explain">${W.sees?tr("两边是同一个对话。终端里开着时，在看板上发话会先问你，同意了就把终端那边关掉（内容都在）。"):tr("两边是同一个对话。看板看不出终端里开没开着它，别在两边同时说话：先关掉一边。")}</div>`:"")+

@@ -12,7 +12,7 @@ from pathlib import Path
 import flowhome
 import store
 from msg import msg
-from tools.base import Tool, home, json_lines, mtime, tokens_of, utc
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
@@ -283,6 +283,30 @@ class Claude(Tool):
                         out[field] = json.loads('"' + found[-1] + '"')
                         break
         return out if out["started"] else None
+
+    def length(self, f, seen):
+        """Its record says what each answer held (usage: input, cache read, cache written) and marks each compaction
+        (system compact_boundary, compactMetadata preTokens/postTokens). Only those lines and the last answer are
+        parsed: a record of hundreds of MB is read in seconds once, then only what was added."""
+        lines, pos, again = lines_from(f, seen.get("pos", 0))
+        out, last = self.length_start(seen, again), None
+        for line in lines:
+            if out["started"] is None and '"timestamp"' in line:
+                out["started"] = utc(obj(line).get("timestamp"))
+            if "compact_boundary" in line:
+                d = obj(line)
+                m = d.get("compactMetadata") or {}
+                if d.get("subtype") == "compact_boundary" and isinstance(m.get("preTokens"), int):
+                    out["compactions"].append([utc(d.get("timestamp")), m["preTokens"], m.get("postTokens")])
+                    out["full"], out["now"] = m["preTokens"], m.get("postTokens")
+            elif '"usage"' in line and '"assistant"' in line:
+                last = line
+        m = obj(last).get("message") if last else None
+        if isinstance(m, dict) and isinstance(m.get("usage"), dict):
+            u = m["usage"]
+            out["now"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            out["model"] = m.get("model") or out["model"]
+        return {**out, "pos": pos}
 
     # quota and use
 

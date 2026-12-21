@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
 import ais  # noqa: E402
 import ais_models  # noqa: E402
+import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
 import flowhome  # noqa: E402
 import home  # noqa: E402
@@ -27,6 +28,7 @@ def word(key, **values):
     return words.word(key, _in=chosen_language() or "English", **values)
 
 PLUGIN = Path(__file__).resolve().parents[1]
+SKILLS = PLUGIN / "skills"  # one folder per skill (module skills): the status card names them from here
 
 
 def project_root():
@@ -56,6 +58,7 @@ def chat_card(root, chat=""):
     lines = ["[flow status card]", word("你作为 {ai} 回答", ai=", ".join(x for x in (r["developer"], model, effort) if x))]
     if chat:
         lines.append(word("这个对话：{chat}", chat=chat))
+        lines.append(length_line(root, chat))
     lines.append(language_line())
     lines.append(word("这是聊天项目：照聊天规矩（{rules}）做，不照 flow 的规则页；没有技能、任务、方案和交接。每个对话第一次回答前，先读这个文件夹里的 {files}；负责人在那里写的指令优先。",
                       rules=PLUGIN / "CHAT.md", files=", ".join(CHAT_READ)))
@@ -93,6 +96,16 @@ def roles(root):
     return ais.with_defaults({}), none, dict(none)
 
 
+def length_line(root, chat):
+    """This chat's length and the advice (module chat-length). A stored file that cannot be read is said on the line,
+    and the rest of the card still prints."""
+    p = flowhome.project_at(root)
+    try:
+        return chatlength.card_line(chatlength.of_chat(chat, home.session(p["id"]) if p else {}), word)
+    except store.Broken as e:
+        return word("这个对话的长度：读不出来（{file} 坏了）", file=e.path)
+
+
 def status_card(root, chat=""):
     """chat: which chat this card goes to (a Claude chat's id from its hook, or the board's chat for an AI the board
     runs); the chat writes it as the task's `chat:` when it takes the task, so the board shows who is doing it.
@@ -116,8 +129,10 @@ def status_card(root, chat=""):
                  + (word("（只读运行：{cmd}）", cmd=ro) if ro else ""))
     if chat:
         lines.append(word("这个对话：{chat}（接任务时把它写进任务表头的 `chat:`）", chat=chat))
+        lines.append(length_line(root, chat))
     lines.append(language_line())
-    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（plan、do、fix、check、done、quick、status、next、setup、map、move、tidy、language、chats），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。"))  # both lines before the task list: a long list must never push them past what a cut-short output shows
+    skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
+    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（{skills}），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # both lines before the task list: a long list must never push them past what a cut-short output shows
     open_tasks = [t for t in flowfiles.tasks(root) if t["state"] not in ("done", "stopped")]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
@@ -128,6 +143,11 @@ def status_card(root, chat=""):
         needs = word(" | 要负责人做：{x}", x=t["needs"]) if t["needs"] not in ("", "-") else ""
         hold = word(" | 负责人暂停了它：负责人明说接着做之前，这件任务什么都不改（规则表：负责人说停）") if t["state"] == "paused" else ""
         lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{needs}{hold}")
+        if t["problem"]:  # every turn: a long conversation stays on the problem the task exists to solve
+            p = t["problem"]
+            lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))
+        if t["trial"] == "failed":
+            lines.append("  " + word("试验没过：先查清原因并证实，再提新办法（技能 trial）"))
     return "\n".join(lines)
 
 

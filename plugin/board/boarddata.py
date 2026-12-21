@@ -17,6 +17,7 @@ import conversation  # noqa: E402
 import flowfiles  # noqa: E402
 import health_board  # noqa: E402
 import chatlist  # noqa: E402
+import chatlength  # noqa: E402
 import flowhome  # noqa: E402
 import store  # noqa: E402
 import documents  # noqa: E402
@@ -244,6 +245,8 @@ def project_data(pid):
                  "skills": skills(),
                  "docs": doc_rows(root, documents.docs(root), langs(p)[0])})
     data["outputs"] = [d for d in data["docs"] if d["group"] == "output"]  # what AIs made for him: the page's shared file parts read this
+    sess = session(pid)  # the board's chat now: how long it is and whether to switch (the chat page's bar)
+    data["length"] = chatlength.of_chat("board:" + (sess.get("ai") or ""), sess)
     return data
 
 

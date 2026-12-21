@@ -18,6 +18,7 @@ from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
 import ais_models  # noqa: E402
+import chatlength  # noqa: E402
 import tools  # noqa: E402
 import words  # noqa: E402
 from chatlog import HANDOVER  # noqa: E402
@@ -208,8 +209,10 @@ def chats(pid, hidden=False, limit=20):
                     "state": bg["state"] if bg else "", "board": c["id"] in now,
                     "parked": c["id"] in parked and c["id"] not in now, "hidden": bool(n.get("hidden"))})
     out = sorted(out, key=lambda x: -(x["last"] or 0))[:limit]
-    for c in out:
+    lengths = chatlength.measures([(tools.get(c["program"]), c["id"]) for c in out])
+    for c, m in zip(out, lengths):
         c["attach"] = attach(pid, c["ai"], c["id"], rows)
+        c["compactions"] = len(m["compactions"]) if m and "compactions" in m else None  # None: its AI does not say
     return out
 
 

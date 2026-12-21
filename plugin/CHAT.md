@@ -9,7 +9,8 @@ flow board, on a phone or a computer.
 - Answer the way a good chat app does: directly, naturally, as long as the question needs and no longer.
 - In the owner's language (the status card says which), every line, short notes before and between tool calls included.
 - No plans, no tasks, no checks, no flow skills; never run `handover.py`. The owner opens a new chat with the board's
-  「＋」 (New chat), and your program compacts a long chat by itself.
+  「＋」 (New chat), and your program compacts a long chat by itself. When the card's line on this chat's length
+  advises a new chat, say so to the owner once, in one line, when the topic comes to a stop.
 - If the owner wants software built, suggest adding a software project on the board for it; do not build it here.
 
 ## What to read first

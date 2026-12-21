@@ -12,8 +12,9 @@ import health_cards  # how a card's fields are read: the same for the ruler and 
 from health_code import CHECKS  # which files are checks, by name: the same for the ruler and the board
 from health import reason  # a word the board shows him translated
 import translations
+import words  # a sentence this module writes itself, in his language
 
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated", "trial")
 FOLLOW = ("in-progress", "paused", "stuck", "queued", "awaiting-acceptance", "awaiting-approval", "planning", "done", "stopped")  # the order tasks are listed in: the one being built first, then those he approved in his order
 OPEN = ("planning", "awaiting-approval", "queued", "in-progress", "paused", "stuck", "awaiting-acceptance")  # not done or stopped: how far it got is counted from git whatever stage it is at (a rework waiting its turn keeps its branch)
 TODO, CHANGING, DONE, NEW, BROKEN = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题")  # how far each module got: the page shows them translated
@@ -24,6 +25,17 @@ def read(path):
         return Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return ""
+
+
+def unreadable(path):
+    """Why a file that is there cannot be read as text ("" when it can, or is not there): read() gives "" for both."""
+    try:
+        Path(path).read_text(encoding="utf-8")
+        return ""
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError) as e:
+        return type(e).__name__
 
 
 def header(text, keys=None):
@@ -84,22 +96,40 @@ def tasks(root, lang=None, own=None):
     if not folder.is_dir():
         return out
     for p in sorted(folder.glob("*.md")):
+        bad = unreadable(p)
+        if bad:  # never left out as if it were no task: the card and the board show it, and why
+            out.append({"id": p.stem, "title": p.stem, "state": "stuck", "line": words.word("读不出这个任务文件（{bad}）：修好它，任务才回到看板上", lang, bad=bad),
+                        "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0, "trial": "-",
+                        "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []})
+            continue
         text, src = text_of(root, p.relative_to(root), lang, own)
         h = header(text, HEADER_KEYS)
         if "state" not in h:
             continue
+        own_parts = parts(text, read(p))
         done, total = step(h.get("step"))
         live = h.get("state", "") not in ("done", "stopped")
         out.append({"id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
                     "ai": h.get("ai", ""), "chat": h.get("chat", "-"), "checks": checks(h.get("checks")), **progress(root, p.stem, h),
-                    "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(parts(text, read(p))) if live else {})})
+                    "trial": h.get("trial", "-") or "-", "problem": problem(own_parts.get("asked", "")),
+                    "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
     n = 0
     for t in out:
         n += t["state"] in ("in-progress", "paused", "stuck", "queued")
         t["turn"] = n if t["state"] in ("in-progress", "paused", "stuck", "queued") else 0
     return out
+
+
+def problem(asked):
+    """The problem a task exists to solve: the `**要解决的问题**：` line its 他要的 starts with (templates/task.md);
+    "" when the task has none yet. Copied, never judged."""
+    for line in asked.splitlines():
+        m = re.match(r"^\*\*(要解决的问题|Problem to solve)\*\*[：:]\s*(.*)$", line.strip())
+        if m:
+            return m.group(2).strip()
+    return ""
 
 
 def checks(v):
