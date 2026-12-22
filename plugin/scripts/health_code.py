@@ -160,7 +160,24 @@ def _common(a, b):
     return a.split("/")[:n]
 
 
-JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"`](\.{1,2}/[^'"`]+|/[^'"`]+)['"`]""")
+JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"`]([^'"`]+)['"`]""")
+ALIAS = re.compile(r'"([^"]+)"\s*:\s*\[\s*"([^"]+)"')  # one line of a tsconfig's "paths": "@/*": ["./src/*"]
+
+
+def _aliased(root, f, spec, fileset):
+    """The path an import by a short name (`@/lib/x`) stands for, by the `paths` of the nearest tsconfig or jsconfig
+    above the file; "" for a package from outside. None: it looks like such a name and nothing says what it stands for."""
+    folder = f
+    while folder:
+        folder = folder.rpartition("/")[0]
+        lead = folder + "/" if folder else ""
+        for conf in sorted(c for c in fileset if re.fullmatch(re.escape(lead) + r"[jt]sconfig[\w.-]*\.json", c)):
+            text = _read(root, conf) or ""
+            paths, base = re.search(r'"paths"\s*:\s*\{(.*?)\}', text, re.S), re.search(r'"baseUrl"\s*:\s*"([^"]*)"', text)
+            for name, to in ALIAS.findall(paths.group(1)) if paths else ():
+                if spec == name or name.endswith("*") and spec.startswith(name[:-1]):
+                    return _norm(f"{lead}{base.group(1) if base else ''}/{to.replace('*', spec[len(name) - 1:])}")
+    return None if spec.startswith(("@/", "~/")) else ""
 
 
 def _without_comments(text):
@@ -186,10 +203,15 @@ def _js_targets(root, f, fileset):
     for i, line in enumerate(_without_comments(text), 1):
         for m in JS_IMPORT.finditer(line):
             spec = m.group(1)
-            path = spec.lstrip("/") if spec.startswith("/") else _norm(f"{here}/{spec}" if here else spec)
-            if path is None:
+            if spec.startswith(("/", "./", "../")):
+                path = spec.lstrip("/") if spec.startswith("/") else _norm(f"{here}/{spec}" if here else spec)
+            else:
+                path = _aliased(root, f, spec, fileset)
+                if path is None:
+                    return None  # said, not passed over: this file counts as one that could not be read
+            if not path:
                 continue
-            for c in (path, *(path + e for e in sorted(JS)), path + "/index.js"):
+            for c in (path, *(path + e for e in sorted(JS)), *(path + "/index" + e for e in sorted(JS))):
                 if c in fileset:
                     out.append((i, c))
                     break

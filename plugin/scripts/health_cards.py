@@ -204,7 +204,10 @@ def reports(root):
 
 def copy_verdict(card, says, gap):
     """Copy a checker's verdict onto the card (`fits`, `gap`): a known fault stays there while the code changes, until
-    who repaired it takes it off. It makes nothing green: that is read from the report."""
+    who repaired it takes it off. It makes nothing green: that is read from the report. A card that already said it
+    fits, with the reason in `gap`, keeps that reason when the checker agrees."""
+    if says == "fits" and verdict(field(card, "fits")) == "yes":
+        return
     lines = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
     at = next((i for i, x in enumerate(lines) if x.startswith("state:")), len(lines))
     lines[at:at] = [f"fits: {'yes' if says == 'fits' else 'no'}", f"gap: {gap}"]
@@ -218,9 +221,10 @@ def gap_of(says, broken, why):
 
 def judged(root, card, files, kept):
     """What the checker that did not build this module last said of it (kept: reports()): {"by", "day", "report",
-    "whole", "holds", "says", "gap"}, or None when none has decided. holds: the report is whole, and is about the module as it is now."""
-    x = next((r for r in kept if r["says"].get(card.stem, ("unsure",))[0] != "unsure"), None)
-    if not x:
+    "whole", "holds", "says", "gap"}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
+    seen = [r for r in kept if card.stem in r["says"]]
+    x = next((r for r in seen if r["says"][card.stem][0] != "unsure"), None)
+    if not x or (x is not seen[0] and x["says"][card.stem][0] == "fits"):  # the last look was unsure: an older yes does not stand, an older no does
         return None
     says = x["says"][card.stem][0]
     return {"by": x["by"], "day": x["day"], "report": x["report"], "whole": x["whole"], "says": says,

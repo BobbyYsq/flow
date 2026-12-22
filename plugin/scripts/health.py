@@ -31,7 +31,6 @@ import json
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from health_cards import class_kinds, class_rows, copy_verdict, count, field, fingerprint, gap_of, judged, module_classes, owners_of, reports, stamp, tracked, uses_of, verdict, verdicts, waits
@@ -266,15 +265,19 @@ def compare(old, new):
 
 
 def to_check(root, h, files, ref=None):
-    """Modules an independent AI has not looked at as they are now, and have no known fault to repair first: [(id, why,
-    letters to read)]. ref: only those changed since it."""
+    """Modules an independent AI has not looked at as they are now, and whether a known fault
+    is to be repaired first: [(id, why, letters to read, known fault)]. ref: only those changed since it (ValueError when git
+    does not know it)."""
     mod_of = owners_of(root, files)[0]
     moved = None
     if ref:
-        names = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "-z", ref], cwd=root, capture_output=True, text=True).stdout.split("\0")
+        r = subprocess.run(["git", "-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "-z", ref, "--"], cwd=root, capture_output=True, text=True)
+        if r.returncode:
+            raise ValueError(f"git cannot compare with {ref}: {r.stderr.strip()[:200]}")
+        names = r.stdout.split("\0")
         moved = {i for f in names for i in mod_of.get(f, ())} | {Path(f).stem for f in names if f.startswith("flow/map/")}
-    return [(mid, m["unjudged"], sum(size_of(root, f) for f in files if mid in mod_of.get(f, ()) and ext_of(f) in CODE | {".md", ".json"} and not VENDOR.search(f) and not f.startswith("flow/")))
-            for mid, m in h["modules"].items() if m["unjudged"] and m["fits"] != "no" and (moved is None or mid in moved)]
+    return [(mid, m["unjudged"], sum(size_of(root, f) for f in files if mid in mod_of.get(f, ()) and ext_of(f) in CODE | {".md", ".json"} and not VENDOR.search(f) and not f.startswith("flow/")), m["fits"] == "no")
+            for mid, m in h["modules"].items() if m["unjudged"] and (moved is None or mid in moved)]
 
 
 QUESTION = """You did not build this project. Read only: change nothing, start no other AI. Judge these modules of it: {ids}.
@@ -341,10 +344,13 @@ def main():
         return
     h = measure(root, files)
     if "--to-check" in sys.argv:
-        rows = to_check(root, h, files, sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv[:-1] else None)
+        try:
+            rows = to_check(root, h, files, sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv[:-1] else None)
+        except ValueError as e:
+            return print(f"cannot tell what is to be checked: {e}")
         print(f"not looked at by an independent AI as they are now: {len(rows)} modules (skill health)")
-        for mid, why, n in rows:
-            print(f"  {mid}: {why}; {n} letters")
+        for mid, why, n, fault in rows:
+            print(f"  {mid}: {why}; {n} letters" + ("; a known fault on its card: repair that first" if fault else ""))
         return
     if "--base" in sys.argv:
         i = sys.argv.index("--base")

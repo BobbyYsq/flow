@@ -12,7 +12,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
-import ais  # noqa: E402
 import ais_models  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402

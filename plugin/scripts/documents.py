@@ -55,7 +55,7 @@ def changed(root):
     head = git(root, "rev-parse", "HEAD").strip()
     if _TIMES.get(str(root), ("",))[0] != head or not head:
         times, t = {}, 0
-        for line in git(root, "-c", "core.quotepath=off", "log", "--format=@%ct", "--name-only", "--no-renames").splitlines() if head else []:
+        for line in git(root, "log", "--format=@%ct", "--name-only", "--no-renames").splitlines() if head else []:
             if re.fullmatch(r"@\d+", line):
                 t = int(line[1:])
             elif line:
@@ -145,7 +145,7 @@ def docs(root):
 
 
 def git(root, *args, binary=False):
-    r = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True)
     return r.stdout if binary else r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
 
 
