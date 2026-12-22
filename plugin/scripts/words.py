@@ -16,7 +16,7 @@ SAYERS = ("msg", "word", "refusal", "reason")  # the program-side ways to say so
 
 
 def _programs():
-    return sorted((PLUGIN / "board").glob("*.py")) + sorted((PLUGIN / "scripts").glob("*.py"))
+    return sorted((PLUGIN / "board").glob("*.py")) + sorted((PLUGIN / "scripts").rglob("*.py"))
 
 
 def _said(tree):

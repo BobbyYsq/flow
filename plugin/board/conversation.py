@@ -32,7 +32,7 @@ import quota  # noqa: E402
 import tools  # noqa: E402
 import turns  # noqa: E402
 from msg import msg  # noqa: E402
-from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append  # noqa: E402
+from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append, log_unsent  # noqa: E402
 from chatlist import chat_key, running  # noqa: E402
 from home import IMAGES, background_chat, chat_dir, efforts, models, project, projects, session, session_update, set_role, upload_path  # noqa: E402
 
@@ -164,13 +164,17 @@ def send_background(pid, p, entry, sess, text, files, rows, now):
         sid = None
     cmd = chat_cmd(ai, {f"{ai}_sid": sid}, text, p.get("name") or pid, files, models(pid)["developer"], efforts(pid)["developer"])
     if not shutil.which(cmd[0]):
-        log_append(pid, {"who": "error", **msg("这台电脑上找不到 {cmd}。", cmd=cmd[0])})
+        log_unsent(pid, msg("这台电脑上找不到 {cmd}。", cmd=cmd[0]))
         return "unsent"
-    new, err = tool.send(p["path"], sid, cmd, now)
+    signed = ais_models.signed_in(entry)
+    if signed is False and not tool.afar():
+        log_unsent(pid, msg("{name} 还没登录，这次没有发出去。先在看板设置 → AI 账号里登录，再接着说。", name=entry["name"]))
+        return "unsent"
+    new, err = tool.send(p["path"], sid, cmd, now, signed is True)
     if new:
         session_update(pid, **({f"{ai}_sid": new, f"{ai}_from": 0, f"{ai}_opened": new} if new != sid else {}), handover=None)
     if err:
-        log_append(pid, {"who": "error", **err})
+        log_unsent(pid, err)
     return "ok" if new else "unsent"
 
 
@@ -449,9 +453,8 @@ def handover(pid, take=False, said=""):
     developer on his words, it is a switch instead (the old chat parked, the new developer's taken up or started). One way for both his 「交接」 button
     and a chat's request on his words (said; scripts/handover.py, carried out by the board when that chat's turn is over);
     a line in the new chat says which of the two it was.
-    "ok", or one of STAYS' answers: nothing changed ("open" / "background": done only with take, his yes to end what holds
-    it). A developer switched to whose own chat is held then cannot start at once: a line in the chat says so, and his
-    next words start it."""
+    "ok"; "unsent": the new chat is there but its AI did not start, a line in it says why; or one of STAYS' answers: nothing changed ("open" / "background": done only with take, his yes to end what holds
+    it)."""
     if not project(pid):
         return "no such project"
     if flowhome.kind(project(pid)) == "chat":  # his decision 38: a chat project has many chats and no handover
@@ -466,7 +469,8 @@ def handover(pid, take=False, said=""):
     r = say(pid, "/next", board=True)  # a slash command opens skill next for sure; plain words did not
     if r in STAYS.values():
         log_append(pid, {"who": "error", **msg("新的 AI 还没开始接手：它原来的对话正在答话、在你的终端里开着、后台还有事在跑，或者状态读不到。过一会儿在这里说一句话，它就接着做。")})
-    return "ok"
+        return "unsent"
+    return r
 
 
 def new_conversation(pid, take=False, handover=True):

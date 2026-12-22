@@ -1,11 +1,12 @@
 /* The first time: no project yet, so the home page is three steps, one at a time: an AI that answers, a name, and what he
    wants to make. The last two are one form; his words go to the AI with the request to set the project up. */
-import {$, api, esc, LANGS, loadWords, openPage, S, toast, tr} from "./core.js";
+import {$, api, esc, LANGS, loadWords, S, toast, tr} from "./core.js";
 import {closeSheet, sheet} from "./sheets.js";
 import {openAccounts} from "./accounts.js";
 import {guideAsk} from "./connect.js";
 import {phoneState} from "./remote.js";
 import {loadHome} from "./page.js";
+import {sayFirst} from "./say.js";
 const row=(n,at,t,s)=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n}. ${t}</div><div class="s">${s}</div></div><span class="pill ${n<at?"p-green":n===at?"p-blue":"p-gray"}">${n<at?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;
 export function firstRunView(){if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
   const at=(S.home.ready||[]).length?2:1,ph=phoneState();
@@ -21,7 +22,7 @@ export function openStart(){
       if(!name)return toast(tr("先起个名字"));if(!what)return toast(tr("说一句你想做什么"));
       b.disabled=true;b.textContent=tr("请稍等…");
       try{const r=await api("/api/add",{path:"",name});const text=tr("把这个项目接入 flow（用技能 setup）。")+"\n"+tr("这是一个新项目，还没有代码。我想做的是：{w}",{w:what});
-        await api("/api/say",{p:r.id,text});localStorage.setItem("flow3-pending:"+r.id,JSON.stringify({text,t:Date.now()/1000}));openPage(r.id,"chat")}
+        await sayFirst(r.id,text)}
       catch(e){toast(e.message);b.disabled=false;b.textContent=tr("开始")}}})}
 /* before he picked a language: the one his browser speaks, if the board has it, else English (he can change it in the settings) */
 export async function firstLanguage(){const by={zh:"中文",ja:"日本語",ko:"한국어",es:"Español",fr:"Français",de:"Deutsch"},l=by[(navigator.language||"").slice(0,2).toLowerCase()]||"English";

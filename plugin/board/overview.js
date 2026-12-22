@@ -1,7 +1,7 @@
 /* the overview tab and the chat: the whole state of development on one page, his words and the AI's */
 import {outputTiles} from "./files.js";
-import {$, S, STATE, WIDE, api, ask, bar, effortName, esc, md, modelName, orig, pending, pill, said, toast, tr} from "./core.js";
-import {hsum, mapLegend, workList} from "./structure.js";
+import {$, S, STATE, WIDE, api, ask, bar, effortName, esc, md, modelName, orig, pending, pill, said, toast, tr, ring} from "./core.js";
+import {hsum, mapLegend, taskLegend, workList} from "./structure.js";
 import {closeSheet, sheet, withName} from "./sheets.js";
 import {KINDS, attsHTML, chipHTML, tiles} from "./events.js";
 import {loadChat, loadHome, loadProject, render} from "./page.js";
@@ -43,10 +43,10 @@ export function overviewView(){
       `<div class="s" style="margin-top:8px">${esc(F.line)}</div>${whoLine(F)}</button>`}
   /* ④ the map: what this task changes, lit on the project's module map */
   if((P.modules||[]).length){
-    const mods=F?.modules||[];const c=k=>mods.filter(x=>x.st===k).length;const bad=P.modules.filter(m=>m.state==="broken").length;
+    const mods=F?.modules||[];const bad=P.modules.filter(m=>m.state==="broken").length;
     h+=`<div class="sec"><span>${tr("架构图")}</span><button data-act="tostructure">${tr("在「结构」里看")} ›</button></div>`+
       `<div class="graph" data-graph="overview" data-keep id="g-overview" style="min-height:${S.gh.overview||0}px"><div class="empty">${tr("正在排版…")}</div></div>`+
-      mapLegend(!!mods.length)+`<div class="legend">${mods.length?tr("这件任务要动 {n} 个模块：在改 {a}，改完 {b}，还没动 {c}，有问题 {d}。",{n:mods.length,a:c("在改"),b:c("改完"),c:c("还没动"),d:c("有问题")})+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("有问题的模块 {n} 个。",{n:bad}):""}</div>`}
+      mapLegend(!!mods.length)+`<div class="legend">${mods.length?taskLegend(F)+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("有问题的模块 {n} 个。",{n:bad}):""}</div>`}
   if(P.health?.now)h+=`<div class="group" style="margin-top:12px"><button class="row" data-act="tohealth"><div class="main"><div class="t">${tr("健康")}</div><div class="s">${hsum()}</div></div><span class="chev">›</span></button></div>`;
   if(F&&(F.classes||[]).length)h+=workList(F,true);
   /* ⑤ what changed lately (the task's last lines of progress) */
@@ -65,7 +65,7 @@ export function chatView(){
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
   /* the bar on top (island.js): who the board talks to, that AI's quota, how long the chat is */
   const W=S.with||{},qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null;
-  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),started:W.started,quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,ring:miniRing(tightest(q)[0]?.used),rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
+  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),started:W.started,quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
   if(!S.chat.length)h+=`<div class="msg note">${chatP?tr("在这里直接和 {ai} 聊。它会先读这个项目的指令和记忆；花钱、对外发送、删不回来的事会先问你。",{ai}):tr("在这里直接对 {ai} 说你要做什么。它会自己出方案、做、做代码审查，遇到问题自己找根本原因去修；只有花钱、对外发布、删不回来的事才会问你。",{ai})}</div>`;
   let tools=[],n=0,turn=[];TURNS.length=0;
   /* the end of one AI turn (his next words, or the end while it is not answering): one small copy button under it, like a chat app */
@@ -137,15 +137,11 @@ export function canTable(){const A=S.aiStates||{};const ks=Object.keys(A);if(!ks
   return `<div class="explain" style="margin-top:0">${tr("每家 AI 在看板上能用哪些功能。「没实测」是接上了但这台电脑上没真跑过（例如还没登录；接口接入的，在上面点一次「检测」就算跑过）；「这家不提供」是那家自己没有；「还没做」是看板还没接上。")}</div>`+
     ks.map(k=>`<div class="sec">${esc(A[k].name)}</div><div class="group">`+Object.keys(F).map(f=>`<div class="row"><div class="main"><div class="t" style="font-size:15px">${F[f]}</div>${(A[k].why_not||{})[f]?`<div class="s">${esc(tr(A[k].why_not[f]))}</div>`:""}</div><span style="color:${C[(A[k].can||{})[f]]||"var(--gray)"};flex:none;font-size:14px">${V[(A[k].can||{})[f]]||"—"}</span></div>`).join("")+canAttach(k)+`</div>`).join("")}
 /* quota rings: one per AI, like Claude Code's; each shows the window closest to running out (a paid API: today against his limit) */
-function ring(pct,label){const r=16,c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));const col=pct==null?"var(--gray)":v>=90?"var(--red)":v>=70?"var(--orange)":"var(--blue)";
-  return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="${r}" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="22" cy="22" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle" font-size="11" fill="currentColor">${label}</text></svg>`}
 /* the windows an AI reports, [window, its name]; a paid API has one: today against his limit */
 function windows(u){return (u.today?[[u.today,tr("今天")]]:[[u.five_hour,tr("5 小时")],[u.seven_day,tr("周")],[u.limit,tr("最紧")]]).filter(x=>x[0]&&(u.today||x[0].used!=null))}
 function tightest(u){return windows(u).sort((a,b)=>b[0].used-a[0].used)[0]||[null,""]}
-function miniRing(pct){const r=7,c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));const col=pct==null?"var(--gray)":v>=90?"var(--red)":v>=70?"var(--orange)":"var(--blue)";
-  return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="9" cy="9" r="${r}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 9 9)"/></svg>`}
 function ringOf(u,i){const [w,name]=tightest(u);const p=w?.used;
-  return `<button class="qring" data-quota="${i}" aria-label="${esc(u.name)}">${ring(p,p==null?"—":Math.round(p)+"%")}<span>${esc(u.today?u.name:u.name.replace(/[（(].*/,"").trim())}${u.today?" · API":""}</span><span>${esc(name)}</span></button>`}
+  return `<button class="qring" data-quota="${i}" aria-label="${esc(u.name)}">${ring(p,44,5,p==null?"—":Math.round(p)+"%")}<span>${esc(u.today?u.name:u.name.replace(/[（(].*/,"").trim())}${u.today?" · API":""}</span><span>${esc(name)}</span></button>`}
 export function quotaStrip(){const U=S.usage;if(!U)return "";return `<div class="quota">`+U.map(ringOf).join("")+`</div>`}
 export function openQuota(i){const u=S.usage[i];const ago=t=>{if(!t)return "";const m=Math.round((Date.now()/1000-t)/60);return m<1?tr("刚刚"):m<60?tr("{n} 分钟前",{n:m}):tr("{n} 小时前",{n:Math.round(m/60)})};
   const when=t=>t?new Date((typeof t==="number"?t*1000:Date.parse(t))).toLocaleString([], {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";

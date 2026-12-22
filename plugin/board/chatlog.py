@@ -47,6 +47,14 @@ def log_len(pid):
         return sum(1 for _ in f)
 
 
+def log_unsent(pid, why):
+    """Why his words did not go (a msg). What waits in the queue is tried every minute: the same reason right after itself
+    is not written again."""
+    last = log_read(pid, max(0, log_len(pid) - 1))
+    if not (last and last[-1].get("who") == "error" and last[-1].get("text") == why["text"]):
+        log_append(pid, {"who": "error", **why})
+
+
 STOPPED = {"who": "note", "stopped": True, **msg("已按你的要求停下。")}  # the page knows it by "stopped", not by its words
 
 HANDOVER = ("（这个项目交接给了你：上一个对话结束了，或负责人换了开发的 AI。先读 flow 的规则 ~/.flow3/plugin/RULES.md、"  # not shown to him

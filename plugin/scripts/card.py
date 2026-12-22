@@ -48,7 +48,7 @@ def is_chat(root):
     return flowhome.kind(flowhome.project_at(root)) == "chat"
 
 
-CHAT_READ = ("flow/instructions.md", "flow/memory.md", "flow/about.md")  # what a chat project's AI reads first (plugin/CHAT.md)
+CHAT_READ = tuple(flowhome.CHAT_DOCS[k] for k in ("instructions", "memory", "about"))  # what a chat project's AI reads first (plugin/CHAT.md)
 
 
 def chat_card(root, chat=""):
@@ -72,10 +72,12 @@ def chat_start(root):
     out = [f"[flow: {PLUGIN / 'CHAT.md'}]", (PLUGIN / "CHAT.md").read_text(encoding="utf-8")]
     for rel in CHAT_READ:
         try:
-            text = (Path(root) / rel).read_text(encoding="utf-8").strip()
-        except OSError:
-            text = ""
-        out.append(f"[{rel}]\n" + (text or word("（空的）")))
+            text = (Path(root) / rel).read_text(encoding="utf-8").strip() or word("（空的）")
+        except FileNotFoundError:
+            text = word("（空的）")
+        except (OSError, UnicodeDecodeError):  # never taken for empty: it would be written anew
+            text = word("（这个文件读不出来，不是空的：先告诉负责人，别重写它）")
+        out.append(f"[{rel}]\n" + text)
     return "\n\n".join(out)
 
 
@@ -148,7 +150,7 @@ def status_card(root, chat=""):
             p = t["problem"]
             lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))
         if t["trial"] == "failed":
-            lines.append("  " + word("试验没过：先查清原因并证实，再提新办法（技能 trial）"))
+            lines.append("  " + word("测试没过：先查清是东西错还是测试错，拿出证据再改（技能 test）"))
     return "\n".join(lines)
 
 

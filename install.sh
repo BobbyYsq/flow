@@ -108,6 +108,9 @@ main() {
   if ! moving "$(say "正在装" "setting up")" put_in; then
     tail -20 "$home/install.log"; stop "安装中途出错了。" "The install stopped with an error."
   fi
+  if grep -q '^claude plugin install failed' "$home/install.log"; then
+    say "! 看板装好了，但没能接进 Claude Code：在它里面还用不了 flow。运行 claude update 更新它，再运行一次同一行安装命令。原因写在 $home/install.log" "! The board is set up, but flow could not be added to Claude Code, so it does not work there yet. Run: claude update. Then run this same install line again. The reason is in $home/install.log"
+  fi
   python3 "$home/plugin/install.py" open || stop "看板没有打开。" "The board did not open."
   say "✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。" "✓ Done. flow is open in your browser; from now on click the flow icon on your desktop."
 }

@@ -17,7 +17,7 @@ import words  # a sentence this module writes itself, in his language
 HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated", "trial")
 FOLLOW = ("in-progress", "paused", "stuck", "queued", "awaiting-acceptance", "awaiting-approval", "planning", "done", "stopped")  # the order tasks are listed in: the one being built first, then those he approved in his order
 OPEN = ("planning", "awaiting-approval", "queued", "in-progress", "paused", "stuck", "awaiting-acceptance")  # not done or stopped: how far it got is counted from git whatever stage it is at (a rework waiting its turn keeps its branch)
-TODO, CHANGING, DONE, NEW, BROKEN = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题")  # how far each module got: the page shows them translated
+TODO, CHANGING, DONE, NEW, BROKEN, UNREAD = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题"), reason("读不到")  # how far each module got: the page shows them translated
 
 
 def read(path):
@@ -88,6 +88,12 @@ def queue(value):
     return int(m.group(1)) if m else 0
 
 
+def _faulty(p, why):
+    """A task file that cannot be used as one, as the board lists it: stuck, and why."""
+    return {"id": p.stem, "title": p.stem, "state": "stuck", "line": why, "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-",
+            "checks": 0, "trial": "-", "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []}
+
+
 def tasks(root, lang=None, own=None):
     """Every task, in the order they are worked on (FOLLOW, then `queue:`, then id). turn: its place among the tasks
     being built or waiting their turn (in-progress, stuck, queued: 1 is being built), 0 for the rest. Counted, never judged."""
@@ -98,13 +104,13 @@ def tasks(root, lang=None, own=None):
     for p in sorted(folder.glob("*.md")):
         bad = unreadable(p)
         if bad:  # never left out as if it were no task: the card and the board show it, and why
-            out.append({"id": p.stem, "title": p.stem, "state": "stuck", "line": words.word("读不出这个任务文件（{bad}）：修好它，任务才回到看板上", lang, bad=bad),
-                        "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0, "trial": "-",
-                        "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []})
+            out.append(_faulty(p, words.word("读不出这个任务文件（{bad}）：修好它，任务才回到看板上", lang, bad=bad)))
             continue
         text, src = text_of(root, p.relative_to(root), lang, own)
         h = header(text, HEADER_KEYS)
         if "state" not in h:
+            if any(k in h for k in ("line", "step", "needs-him")):  # a task whose state was left out; a note kept beside the tasks has no header at all
+                out.append(_faulty(p, words.word("这个任务文件缺了 state: 那一行，不知道它做到哪了：让 AI 补上", lang)))
             continue
         own_parts = parts(text, read(p))
         done, total = step(h.get("step"))
@@ -179,9 +185,19 @@ def planned(value):
     return out
 
 
+class Unread(Exception):
+    """The history could not be read (no git, not a repository, damaged): never taken for "nothing there"."""
+
+
 def git(root, *args):
-    r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True,
-                       env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})  # only reads: never takes the lock an AI committing needs
+    """What git says, "" when it says no (1: no such branch). It could not answer at all: Unread, with its reason."""
+    try:
+        r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True,
+                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})  # only reads: never takes the lock an AI committing needs
+    except OSError as e:
+        raise Unread(str(e)) from e
+    if r.returncode not in (0, 1):
+        raise Unread((r.stderr.strip().splitlines() or [f"git: {r.returncode}"])[0][:200])
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -205,15 +221,18 @@ def changed(root, tid):
 def checks_changed(root, tid):
     """The checks (tests, the ruler, their settings: told by name) that were there before this task and that it changed
     or took away: what finds faults must not go soft unseen (his decision 40). A check it added is not listed. None: not known (no
-    branch of the task's name, or its file is not saved yet)."""
-    if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
+    branch of the task's name, its file is not saved yet, or the history cannot be read)."""
+    try:
+        if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
+            return None
+        first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
+        if not first:
+            return None
+        here = git(root, "branch", "--show-current").strip() == tid
+        out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=MD", first[-1], *([] if here else [tid]))
+        return [f for f in out.splitlines() if CHECKS.search(f)]
+    except Unread:
         return None
-    first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
-    if not first:
-        return None
-    here = git(root, "branch", "--show-current").strip() == tid
-    out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=MD", first[-1], *([] if here else [tid]))
-    return [f for f in out.splitlines() if CHECKS.search(f)]
 
 
 def added_cards(root, tid):
@@ -227,31 +246,36 @@ def added_cards(root, tid):
 
 
 def progress(root, tid, h):
-    """How far a task got, per module and per class: {modules: [{id, st}], classes: [{id, st}]}; st is 还没动, 在改
+    """How far a task got, per module and per class: {modules: [{id, st}], classes: [{id, st}], unread: git's reason when
+    the history could not be read, else ""}; st is 还没动, 在改
     (changed, not saved yet), 改完 (saved on the task's branch), 新建 (a class card the branch added) or 有问题 (a module
     card `state: broken`, written by check or fix; a class card's `fits: no` is a structure gap, not progress). Planned ones come first, in the
     header's order; ones changed but not planned follow. Counted from git and the cards, never written by hand."""
     mods, cls = planned(h.get("modules", "")), planned(h.get("classes", ""))
-    st_m, st_c = {}, {}
+    st_m, st_c, unread = {}, {}, ""
     if h.get("state") in OPEN:
-        saved, unsaved = changed(root, tid)
-        if saved or unsaved:
-            files = sorted(saved | unsaved)
-            own_m, own_c = health_cards.owners_of(root, files)
-            for f in files:
-                st = CHANGING if f in unsaved else DONE
-                for m in own_m.get(f, ()):
-                    st_m[m] = CHANGING if CHANGING in (st, st_m.get(m)) else st
-                for c in own_c.get(f, ()):
-                    st_c[c] = CHANGING if CHANGING in (st, st_c.get(c)) else st
-        for c in added_cards(root, tid):
-            if st_c.get(c) != CHANGING:
-                st_c[c] = NEW
+        try:
+            saved, unsaved = changed(root, tid)
+            if saved or unsaved:
+                files = sorted(saved | unsaved)
+                own_m, own_c = health_cards.owners_of(root, files)
+                for f in files:
+                    st = CHANGING if f in unsaved else DONE
+                    for m in own_m.get(f, ()):
+                        st_m[m] = CHANGING if CHANGING in (st, st_m.get(m)) else st
+                    for c in own_c.get(f, ()):
+                        st_c[c] = CHANGING if CHANGING in (st, st_c.get(c)) else st
+            for c in added_cards(root, tid):
+                if st_c.get(c) != CHANGING:
+                    st_c[c] = NEW
+        except (Unread, ValueError) as e:  # ValueError: a card with letters that cannot be read
+            unread = str(e)
+            st_m, st_c = dict.fromkeys(mods, UNREAD), dict.fromkeys(cls, UNREAD)
     broken_m = {m for m in mods + list(st_m) if header(read(Path(root) / "flow" / "map" / f"{m}.md")).get("state") == "broken"}
     def rows(plan, st, broken):
         ids = plan + [x for x in sorted(st) if x not in plan]
         return [{"id": x, "st": BROKEN if x in broken else st.get(x, TODO)} for x in ids]
-    return {"modules": rows(mods, st_m, broken_m), "classes": rows(cls, st_c, set())}  # a class is not broken itself: code breaks in modules; fits: no is a structure gap from map, not this task's state
+    return {"modules": rows(mods, st_m, broken_m), "classes": rows(cls, st_c, set()), "unread": unread}  # a class is not broken itself: code breaks in modules; fits: no is a structure gap from map, not this task's state
 
 
 def task(root, tid, lang=None, own=None):
@@ -268,6 +292,11 @@ def cards(root, sub, keys, lang=None, own=None):
     if not folder.is_dir():
         return out
     for p in sorted(folder.glob("*.md")):
+        bad = unreadable(p)
+        if bad:  # said on the card itself, never shown as an empty one
+            why = words.word("读不出这张卡（{bad}）：修好它", lang, bad=bad)
+            out.append({**dict.fromkeys(keys, ""), "id": p.stem, "title": p.stem, "src": "", **{k: why for k in ("does", "is", "gap") if k in keys}, **({"state": "broken"} if "state" in keys else {"fits": "no"})})
+            continue
         text, src = text_of(root, p.relative_to(root), lang, own)
         h = header(text)
         item = {"id": p.stem, "title": h.get("_title") or p.stem, "src": src}
@@ -317,9 +346,12 @@ def version(root):
     work = ""  # a task being built changes what the board shows with every commit and every changed file
     for p in (folder / "tasks").glob("*.md") if (folder / "tasks").is_dir() else ():
         if header(read(p), ("state",)).get("state") in OPEN:
-            work += git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{p.stem}").strip()
-            if git(root, "branch", "--show-current").strip() == p.stem:
-                work += git(root, "status", "--porcelain", "--untracked-files=all")
+            try:
+                work += git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{p.stem}").strip()
+                if git(root, "branch", "--show-current").strip() == p.stem:
+                    work += git(root, "status", "--porcelain", "--untracked-files=all")
+            except Unread as e:
+                work += str(e)
     return f"{newest:.3f}-{count}-{zlib.crc32(work.encode()):x}"
 
 

@@ -58,10 +58,15 @@ class Tool:
         """One chat of that list by its full or short id; None when it is not there."""
         return next((a for a in rows or [] if key and key in (a["sid"], a["short"])), None)
 
-    def send(self, root, sid, cmd, now):
+    def afar(self):
+        """Its background program was started from a remote session and so keeps a login of its own there: what "signed
+        in" means on this computer's desktop, where the board runs, is then not what its chats use."""
+        return False
+
+    def send(self, root, sid, cmd, now, signed=False):
         """His words: cmd is the entry's chat_new (no sid) or chat_resume (sid, the full id) filled in by the caller; now:
         the chat's state as the caller just asked it (never working, open or background: the caller stops those first,
-        with his yes). Returns (the chat's full id to keep, or None; a msg for him, or None)."""
+        with his yes); signed: he is signed in to it on this computer's desktop. Returns (the chat's full id to keep, or None; a msg for him, or None)."""
         raise NotImplementedError(self.name)
 
     def stop(self, sid):

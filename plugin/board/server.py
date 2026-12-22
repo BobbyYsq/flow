@@ -408,8 +408,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"said": None})
             if do == "install":
                 return self.send(200, {"said": remote.install()})
-            if do in ("login", "https"):
-                remote.login() if do == "login" else remote.allow_https(PORT)
+            if do in ("login", "https", "wake"):
+                {"login": remote.login, "https": lambda: remote.allow_https(PORT), "wake": remote.wake}[do]()
                 return self.send(200, {"said": None})
             return self.send(400, {"error": "unknown"})
         if url.path == "/api/web":  # 产品网页: this project's own web product handed on to his devices (Tailscale serve), or stopped

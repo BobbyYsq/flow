@@ -1,9 +1,10 @@
 /* sheets: a stack of pages in one sheet, as in iOS (settings, a task, a module, a class, a document) */
-import {$, HC, MSTATE, S, WIDE, api, ask, bar, effortName, esc, healthKv, hpill, loadWords, md, modelName, myLang, openPage, orig, pill, said, toast, tr, LANGS} from "./core.js";
+import {$, HC, MSTATE, S, WIDE, api, ask, bar, esc, healthKv, hpill, loadWords, md, modelName, myLang, openPage, orig, pill, said, toast, tr, LANGS} from "./core.js";
 import {OPEN, adoptChat, canTable} from "./overview.js";
 import {dropFull, linkText, openPaid, workList} from "./structure.js";
 import {setTab} from "./events.js";
-import {sayTo, sayWhy} from "./say.js";
+import {sayFirst, sayTo, sayWhy} from "./say.js";
+import {bindRoles, rolePick, withAIs} from "./roles.js";
 import {openBackup} from "./backup.js";
 import {loadHome, loadProject, removeProject, render} from "./page.js";
 
@@ -171,8 +172,7 @@ export function openAdd(){
       try{const r=await api("/api/add",mode==="old"?{path:$("#addpath",sh).value}:{path:"",name:$("#addname",sh).value,kind});
         if(mode==="new"&&kind){openPage(r.id,"overview");return}  /* a chat project has nothing to set up: its page at once */
         const text=tr("把这个项目接入 flow（用技能 setup）。");  /* said for him the same way he says anything: kept until the chat shows it */
-        await api("/api/say",{p:r.id,text});localStorage.setItem("flow3-pending:"+r.id,JSON.stringify({text,t:Date.now()/1000}));
-        openPage(r.id,"chat")}
+        await sayFirst(r.id,text)}
       catch(err){toast(err.message);e.target.disabled=false;e.target.textContent=tr("添加")}}})}
 export function openSettings(replace){
   const lang=S.home?.settings?.language||myLang();
@@ -185,44 +185,15 @@ export function openSettings(replace){
   <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${esc(S.home?.update?.version||"")}${S.home?.update?.latest?" · "+tr(S.home.update.back?"要换回 {v}":"有新版 {v}",{v:esc(S.home.update.latest)}):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
     const set=v=>switchLanguage(v);
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
-/* why a role was not switched: the AI is answering, or the AI or model cannot run here */
-function roleWhy(r,why){return r==="busy"?tr("AI 还在做上一件事。等它做完，或先点红色按钮停下，再换。"):r==="unavailable"?aiWhy(why):sayWhy(r)}
-function aiWhy(why){return why==="not installed"?tr("这台电脑上没装它。"):why==="not logged in"?tr("还没登录。"):why==="model not offered"?tr("你的账号现在不能用这个模型。"):why||""}
 /* "AI · model", the AI's name left out when the model's name already starts with it (Claude Opus 5.5, not Claude · Claude Opus 5.5) */
 export const withName=(ai,m)=>{const n=m?modelName(m):tr("它自己的默认模型");return m&&n.split(" ")[0]===String(ai).split(" ")[0]?n:ai+" · "+n};
 /* the project's settings. Each role: which AI (only one that can run here: installed, signed in), which of the models
    that AI offers his account (each with its last probe and 「测一下」), which effort that model takes. What each AI can
    do is asked when the page opens (/api/ais), and once more after a probe. */
-export async function openPSettings(replace){
-  if(!S.aiStates||!replace){const wait=replace?null:sheet(tr("项目设置"),`<div class="empty">${tr("正在查每家 AI 能不能用…")}</div>`);
-    try{S.aiStates=(await api("/api/ais")).ais}catch(e){S.aiStates={}}
-    /* he may have closed it or opened something else while the AIs were asked: then draw nothing */
-    if(wait&&SH.stack[SH.stack.length-1]?.el!==wait)return;replace=true}
-  const P=S.proj;const R=P.roles||{developer:P.ai,checker:""};const M=P.models||{};const E=P.efforts||{};const AS=S.aiStates||{};
-  const state=a=>!a?"":a.paid?(a.logged_in?tr("已填密钥 · 按量付费"):tr("未填密钥：在看板设置 → AI 账号里填")):!a.installed?tr("未安装"):a.logged_in===false?tr("未登录：在看板设置 → AI 账号里登录"):
-    [tr("已安装"),a.logged_in?tr("已登录"):"",a.version?tr("版本 {v}",{v:esc(a.version)}):""].filter(Boolean).join(" · ")+(a.old?" · "+tr("版本过旧（最新 {v}），新模型可能列不出来：在终端里更新它",{v:esc(a.latest)}):"");
-  const ok=a=>a&&a.installed&&a.logged_in!==false;
-  const probeOf=(a,m,e)=>(a?.probes||{})[`${m}|${e}`];
-  const pillOf=p=>!p?`<span class="pill p-gray">${tr("未检测")}</span>`:p.s==="ok"?`<span class="pill p-green">${tr("可用")}</span>`:p.s==="busy"?`<span class="pill p-orange">${tr("服务繁忙")}</span>`:`<span class="pill p-red">${tr("不可用")}</span>`;
-  const pick=(role,title,explain)=>{const cur=R[role],a=AS[cur]||{};const m=M[role]||"",e=E[role]||"";const D=a.default||{};
-    let h=`<div class="sec">${title}</div><div class="explain" style="margin-top:0">${explain}</div><div class="group">`+
-      Object.entries(P.ais||{}).map(([k,t])=>{const st=AS[k];const can=ok(st)||k===cur;
-        return `<button class="row" data-role="${role}" data-ai="${k}"${can?"":" disabled style=\"opacity:.45\""}><div class="main"><div class="t">${esc(t)}</div><div class="s" style="overflow-wrap:anywhere">${state(st)}</div></div>${cur===k?'<span style="color:var(--blue)">✓</span>':""}</button>`}).join("")+`</div>`;
-    if(a.has_models&&ok(a)){const ms=a.models||[];
-      h+=`<div class="explain" style="margin:10px 20px 6px">${a.paid?tr("{ai} 用哪个模型。列的是这家现在对你的密钥开放的；点「检测」会真发一句很短的话，会花一点钱，算在你设的每天上限里。",{ai:esc(a.name)})+(ms.length?"":" "+tr("这次这家没列出模型（没有回应，或密钥不对）：先用默认，或过一会儿再打开这一页。")):tr("{ai} 用哪个模型。列的是你的账号现在能用的；点「检测」会真发一句很短的话（用订阅额度，不花钱）。",{ai:esc(a.name)})}</div><div class="group">`+
-        `<button class="row" data-model="${role}" data-name=""><div class="main"><div class="t">${D.model?tr("{m} · 默认",{m:esc(modelName(D.model))}):tr("默认（它自己选）")}</div>${D.model?`<div class="s">${tr("不选的话就用它；它变了这里跟着变")}</div>`:""}</div>${!m?'<span style="color:var(--blue)">✓</span>':""}</button>`+
-        ms.map(x=>{const p=probeOf(a,x.id,m===x.id?e:"");return `<div class="row" style="padding-right:12px"><button class="main" style="text-align:left" data-model="${role}" data-name="${esc(x.id)}"><div class="t" style="overflow-wrap:anywhere">${esc(modelName(x.id))}</div>${modelName(x.id)!==x.id?`<div class="s" style="overflow-wrap:anywhere">${esc(x.id)}</div>`:""}${p&&p.s!=="ok"&&p.why?`<div class="s" style="overflow-wrap:anywhere">${esc(p.why)}</div>`:""}</button>${pillOf(p)}<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-probe="${role}" data-name="${esc(x.id)}">${tr("检测")}</button>${m===x.id?'<span style="color:var(--blue)">✓</span>':""}</div>`}).join("")+`</div>`;
-      const lv=(ms.find(x=>x.id===m)||{}).efforts||a.efforts||[];const de=m?(ms.find(x=>x.id===m)||{}).default_effort:D.effort;
-      if(lv.length)h+=`<div class="explain" style="margin:10px 20px 6px">${tr("强度：越高想得越深、越慢，也越费额度。")}</div><div class="filters" style="flex-wrap:wrap;padding:0 16px">`+
-        [""].concat(lv).map(x=>`<button class="fchip${e===x?" on":""}" data-effort="${role}" data-name="${esc(x)}">${x?effortName(x):de?tr("{e} · 默认",{e:effortName(de)}):tr("默认")}</button>`).join("")+`</div>`;
-      else h+=`<div class="explain" style="margin:10px 20px 6px">${tr("强度：这家不提供，用它自己的默认。")}</div>`}
-    return h};
-  const set=async(role,ai,model,effort,said)=>{try{let r=await api("/api/role",{p:S.pid,role,ai,model,effort});
-    if(r.result==="open"||r.result==="background"){if(!await ask(r.result==="open"?tr("现在的对话正在你的终端里开着。换开发会把终端里的它关掉（内容都在，换回来还能接着说）。要换吗？"):tr("现在的对话在后台还有事在跑。换开发会先停掉这些事。要换吗？"),tr("换")))return;
-      r=await api("/api/role",{p:S.pid,role,ai,model,effort,take:true})}
-    if(r.result!=="ok")return toast(r.result==="open"||r.result==="background"?tr("没停下来，还在占着：在终端里关掉它，或等后台的事做完"):roleWhy(r.result,r.why));await loadProject();openPSettings(true);toast(said)}catch(e){toast(e.message)}};
-  sheet(tr("项目设置"),pick("developer",tr("谁来开发"),tr("和你对话、出方案、写代码的 AI。一家的额度用完了，就换另一家：它会先读项目文件，从任务记录里接着做。"))+
-  pick("checker",tr("谁来做代码审查"),tr("做完以后只读不改、做代码审查的 AI。和开发的不是同一家，更容易看出问题。"))+`
+export function openPSettings(again){return withAIs(tr("项目设置"),psettings,again)}
+function psettings(){const P=S.proj,again=()=>openPSettings(true);
+  sheet(tr("项目设置"),rolePick("developer",tr("谁来开发"),tr("和你对话、出方案、写代码的 AI。一家的额度用完了，就换另一家：它会先读项目文件，从任务记录里接着做。"))+
+  rolePick("checker",tr("谁来做代码审查"),tr("做完以后只读不改、做代码审查的 AI。和开发的不是同一家，更容易看出问题。"))+`
   <div class="sec">${tr("位置")}</div><div class="explain" style="margin-top:0;overflow-wrap:anywhere">${esc(P.path)}</div>
   <button class="btn plain" id="pbackup">${tr("备份到别处（可选）")}</button><button class="btn danger" id="premove">${tr("从看板上移除（不删任何文件）")}</button>
   <details class="more" id="pcan"><summary><div class="sec"><span>${tr("功能对照表")}</span><span class="chev">›</span></div></summary>${canTable()}</details>
@@ -231,26 +202,14 @@ export async function openPSettings(replace){
   <div class="group"><div class="row"><input class="field" id="webport" type="number" min="1" max="65535" inputmode="numeric" value="${esc(P.web?.port||"")}" placeholder="8787" autocomplete="off"></div></div><button class="btn" id="websave">${tr("保存")}</button>
   <div class="sec">${tr("项目程序要用的密钥")}</div><div class="explain" style="margin-top:0">${tr("跟选哪家 AI 来开发无关。只有这个项目自己的程序要用付费 AI 接口时才需要，比如你在做一个会调用 AI 的 App。打开哪一条，看板就把那把密钥写进这个项目的密钥文件 {f}（只有你能读，不在项目文件夹里），程序不管是 AI 运行还是你自己打开，都从那里读；开发的 AI 不会拿它去登录。用了会花那家的钱；flow 数不到程序用了多少，你设的每天上限管不到它。这里的密钥和「看板设置 → AI 账号」里的是同一份，在哪边加都行。",{f:esc(P.key_file||"")})}</div>
   <div class="group">${(P.keys||[]).map(e=>`<label class="row"><div class="main"><div class="t">${esc(e.name)}</div><div class="s">${tr("程序用这个名字读它：{n}",{n:esc(e.env)})}</div></div><input type="checkbox" class="sw" data-pk="${esc(e.id)}"${(P.project_keys||[]).includes(e.id)?" checked":""}></label>`).join("")}<button class="row" id="pkadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div></details>`,sh=>{
-    const nameOf=k=>(P.ais||{})[k]||k,roleName=r=>r==="developer"?tr("开发"):tr("代码审查");
-    sh.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>{const role=b.dataset.role,ai=b.dataset.ai;if(R[role]===ai)return;
-      set(role,ai,"","",tr("{r}改成 {v}",{r:roleName(role),v:nameOf(ai)}))});
-    sh.querySelectorAll("[data-model]").forEach(b=>b.onclick=()=>{const role=b.dataset.model,m=b.dataset.name;if((M[role]||"")===m)return;
-      const lv=(((AS[R[role]]||{}).models||[]).find(x=>x.id===m)||{}).efforts||[];const e=lv.includes(E[role])?E[role]:"";
-      set(role,R[role],m,e,tr("{r}用 {v}",{r:roleName(role),v:nameOf(R[role])+" · "+(m||tr("默认"))}))});
-    sh.querySelectorAll("[data-effort]").forEach(b=>b.onclick=()=>{const role=b.dataset.effort,e=b.dataset.name;if((E[role]||"")===e)return;
-      set(role,R[role],M[role]||"",e,tr("强度：{v}",{v:e?effortName(e):tr("默认")}))});
-    sh.querySelectorAll("[data-probe]").forEach(b=>b.onclick=async()=>{const role=b.dataset.probe,m=b.dataset.name,ai=R[role];
-      b.disabled=true;b.textContent=tr("检测中…");try{const r=await api("/api/probe",{ai,model:m,effort:M[role]===m?(E[role]||""):""});
-        if(r.s==="refused"){openPSettings(true);return toast(said(r.said))}  /* not started (his daily limit, Codex near its line): says why, the model keeps its last result */
-        ((S.aiStates[ai]||{}).probes||(S.aiStates[ai].probes={}))[`${m}|${M[role]===m?(E[role]||""):""}`]=r;openPSettings(true);
-        toast(r.s==="ok"?tr("{m} 可用（{s} 秒）",{m,s:(r.ms/1000).toFixed(1)}):r.s==="busy"?tr("{m} 服务繁忙，过一会儿再试",{m}):tr("{m} 不可用",{m}))}catch(e){toast(e.message);openPSettings(true)}});
+    bindRoles(sh,again);
     sh.querySelectorAll("[data-pk]").forEach(c=>c.onchange=async()=>{const on=c.checked,e=(P.keys||[]).find(x=>x.id===c.dataset.pk)||{};
       try{await api("/api/projectkey",{p:S.pid,id:c.dataset.pk,on});await loadProject();toast(on?tr("这个项目的程序能用 {n} 了",{n:e.name}):tr("这个项目的程序不再拿到 {n}",{n:e.name}))}catch(err){c.checked=!on;toast(err.message)}});
     $("#websave",sh).onclick=async()=>{const b=$("#websave",sh),was=b.textContent;b.disabled=true;b.textContent=tr("打开，再从手机的地址试一次…");
       try{const r=await api("/api/web",{p:S.pid,port:Number($("#webport",sh).value||0)});await loadProject();
         if(r.said){  /* handed on, but his phone would not see the page: said now, with the way out, not when he stands there with the phone */
           if(await ask(said(r.said)+"\n"+tr("要让 AI 去查、去修吗？"),tr("让 AI 去修"))){const x=await sayTo(tr("产品网页从手机打不开：{u}。flow 试出来的原因：{w} 请查清楚、修好，再用这个网址自己打开一次。",{u:r.url,w:said(r.said)}));toast(x==="ok"||x==="queued"?tr("已交给 AI，去「对话」里看。"):x==="declined"?tr("没发"):sayWhy(x))}}
-        else toast(r.result==="ok"?(r.url?tr("已打开，从手机的地址试过了：{u}",{u:r.url}):tr("已关掉")):tr("没打开：{w}",{w:r.why}))}catch(e){toast(e.message)}b.disabled=false;b.textContent=was};
-    $("#pkadd",sh).onclick=()=>openPaid("",async()=>{await loadProject();openPSettings(true)});
+        else toast(r.result==="ok"?(r.url?tr("已打开，从手机的地址试过了：{u}",{u:r.url}):tr("已关掉")):tr("没打开：{w}",{w:said(r.why)}))}catch(e){toast(e.message)}b.disabled=false;b.textContent=was};
+    $("#pkadd",sh).onclick=()=>openPaid("",async()=>{await loadProject();again()});
     $("#pbackup",sh).onclick=openBackup;
     $("#premove",sh).onclick=async()=>{const id=S.pid;closeSheet();await removeProject(id)}},{replace:true})}

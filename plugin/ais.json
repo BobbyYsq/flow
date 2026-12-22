@@ -69,7 +69,7 @@
     "auth",
     "status"
    ],
-   "ok": "\"loggedIn\": true"
+   "ok": "\"loggedIn\": true", "no": "\"loggedIn\": false"
   },
   "settings": {
    "worktree": {
@@ -169,7 +169,7 @@
     "login",
     "status"
    ],
-   "ok": "Logged in"
+   "ok": "Logged in", "no": "Not logged in"
   },
   "models_cmd": {
    "cmd": [
@@ -251,7 +251,8 @@
     "agy",
     "models"
    ],
-   "ok": ""
+   "ok": "",
+   "no": "Please sign in"
   },
   "models_cmd": {
    "cmd": [

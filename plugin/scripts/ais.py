@@ -216,10 +216,18 @@ def entry_name(e):
 VENDORS = [k for k in store.load(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
 
 
+READY = HOME / "ready.json"  # the AIs that answered when he set them up, in that order (module ais-setup writes it)
+
+
+def programs():
+    """The programs his own AIs run as: {command: name}, in ais.json's order."""
+    return {e["chat_new"][0]: e["name"] for e in map(entries().get, VENDORS) if e and e.get("chat_new")}
+
+
 def ready():
     """The AIs that answered a real question when he set them up (ready.json, module ais-setup), in that order."""
     known = entries()
-    return [k for k in store.load(HOME / "ready.json", []) if k in known]
+    return [k for k in store.load(READY, []) if k in known]
 
 
 def with_defaults(roles):

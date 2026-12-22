@@ -27,6 +27,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
+import ais  # noqa: E402
 import flowhome  # noqa: E402
 import keeper  # noqa: E402
 import shortcut  # noqa: E402
@@ -41,6 +42,7 @@ PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 UNIT = Path.home() / ".config" / "systemd" / "user" / "flow3-board.service"
 SKILL_DIRS = {"codex": Path.home() / ".agents" / "skills", "antigravity": Path.home() / ".gemini" / "skills"}  # a folder the Antigravity CLI reads (antigravity.google/docs/skills)
 MARKET = "flow3"
+NOT_IN_CLAUDE = "claude plugin install failed: "  # tools/public/install.sh and install.ps1 look for this line and tell him
 
 
 def sh(*cmd):
@@ -80,8 +82,10 @@ def claude_install():
     sh("claude", "plugin", "marketplace", "update", MARKET)
     code, out = sh("claude", "plugin", "install", f"flow@{MARKET}")
     if code != 0 and "already" not in out.lower():
-        return "claude plugin install failed: " + out[-300:]
-    sh("claude", "plugin", "update", f"flow@{MARKET}")
+        return NOT_IN_CLAUDE + out[-300:]
+    code, out = sh("claude", "plugin", "update", f"flow@{MARKET}")
+    if code != 0:
+        return NOT_IN_CLAUDE + out[-300:]
     return "claude: flow@" + MARKET
 
 
@@ -163,7 +167,7 @@ def board_service():
     system does it for one user's own program."""
     run = [lasting_python(), *keeper.command()]
     path = os.pathsep.join(dict.fromkeys(
-        [str(Path(shutil.which(x)).parent) for x in ("claude", "codex", "agy", "copilot", "grok", "git", "python3") if shutil.which(x)]
+        [str(Path(shutil.which(x)).parent) for x in (*ais.programs(), "git", "python3") if shutil.which(x)]
         + ([] if os.name == "nt" else ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])))
     if sys.platform == "darwin":
         words = "".join(f"<string>{x}</string>" for x in run)

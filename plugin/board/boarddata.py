@@ -4,6 +4,7 @@ what switching language leaves untranslated (language_preview), and the version 
 Module board-data; module board-server (server.py) is the network side."""
 import re
 import threading
+import time
 from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
@@ -116,7 +117,7 @@ def summary(p, rows):
             "keys": [{"id": e["id"], "name": ais.entry_name(e), "env": ais.env_name(e)}
                      for e in ais.paid() if not ais.is_plan(e)],
             "key_file": flowhome.tilde(ais_keys.project_file(p["id"])),
-            "flow": (Path(p["path"]) / "flow").is_dir(), "language": langs(p)[1],
+            "flow": (Path(p["path"]) / "flow").is_dir(), "gone": not Path(p["path"]).is_dir(), "language": langs(p)[1],
             "release": flowfiles.release(p["path"]),
             "translating": session(p["id"]).get("translating") == langs(p)[0],
             "kind": flowhome.kind(p), "last": last_chat(p)}
@@ -141,6 +142,7 @@ def ai_states():
                   "paid": ais.metered(v), "has_models": bool(v.get("model_arg")), "efforts": v.get("efforts", []),
                   # each model with the effort it runs at when he picks none; default: what runs when he picks no model (ais_models.defaults: the board names it)
                   "models": [{**x, "default_effort": ais_models.defaults(k, x["id"])[1]} for x in ais_models.model_list(k)] if a["installed"] and a["logged_in"] is not False else [],
+                  "unlisted": ais_models.unlisted(k),
                   "default": dict(zip(("model", "effort"), ais_models.defaults(k))) if a["installed"] and a["logged_in"] is not False else {"model": "", "effort": ""},
                   "probes": ais_models.probes(k), "can": ais_models.can(k, v), "why_not": ais_models.why_not(v),
                   "reads": v.get("reads", ["text"])}
@@ -148,9 +150,11 @@ def ai_states():
         t = threading.Thread(target=one, args=(k, v))
         t.start()
         threads.append(t)
+    end = time.time() + 60
     for t in threads:
-        t.join(60)
-    return out
+        t.join(max(0, end - time.time()))
+    late = {"late": True, "installed": False, "logged_in": None}  # not answered in a minute: still listed, and said
+    return {k: out.get(k) or {"name": v["name"], **late} for k, v in ais.entries().items()}
 
 
 def skills():

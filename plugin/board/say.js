@@ -1,6 +1,6 @@
 /* his words to the project's chat from anywhere on the board (the chat page, a task, a document's 「翻成别的语言」): one
    way in, so every place sends and explains the same */
-import {S, api, ask, tr} from "./core.js";
+import {S, api, ask, openPage, pending, tr} from "./core.js";
 
 /* the one way his words reach the chat, from the chat page or a task: when he has the chat open in his terminal, or it
    still has work running in the background, he is asked first (like "use here" in a messaging app open in two places) */
@@ -19,3 +19,5 @@ export function sayWhy(r){
   if(r==="unsent")return tr("没发出去，原因写在对话里。");
   if(r==="open"||r==="background")return tr("没停下来，还在占着：在终端里关掉它，或等后台的事做完");
   return tr("没成：")+r}
+/* the first words to a project just added, and on to its chat: kept until the chat shows them */
+export async function sayFirst(pid,text){await api("/api/say",{p:pid,text});pending.set({text,t:Date.now()/1000},pid);openPage(pid,"chat")}

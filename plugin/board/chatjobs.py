@@ -15,7 +15,7 @@ def watch():
     together, conversation.deliver); a handover he agreed to in the chat (asked for by it, scripts/handover.py), carried out once nothing holds
     that chat (its turn is over and he does not have it open in his terminal); and a translation the board sent, which
     is over when that turn is. Lines Claude would not take wait a minute before the next try (the reason is a line in
-    the chat each time)."""
+    the chat, chatlog.log_unsent)."""
     wait = {}
     while True:
         time.sleep(3)

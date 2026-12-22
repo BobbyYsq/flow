@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import ais
 import ais_setup
 import flowhome
 import words
@@ -17,7 +18,11 @@ from flowhome import HOME
 from msg import msg
 
 PROGRAM = ("plugin", "plugin.old", "before", "before.now", "before.now.new", "python", "bin", ".claude-plugin")  # flow itself, and its copy of his settings from before an update; the rest of HOME is his: settings, keys, attachments
-USED = {"git": "Git", "claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "copilot": "GitHub Copilot", "grok": "Grok", "tailscale": "Tailscale"}
+
+
+def used():
+    """The programs flow uses and leaves here: {command: name}."""
+    return {"git": "Git", **ais.programs(), "tailscale": "Tailscale"}
 
 
 def _projects_inside():
@@ -46,7 +51,7 @@ def about():
     """What the page says before he decides."""
     ais_setup.find_programs()
     return {"projects": [flowhome.tilde(p["path"]) for p in flowhome.projects() if p.get("path")], "home": flowhome.tilde(HOME),
-            "programs": [name for cmd, name in USED.items() if shutil.which(cmd)], "command": command(True), "whole": not _projects_inside(), "stuck": stuck()}
+            "programs": [name for cmd, name in used().items() if shutil.which(cmd)], "command": command(True), "whole": not _projects_inside(), "stuck": stuck()}
 
 
 def start(everything, quiet):

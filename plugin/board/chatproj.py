@@ -27,7 +27,7 @@ from boarddata import summary  # noqa: E402
 from home import project, safe_name  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
-DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}
+DOCS = flowhome.CHAT_DOCS
 FILES = "files"
 
 

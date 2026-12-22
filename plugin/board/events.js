@@ -9,6 +9,7 @@ import {SH, closeSheet, openAdd, openCls, openMod, openPSettings, openSettings, 
 import {openRemote, phoneLater} from "./remote.js";
 import {openAccounts} from "./accounts.js";
 import {toggleIsland} from "./island.js";
+import {openModel} from "./roles.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {openUpdate, rulerBack, seenUpdate} from "./update.js";
 import {setGuide} from "./connect.js";
@@ -40,7 +41,7 @@ export function setTab(k){if(SH.stack.length)return closeSheet().then(()=>setTab
    page has made (none after a reload: then going back leaves the project, as before) */
 function go(){if(location.hash!==addr())history.pushState({sd:0,n:(history.state?.n||0)+1},"",addr());render()}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,island:toggleIsland,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+  chatinfo:openChatInfo,model:openModel,island:toggleIsland,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
@@ -116,7 +117,7 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
   box.hidden=false;placeSlash()}
 /* just above the composer card and as wide as it, within the space visible above it (the page follows the visible
    area while typing: #app's own box), so the list scrolls inside and the composer stays where it is */
-function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".island")||$(".nav");if(!box||box.hidden||!c||!app)return;
+function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".isle")||$(".nav");if(!box||box.hidden||!c||!app)return;
   const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().bottom:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
 /* 「＋」 opens the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do; a
@@ -203,7 +204,7 @@ async function handOver(){
   if(!await ask(tr("交接给一个新对话？它会先读项目文件，接着做没做完的任务；这个对话的内容都留着。"),tr("交接")))return;
   try{let r=await api("/api/handover",{p:S.pid});
     if(r.result==="open"||r.result==="background"){if(!await ask(r.result==="open"?tr("这个对话正在你的终端里开着。交接会把终端里的它关掉（内容都在）。要交接吗？"):tr("它在后台还有事在跑。交接会先停掉这些事。要交接吗？"),tr("交接")))return;r=await api("/api/handover",{p:S.pid,take:true})}
-    if(r.result==="unsent")await loadChat(true);
+    if(r.result==="unsent"){closeSheet();await loadChat(true)}
     if(r.result!=="ok")return toast(sayWhy(r.result));
     closeSheet();await loadChat(true);toast(tr("已交接，新对话正在接手"))}catch(e){toast(e.message)}}
 async function stopAI(){try{const r=await api("/api/stop",{p:S.pid});toast(r.result==="not stopped"?tr("没停下来：Claude 还在做。过一会儿再点一次，或在终端里停它"):tr("正在停下…"))}catch(e){toast(e.message)}}

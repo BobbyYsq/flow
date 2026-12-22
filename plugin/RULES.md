@@ -67,7 +67,7 @@ step: <n>/<total>
 ai: <vendor/model working on it>
 checks: <how many checks of built work this task has had: 0, 1; skill `check` writes it>
 health-checks: <how many times an independent AI looked at the health of the modules it changed: 0, 1; skill `health` writes it>
-trial: <- | running | failed (did not pass, cause not proven) | cause (did not pass, cause proven) | passed; skill `trial` writes it>
+trial: <- | running | failed (did not pass, cause not proven) | cause (did not pass, cause proven) | passed; skill `test` writes it>
 chat: <the status card's "This chat" value, then the chat's name if it has one>
 modules: <module ids the 设计 means to change, e.g. ais, turns; or ->
 classes: <class ids it means to change or create, a new one with what it derives from, e.g. task-file, queued-line (new, derives from record); or ->
@@ -100,7 +100,7 @@ the owner asks for something bigger than one small change
 | The owner says yes to a plan waiting for a yes (go, yes, do it, 做, 好, 可以, 开始). Only a plan in `awaiting-approval` takes a yes: the same words answering a question are an answer, not a go | `do` |
 | The owner says to stop, pause or hold a task (stop, pause, wait, 停, 暂停): at once header `state: paused`, `needs-him:` saying "go on" continues, one line in 进度 with the owner's words, commit; then change nothing in the project for it and start no queued task, whoever you are, after a compaction, a handover or a switch of AI too, until the owner says plainly to go on with it (go on, continue that task, 接着做, or the board's Go on button, which writes that). Answering questions meanwhile is not going on | none: write the header, then only answer |
 | Something already built is wrong: a bug, an error, a failing command or test, a fault on the health page, a check of built work did not pass (after the owner tried a handed-back task: the row above) | `fix`: it finds the cause first; outside an approved plan it then writes a short plan and waits for the yes |
-| The owner asks to test or try an approach before it is built (test it, try it first, see if it works; 测试一下、先试试), or you want to prove an approach works before planning it. A test that writes anything new or uses more than a few minutes of quota waits for the owner's yes to its plan, like any change | `trial` |
+| Something must be proven to work: a whole new feature, a changed way of working for AIs, approaches compared, a result that decides what is installed; or the owner asks to try it before it is built (测试一下、先试试). Not small changes | `test` |
 | Fresh eyes are worth it (your judgment): usually before handing back a task that changed more than one place, a risky change; or the owner asks for a check. **Built work is checked at most once per task, whoever asks** (header `checks:`): not passed → fix what it found → hand back, saying what it found, what was fixed and that it was not checked again. Never a second check because the first failed or because you think it worth it; another only when the owner says so after the first (the owner's words in 进度). A plan is checked only when the owner asks for a check of it, once per time asked. This row is the only place this is written | `check` |
 | A task that changed code is about to be handed back; an official release is next; or the owner asks whether the project is healthy. Once per task, by itself, without asking; what it finds is repaired and not looked at again until the next task that touches it or the next release. It asks whether modules are healthy; `check` asks whether the work is right | `health` |
 | All steps built (and what the check found fixed, if you ran one) | `done` |
@@ -132,8 +132,8 @@ Not a situation: a plain question you can answer from what you know (what flow i
 | "The cause is elsewhere; I'll make this one place work around it" | That is a patch, and the quickest way out, which is why it tempts. Fix it where the cause is (skill `fix`, step 6); if that changes what the owner sees, it is a plan. |
 | "It's a small, obvious fix; I'll just do it and say so" | That is how a check was loosened without the owner knowing. Only what the owner asked for and skill `quick` allows goes without a plan. |
 | "This check is too strict; the AI already judged it fine" | The one it just caught is you. Read what it points at first; a check is changed only through a plan that says so apart, with evidence. |
-| "A small simulated version is close enough to test it" | A test whose conditions or samples differ from the real case answers another question. Copy the real case (skill `trial`, step 2), or measure in real use. |
-| "The trial failed, but I have a better idea" | A new idea before the cause is proven is how one question turned into ten rounds and a different question. Find why it failed first (skill `trial`, step 5). |
+| "A small simulated version is close enough to test it" | It answers another question. Copy the real case, or measure in real use (skill `test`, step 3). |
+| "It failed the test, so the work is wrong" or "I have a better idea" | Tests are wrong as often as the work. Find which it is, with evidence, before changing either (skill `test`, step 8). |
 | "Adding one more rule / lesson line covers it" | That is a patch. Find the structure that produced it and change that. |
 | "health.py says worse; I'll add it to the card's `uses`" | The card is the design. A new call is right only if the plan says so; otherwise the code goes through the module the card names. A card changed only to fit fails a check. |
 
@@ -151,7 +151,7 @@ The one list. Every principle names its source, why it matters when AIs build, a
 | 7 | **Changing a program is refactoring**: every caller and callee changes and is tested with it (Fowler, *Refactoring*) | Most breakage comes from changing a function without reading its callers | health, checker, walks |
 | 8 | **Keep it small**: nothing built for a need not here yet; what can't be justified goes (YAGNI, KISS) | AIs add "just in case" freely; every extra piece is more to read and break | health |
 | 9 | **Small files**: a file stays under 500 lines and 30,000 letters; one past it is split along responsibilities, not at random | An AI that can't read a file whole edits what it hasn't read | ruler (marks it), health |
-| 10 | **Tests say what should happen, on what the owner really does**: walk the owner's real path with the real AI, on real-size data; a test written from what the code does now proves nothing (acceptance testing; tests as the contract) | AIs report "tests pass" for tests that never ran the owner's path, or that copy the bug | health, checker, walks |
+| 10 | **Tests say what should happen, on what the owner really does**: walk the owner's real path with the real AI, on real-size data; a test written from what the code does now proves nothing; how to design one: skill `test` | AIs report "tests pass" for tests that never ran the owner's path, or that copy the bug | health, checker, walks |
 | 11 | **Programs only for mechanical work, never driving the AI**: count, copy, compare, run, measure; anything needing understanding is yours; programs stop work only for money, quota or login safety | When programs run the work, the AI follows them blindly and the project can't adapt | health |
 | 12 | **Small commits on the task's branch**: commit after each block; merge per `flow/how-we-build.md`; push `develop` as backup, `main` and tags only with the owner's yes | A cut-off chat loses only the last block; a long-lived branch stops fitting | you; checker |
 
