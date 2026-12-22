@@ -27,7 +27,7 @@ from boarddata import summary  # noqa: E402
 from home import project, safe_name  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
-DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}
+DOCS = flowhome.CHAT_DOCS
 FILES = "files"
 
 
@@ -70,7 +70,7 @@ def create(path):
 
 def new_chat(pid, take=False):
     """His 「＋」: the chat now is left (still in the list, a tap brings it back: conversation.adopt) and his next words
-    start a new one. conversation.new_conversation's answers: "ok", "busy", "open", "background"."""
+    start a new one. conversation.new_conversation's answers: "ok" or one of its STAYS."""
     return conversation.new_conversation(pid, take, handover=False)
 
 

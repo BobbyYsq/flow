@@ -86,7 +86,7 @@ function groups(ps,chev,style){const st=style?` style="${style}"`:"",dev=ps.filt
 function projectRow(p,chev){if(S.editP)return `<div class="row prow-edit"><button class="minus" data-rmp="${esc(p.id)}" aria-label="${tr("移除")}"><i></i></button><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(p.path||"")}</div></div></div>`;
   const open=p.tasks.filter(t=>!["done","stopped"].includes(t.state));const cur=open[0];
   const sub=p.kind==="chat"?(p.running?tr("AI 正在回答…"):p.last?`${p.last.name} · ${ago(p.last.last)}`:tr("还没有对话"))
-    :!p.flow?tr("还没接入 flow"):p.translating?tr("正在翻译…"):p.running?tr("AI 正在做事…"):cur?tr("{a}：{b}",{a:STATE[cur.state]?.[0]||cur.state,b:cur.line}):tr("没有进行中的任务");
+    :!p.flow?(p.gone?tr("找不到它的文件夹：搬走了、改了名，或外接盘没插上"):tr("还没接入 flow")):p.translating?tr("正在翻译…"):p.running?tr("AI 正在做事…"):cur?tr("{a}：{b}",{a:STATE[cur.state]?.[0]||cur.state,b:cur.line}):tr("没有进行中的任务");
   return `<button class="row${!chev&&p.id===S.pid?" sel":""}" data-open="${esc(p.id)}" title="${esc(p.path||"")}"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${esc(sub)}</div>${cur?bar(cur):""}</div>${p.running?`<span class="pill p-blue">${tr("在做")}</span>`:""}${chev?`<span class="chev">›</span>`:""}</button>`}
 /* what the home page says, the same on a phone and a computer: each view only decides where it stands. notices: flow was
    updated, a phone can be used too, may problems be told to its makers; firstHome: no project yet, the three steps */

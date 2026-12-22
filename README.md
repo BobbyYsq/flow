@@ -6,7 +6,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 ## What it is
 
-- **At heart, a set of prompts**: one page of rules (every AI reads it when a chat opens) and 15 skills (plan, build to the plan, check, hand back, fix, quick change, status… the AI opens the right one when the situation comes up).
+- **At heart, a set of prompts**: one page of rules (every AI reads it when a chat opens) and 16 skills (plan, build to the plan, trial, check, hand back, fix, quick change, status… the AI opens the right one when the situation comes up).
 - **Plus a web page, called the board**: on your phone or computer you see how far each piece of work has got, talk to the AI, and choose which AI to use.
 - **The project's memory lives in the project's `flow/` folder**: your decisions, how-we-build, lessons, and a record of every task. Switch AI, switch chat, switch computer: work continues from these files, not from chat history.
 

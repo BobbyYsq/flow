@@ -117,8 +117,7 @@ function modsView(){
     (F?.mod?`<button class="fchip on" data-sf="">${tr("只看：{m}",{m:esc((M.find(m=>m.id===F.mod)||{}).name||F.mod)})} ✕</button>`:"")+`</div>`;
   const cnt=s=>M.filter(m=>(m.state||"ok")===s).length;
   h+=mapLegend(!!F?.task);
-  if(F?.task){const c=k=>F.task.modules.filter(x=>x.st===k).length;
-    h+=`<div class="legend">${tr("这件任务要动 {n} 个模块：在改 {a}，改完 {b}，还没动 {c}，有问题 {d}。别的模块变淡。",{n:F.task.modules.length,a:c("在改"),b:c("改完"),c:c("还没动"),d:c("有问题")})}</div>`}
+  if(F?.task)h+=`<div class="legend">${taskLegend(F.task)} ${tr("别的模块变淡。")}</div>`;
   else h+=`<div class="legend">${tr("共 {n} 个：有问题 {c}，过时 {d}",{n:M.length,c:cnt("broken"),d:cnt("stale")})}</div>`;
   if(S.proj.health?.now)h+=`<div class="legend">${tr("体检：")}${hsum()} <button class="linkbtn" data-sv="health">${tr("看健康页")} ›</button></div>`;
   h+=`<div style="height:8px"></div><div class="graph" data-graph="structure" data-keep id="g-structure" style="min-height:${S.gh.structure||0}px"><div class="empty">${tr("正在排版…")}</div></div><div class="sec">${tr("全部模块")}</div>`;
@@ -172,13 +171,13 @@ export async function drawGraph(g){
     const box=home[a]===home[b]?home[a]:{x:0,y:0};
     for(const sc of e.sections||[]){const pts=[sc.startPoint,...(sc.bendPoints||[]),sc.endPoint];
       sv+=`<path class="edge${hi?" hi":""}${dim?" dim":""}" marker-end="url(#${hi?"arrh":"arr"}-${kind})" d="M${pts.map(p=>(box.x+p.x)+","+(box.y+p.y)).join(" L")}"/>`}}
-  const ST={"在改":"changing","改完":"done","还没动":"todo","有问题":"broken","新建":"new"};
+  const ST={"在改":"changing","改完":"done","还没动":"todo","有问题":"broken","新建":"new","读不到":"unread"};
   for(const gr of r.children)for(const c of gr.children){const n={...c,x:gr.x+c.x,y:gr.y+c.y};const m=by[n.id];const ts=T?T[n.id]:null;
     /* the whole box is filled with its state and says it in words: a task's map shows how far this task got with
        each of its modules (counted from git); elsewhere a module some task is changing, a broken or a stale card */
     const st=m.state==="broken"?"broken":T?(ts?ST[ts]||"todo":"base"):live[n.id]?"changing":m.state==="stale"?"stale":"base";
     const hw=hwarn(n.id).join("、");
-    const label=[st==="base"?"":st==="stale"?(MSTATE.stale||[tr("过时")])[0]:tr({changing:"在改",done:"改完",todo:"还没动",broken:"有问题"}[st]),hw].filter(Boolean).join(" · ");
+    const label=[st==="base"?"":st==="stale"?(MSTATE.stale||[tr("过时")])[0]:tr({changing:"在改",done:"改完",todo:"还没动",broken:"有问题",unread:"读不到"}[st]),hw].filter(Boolean).join(" · ");
     const nm=m.name||m.id;const max=narrow?8:10;const short=[...nm].length>max?[...nm].slice(0,max-1).join("")+"…":nm;
     const ch=chips[n.id];const y0=n.y+H-4;
     let cs="";if(ch.list.length){cs=`<text class="csum" x="${n.x+n.width/2}" y="${y0+ch.h/2+2}" text-anchor="middle">${tr("{n} 个类",{n:ch.list.length})}</text><g class="cls">`+
@@ -216,7 +215,11 @@ export function closeFull(){if(!S.full)return Promise.resolve();if(FULL.done)ret
 export function linkText(l,C){const m=l.match(/^([\w-]+)\s*[（(](.*)[)）]\s*$/);const id=m?m[1]:l.trim();const o=C.find(x=>x.id===id);const how=m?m[2].split(/[：:]/)[0]:"";return (how?how+"：":"")+(o?.name||id)}
 /* how far a task got with each module and class it means to change (counted by the board from git, not written by
    hand), as rows that open the module or class */
-const WST={"在改":"p-blue","改完":"p-green","还没动":"p-gray","有问题":"p-red","新建":"p-orange"};
+/* how far a task got, in one sentence; a history that could not be read is said, with the reason, never shown as "not begun" */
+export const taskLegend=t=>{const c=k=>t.modules.filter(x=>x.st===k).length;
+  return t.unread?`<b style="color:var(--red)">${tr("读不到这个项目的版本历史，所以不知道每个模块改到哪了：{w}",{w:esc(t.unread)})}</b>`:
+    tr("这件任务要动 {n} 个模块：在改 {a}，改完 {b}，还没动 {c}，有问题 {d}。",{n:t.modules.length,a:c("在改"),b:c("改完"),c:c("还没动"),d:c("有问题")})};
+const WST={"在改":"p-blue","改完":"p-green","还没动":"p-gray","有问题":"p-red","新建":"p-orange","读不到":"p-gray"};
 const wpill=st=>`<span class="pill ${WST[st]||"p-gray"}">${tr(st)}</span>`;
 function workRows(list,kind){const P=S.proj,src=kind==="mod"?P.modules:P.classes||[];
   return `<div class="group">`+list.map(x=>{const o=src.find(y=>y.id===x.id);return `<button class="row" data-${kind}="${esc(x.id)}"><div class="main"><div class="t">${esc(o?.name||x.id)}</div>${o?`<div class="s">${esc(kind==="mod"?o.does:o.is)}</div>`:""}</div>${wpill(x.st)}<span class="chev">›</span></button>`}).join("")+`</div>`}

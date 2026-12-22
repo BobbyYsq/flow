@@ -5,7 +5,7 @@ session.json (module home, its one writer).
 
 Each developer he chose keeps its own chat: switching the developer parks the chat of the old one (its ids and the
 board's notes, under session.json's parked) and takes up the chat of the new one if he had it before, so switching
-back continues where it was; nothing is ended or forgotten. Only a handover (the chat too long, his 「交接」) replaces
+back continues where it was; nothing is ended or forgotten. Only a handover (his 「交接」, or his yes in the chat) replaces
 the developer's chat with a fresh one.
 
 One project, one AI working at a time: the project's background chat counts whichever AI he chose afterwards. Sending,
@@ -32,7 +32,7 @@ import quota  # noqa: E402
 import tools  # noqa: E402
 import turns  # noqa: E402
 from msg import msg  # noqa: E402
-from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append  # noqa: E402
+from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append, log_unsent  # noqa: E402
 from chatlist import chat_key, running  # noqa: E402
 from home import IMAGES, background_chat, chat_dir, efforts, models, project, projects, session, session_update, set_role, upload_path  # noqa: E402
 
@@ -49,6 +49,11 @@ def chat_state(pid, rows=None):
     """The project's background chat now (tools.state), "gone" if it has none."""
     _, tool, sid = background_chat(session(pid))
     return tools.state(tool, sid, rows)
+
+
+# the states (free) in which the project's chat is not left, and the answer each gives the page: not known is said as
+# that, never as busy
+STAYS = {"working": "busy", "unknown": "unread", "open": "open", "background": "background"}
 
 
 def free(pid, take=False, rows=None):
@@ -159,13 +164,17 @@ def send_background(pid, p, entry, sess, text, files, rows, now):
         sid = None
     cmd = chat_cmd(ai, {f"{ai}_sid": sid}, text, p.get("name") or pid, files, models(pid)["developer"], efforts(pid)["developer"])
     if not shutil.which(cmd[0]):
-        log_append(pid, {"who": "error", **msg("这台电脑上找不到 {cmd}。", cmd=cmd[0])})
+        log_unsent(pid, msg("这台电脑上找不到 {cmd}。", cmd=cmd[0]))
         return "unsent"
-    new, err = tool.send(p["path"], sid, cmd, now)
+    signed = ais_models.signed_in(entry)
+    if signed is False and not tool.afar():
+        log_unsent(pid, msg("{name} 还没登录，这次没有发出去。先在看板设置 → AI 账号里登录，再接着说。", name=entry["name"]))
+        return "unsent"
+    new, err = tool.send(p["path"], sid, cmd, now, signed is True)
     if new:
         session_update(pid, **({f"{ai}_sid": new, f"{ai}_from": 0, f"{ai}_opened": new} if new != sid else {}), handover=None)
     if err:
-        log_append(pid, {"who": "error", **err})
+        log_unsent(pid, err)
     return "ok" if new else "unsent"
 
 
@@ -300,7 +309,7 @@ def adopt(pid, chat, take=False):
     really runs (its record says: it keeps the ones it was started with); another AI's takes his choice or its default.
     When the developer changes to another AI, its next turn first reads the project's files (handover), whichever AI.
     The chat the board had is left by the same rule as sending (free): "busy" while it answers, "open" / "background"
-    while held unless take. "ok", "busy", "gone", "open", "background"."""
+    while held unless take, "unread" when its state cannot be read. Else "ok" or "gone"."""
     with lock(pid):
         row = chatlist.find(pid, chat)
         if not row or row["ai"] not in ais.entries():
@@ -310,10 +319,8 @@ def adopt(pid, chat, take=False):
         if sess["ai"] == ai and sess.get(f"{ai}_sid") == chat:
             return "ok"
         now = free(pid, take)
-        if now in ("working", "unknown"):
-            return "busy"
-        if now in ("open", "background"):
-            return now
+        if now in STAYS:
+            return STAYS[now]
         was = sess["ai"]
         park(pid)
         set_role(pid, "developer", ai, *(tool.ran_with(chat) if tool else ("", "")))  # what it runs, not the default
@@ -418,17 +425,15 @@ def switch_developer(pid, ai, model="", effort="", take=False):
     worked meanwhile. A Claude chat keeps the model and effort it was started with, so each of those is its own chat
     (chatlist.chat_key); Codex takes them each turn. A chat held (open in his terminal, or work it started still running)
     is left by the same rule as sending (free): "open" / "background" unless take, his yes; else the new developer would
-    work in the same folder at the same time. Returns "ok", "busy", "open" or
-    "background"; on anything but "ok" nothing changed."""
+    work in the same folder at the same time. Returns "ok" or one of STAYS'
+    answers; on anything but "ok" nothing changed."""
     entry = ais.entries()[ai]
     model = model if entry.get("model_arg") else ""
     effort = effort if entry.get("effort_arg") else ""
     with lock(pid):
         now = free(pid, take)
-        if now in ("working", "unknown"):
-            return "busy"
-        if now in ("open", "background"):
-            return now
+        if now in STAYS:
+            return STAYS[now]
         old = chat_key(pid)
         park(pid)
         set_role(pid, "developer", ai, model, effort)
@@ -442,39 +447,44 @@ def switch_developer(pid, ai, model="", effort="", take=False):
     return "ok"
 
 
-def handover(pid, take=False):
+def handover(pid, take=False, said=""):
     """Hand the project over to a fresh chat (rules: Changing chats): the old chat ends, a new one starts at once with
     skill next, which reads the project files and continues; he does nothing else. When the chat asked for another
     developer on his words, it is a switch instead (the old chat parked, the new developer's taken up or started). One way for both his 「交接」 button
-    and a chat's own request (scripts/handover.py, carried out by the board when that chat's turn is over).
-    "ok", "busy" (answering), "open" / "background" (held: done only with take, his yes to end what holds it)."""
+    and a chat's request on his words (said; scripts/handover.py, carried out by the board when that chat's turn is over);
+    a line in the new chat says which of the two it was.
+    "ok"; "unsent": the new chat is there but its AI did not start, a line in it says why; or one of STAYS' answers: nothing changed ("open" / "background": done only with take, his yes to end what holds
+    it)."""
     if not project(pid):
         return "no such project"
     if flowhome.kind(project(pid)) == "chat":  # his decision 38: a chat project has many chats and no handover
-        session_update(pid, handover_wanted=None, handover_to=None)
+        session_update(pid, handover_wanted=None, handover_to=None, handover_said=None)
         return "chat"
     to = session(pid).get("handover_to")  # the chat asked for another developer on his words (scripts/handover.py)
     r = switch_developer(pid, to["ai"], to.get("model", ""), efforts(pid)["developer"], take) if to and to.get("ai") in ais.entries() else new_conversation(pid, take)
     if r != "ok":
         return r
-    session_update(pid, handover_wanted=None, handover_to=None)
-    return say(pid, "/next", board=True)  # a slash command opens skill next for sure; plain words did not
+    session_update(pid, handover_wanted=None, handover_to=None, handover_said=None)
+    log_append(pid, {"who": "note", **(msg("因为你说了「{said}」。", said=said) if said else msg("因为你点了「交接」。"))})
+    r = say(pid, "/next", board=True)  # a slash command opens skill next for sure; plain words did not
+    if r in STAYS.values():
+        log_append(pid, {"who": "error", **msg("新的 AI 还没开始接手：它原来的对话正在答话、在你的终端里开着、后台还有事在跑，或者状态读不到。过一会儿在这里说一句话，它就接着做。")})
+        return "unsent"
+    return r
 
 
 def new_conversation(pid, take=False, handover=True):
     """The first half of a handover: an empty screen, the developer's chat now ended (parked chats of other developers
     are not touched). handover=False: only a new chat (a chat project's 「＋」): its first turn reads no project
     files and no handover line is shown; the old chat stays in the list to go back to. Not while the project's AI is answering or its
-    chat is held (open in his terminal, or work still running) unless take (free): "busy" / "open" / "background". The used Claude chat
+    chat is held (open in his terminal, or work still running) unless take (STAYS). The used Claude chat
     leaves his list if the board opened it (its record stays resumable); the old notes are kept in old/."""
     with lock(pid):
         sess = session(pid)
         _, tool, sid = background_chat(sess)
         now = free(pid, take)
-        if now in ("open", "background"):
-            return now
-        if now in ("working", "unknown"):
-            return "busy"
+        if now in STAYS:
+            return STAYS[now]
         if now == "idle":
             tool.stop(sid)
         if now != "gone" and old_is_boards(pid, sid):  # only a chat the board opened leaves his list; one he opened

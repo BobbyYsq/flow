@@ -6,6 +6,7 @@ It reads `latest` where flow is published:
   <version>                                 for everyone; the one-line install and flow up to 3.27.0-beta.1 read these two
   <its package's fingerprint>
   next <version> <fingerprint> <percent>    only for this many of 100 computers as yet: each draws its own number
+  test <version> <fingerprint>              only for computers whose owner is willing to try test versions (testers())
   back <version> [settings]                 taken back: who has it returns to the version for everyone (settings: and to
                                             the settings saved before it was put in)
 Never to an older version but when the one here is named in a `back` line, and never over a flow put in from a folder of
@@ -56,18 +57,28 @@ def get(url, size):
 
 
 def read(text):
-    """What `latest` says: (the version for everyone, its fingerprint), the next one or None, {taken back: with settings?}.
+    """What `latest` says: (the version for everyone, its fingerprint), the next one or None, {taken back: with settings?},
+    the test version or None.
     A line this version does not know is passed over."""
     words = text.split()
-    first, nxt, back = (words[0], words[1]), None, {}
+    first, nxt, back, test = (words[0], words[1]), None, {}, None
     if not order(first[0]):
         raise ValueError("not a version")
     for w in (line.split() for line in text.splitlines()[2:]):
         if w[:1] == ["next"] and len(w) == 4 and order(w[1]) and w[3].isdigit():
             nxt = (w[1], w[2], int(w[3]))
+        elif w[:1] == ["test"] and len(w) == 3 and order(w[1]):
+            test = (w[1], w[2])
         elif w[:1] == ["back"] and len(w) in (2, 3):
             back[w[1]] = w[2:] == ["settings"]
-    return first, None if nxt and nxt[0] in back else nxt, back
+    return first, None if nxt and nxt[0] in back else nxt, back, None if test and test[0] in back else test
+
+
+def testers():
+    """Whether this computer gets test versions: his switch. Settled the first time it is asked: on where a test version
+    is what runs here (he was trying them before there was a switch), off otherwise; from then on only he changes it."""
+    s = state()
+    return s["testers"] if "testers" in s else state(testers="-" in installed())["testers"]
 
 
 def drawn(version):
@@ -79,14 +90,17 @@ def drawn(version):
 def choose(text, pressed=False):
     """Which version this computer should have: {version, mark, go: put it in, back: the one here was taken back,
     settings: with the settings from before it}. pressed: he asked himself, so he may have the next one early."""
-    first, nxt, back = read(text)
-    here = installed()
+    first, nxt, back, test = read(text)
+    here, ahead = installed(), lambda v: test and testers() and order(test[0]) > order(v)
     if here in back:
+        first = test if ahead(first[0]) else first
         return {"version": first[0], "mark": first[1], "go": first[0] != here, "back": True, "settings": back[here]}
     if nxt and (here == nxt[0] or newer(nxt[0]) and (pressed or state().get("early") == nxt[0] or drawn(nxt[0]) < nxt[2])):
         if pressed:
             state(early=nxt[0])  # shown to him: what is put in is what he was shown
         first = nxt
+    if ahead(first[0]):
+        first = test
     return {"version": first[0], "mark": first[1], "go": newer(first[0]), "back": False, "settings": False}
 
 
@@ -112,7 +126,7 @@ def about():
     s, here = state(), installed()
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
     return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")), "checked": s.get("checked"),
-            "auto": s.get("auto", True), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
+            "auto": s.get("auto", True), "testers": testers(), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 
@@ -142,9 +156,12 @@ def watch(quiet):
 
 def act(do, on=None):
     """One thing he pressed in the settings: check now, put it in now, put it in again (health page:
-    the ruler was changed here), the switch."""
+    the ruler was changed here), the two switches (update by itself; test versions)."""
     if do == "auto":
         state(auto=on is True)
+    elif do == "testers":
+        state(testers=on is True, **({} if about()["back"] else {"latest": "", "checked": 0}))  # what was found was for the switch as it stood: not asked yet for the new one, so also asked again soon
+        return {"answered": bool(check()), **about()}
     elif do == "check":
         return {"answered": bool(check(pressed=True)), **about()}
     elif do in ("now", "again") and not about()["folder"]:

@@ -3,6 +3,7 @@
   card.py start   (SessionStart)      the status card, then the rules page (in a chat project: the chat rules, his
                                       instructions and what the AI remembers, never the rules page)
   card.py turn    (UserPromptSubmit)  the short status card, every turn
+  card.py step    (PostToolUse)       after every tool call (Claude, Codex): only the line with his language
 """
 import json
 import os
@@ -13,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
 import ais  # noqa: E402
 import ais_models  # noqa: E402
+import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
 import flowhome  # noqa: E402
 import home  # noqa: E402
@@ -27,6 +29,7 @@ def word(key, **values):
     return words.word(key, _in=chosen_language() or "English", **values)
 
 PLUGIN = Path(__file__).resolve().parents[1]
+SKILLS = PLUGIN / "skills"  # one folder per skill (module skills): the status card names them from here
 
 
 def project_root():
@@ -45,7 +48,7 @@ def is_chat(root):
     return flowhome.kind(flowhome.project_at(root)) == "chat"
 
 
-CHAT_READ = ("flow/instructions.md", "flow/memory.md", "flow/about.md")  # what a chat project's AI reads first (plugin/CHAT.md)
+CHAT_READ = tuple(flowhome.CHAT_DOCS[k] for k in ("instructions", "memory", "about"))  # what a chat project's AI reads first (plugin/CHAT.md)
 
 
 def chat_card(root, chat=""):
@@ -56,6 +59,7 @@ def chat_card(root, chat=""):
     lines = ["[flow status card]", word("你作为 {ai} 回答", ai=", ".join(x for x in (r["developer"], model, effort) if x))]
     if chat:
         lines.append(word("这个对话：{chat}", chat=chat))
+        lines.append(length_line(root, chat))
     lines.append(language_line())
     lines.append(word("这是聊天项目：照聊天规矩（{rules}）做，不照 flow 的规则页；没有技能、任务、方案和交接。每个对话第一次回答前，先读这个文件夹里的 {files}；负责人在那里写的指令优先。",
                       rules=PLUGIN / "CHAT.md", files=", ".join(CHAT_READ)))
@@ -68,10 +72,12 @@ def chat_start(root):
     out = [f"[flow: {PLUGIN / 'CHAT.md'}]", (PLUGIN / "CHAT.md").read_text(encoding="utf-8")]
     for rel in CHAT_READ:
         try:
-            text = (Path(root) / rel).read_text(encoding="utf-8").strip()
-        except OSError:
-            text = ""
-        out.append(f"[{rel}]\n" + (text or word("（空的）")))
+            text = (Path(root) / rel).read_text(encoding="utf-8").strip() or word("（空的）")
+        except FileNotFoundError:
+            text = word("（空的）")
+        except (OSError, UnicodeDecodeError):  # never taken for empty: it would be written anew
+            text = word("（这个文件读不出来，不是空的：先告诉负责人，别重写它）")
+        out.append(f"[{rel}]\n" + text)
     return "\n\n".join(out)
 
 
@@ -91,6 +97,16 @@ def roles(root):
         return home.roles(p["id"]), home.models(p["id"]), home.efforts(p["id"])
     none = {"developer": "", "checker": ""}
     return ais.with_defaults({}), none, dict(none)
+
+
+def length_line(root, chat):
+    """This chat's length and the advice (module chat-length). A stored file that cannot be read is said on the line,
+    and the rest of the card still prints."""
+    p = flowhome.project_at(root)
+    try:
+        return chatlength.card_line(chatlength.of_chat(chat, home.session(p["id"]) if p else {}), word)
+    except store.Broken as e:
+        return word("这个对话的长度：读不出来（{file} 坏了）", file=e.path)
 
 
 def status_card(root, chat=""):
@@ -116,8 +132,10 @@ def status_card(root, chat=""):
                  + (word("（只读运行：{cmd}）", cmd=ro) if ro else ""))
     if chat:
         lines.append(word("这个对话：{chat}（接任务时把它写进任务表头的 `chat:`）", chat=chat))
+        lines.append(length_line(root, chat))
     lines.append(language_line())
-    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（plan、do、fix、check、done、quick、status、next、setup、map、move、tidy、language、chats），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。"))  # both lines before the task list: a long list must never push them past what a cut-short output shows
+    skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
+    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（{skills}），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # both lines before the task list: a long list must never push them past what a cut-short output shows
     open_tasks = [t for t in flowfiles.tasks(root) if t["state"] not in ("done", "stopped")]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
@@ -128,6 +146,11 @@ def status_card(root, chat=""):
         needs = word(" | 要负责人做：{x}", x=t["needs"]) if t["needs"] not in ("", "-") else ""
         hold = word(" | 负责人暂停了它：负责人明说接着做之前，这件任务什么都不改（规则表：负责人说停）") if t["state"] == "paused" else ""
         lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{needs}{hold}")
+        if t["problem"]:  # every turn: a long conversation stays on the problem the task exists to solve
+            p = t["problem"]
+            lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))
+        if t["trial"] == "failed":
+            lines.append("  " + word("测试没过：先查清是东西错还是测试错，拿出证据再改（技能 test）"))
     return "\n".join(lines)
 
 
@@ -136,13 +159,21 @@ def main(mode):
     output and keeps the rest in a file (measured 2026-12-12: 16.7KB at a compaction, the card at line 128 never seen,
     the chat went on in English). The card is short and is what this chat must know now (his language, roles, tasks);
     the rules say themselves to read the whole page, and where it is."""
-    root = project_root()
-    chat = ""
-    try:  # Claude gives a hook its chat's id on stdin
-        if not sys.stdin.isatty():
-            chat = str(json.loads(sys.stdin.read() or "{}").get("session_id") or "")
+    try:  # the AI's tool says on stdin which chat this is and (Codex) which folder it works in
+        given = {} if sys.stdin.isatty() else json.loads(sys.stdin.read() or "{}")
     except (ValueError, OSError):
-        pass
+        given = {}
+    chat = str(given.get("session_id") or "")
+    if given.get("cwd") and not os.environ.get("CLAUDE_PROJECT_DIR"):
+        os.environ["CLAUDE_PROJECT_DIR"] = str(given["cwd"])
+    root = project_root()
+    if mode == "step":
+        # Measured 2026-12-21 (process-slips): a new chat's notes between tool calls were 17 of 17 in English, each
+        # written right after a tool's English output; his language was only at the chat's start and in his turns.
+        # The same line as the card's, put next to each result (the context Claude and Codex add after a tool).
+        if root:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": language_line()}}, ensure_ascii=False))
+        return 0
     if root:
         print(status_card(root, chat))
     elif mode == "start":

@@ -6,17 +6,19 @@ import contextlib
 import json
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import flowhome
 import store
 from msg import msg
-from tools.base import Tool, home, json_lines, mtime, tokens_of, utc
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
 CLAUDE_JSON = home(".claude.json")
+DAEMON = home(".claude", "daemon.lock")  # the process that runs every background chat: {"pid", …}
 HIS = ("typed", "queued", "suggestion_accepted")  # promptSource of a person's words (typed, queued while busy, a suggestion he took);
                                                   # measured on every record on this computer, the board's own sends included
 COMMAND = re.compile(r"^<command-message>[^<]*</command-message>\s*<command-name>(/[^<\s]+)</command-name>"
@@ -156,11 +158,34 @@ class Claude(Tool):
     def remove(self, sid):
         run(["rm", sid[:8]])
 
-    def send(self, root, sid, cmd, now):
+    def afar(self):
+        """macOS opens the keychain, where Claude keeps his login, only to programs of the desktop session. A Claude
+        started over SSH writes a second login to a file, and the one program behind all background chats belongs to
+        whoever started it first, also after it updated itself (measured 2026-12-22, 2.1.355: the board's login had
+        ended, the chats' had not, and both said the truth). SSH_CONNECTION is what a remote session leaves in it;
+        SSH_AUTH_SOCK is in every desktop program."""
+        if sys.platform != "darwin":
+            return False
+        try:
+            pid = int(json.loads(DAEMON.read_text())["pid"])
+            seen = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, errors="replace", timeout=10).stdout
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            return False
+        return " SSH_CONNECTION=" in seen
+
+    def _one_login(self):
+        """That program ended, so the chat started next starts it here, on the one login. Only while no chat works:
+        the chats it holds stay (--keep-workers) and the new one takes them over."""
+        if self.afar() and not any(a["state"] in ("working", "background") for a in self.running() or [{"state": "working"}]):
+            run(["daemon", "stop", "--any", "--keep-workers"])
+
+    def send(self, root, sid, cmd, now, signed=False):
         """Resumes by the full id (a short id, or any other option, starts a copy), and only when no process holds it
         (else a copy too): one the board's last turn left behind, which nobody has open, is stopped first."""
         if sid and now == "idle":
             self.stop(sid)
+        if signed:
+            self._one_login()
         trust(root)
         out = run(cmd[1:], timeout=120, cwd=root)
         m = re.search(r"claude attach (\w+)", out)
@@ -284,11 +309,35 @@ class Claude(Tool):
                         break
         return out if out["started"] else None
 
+    def length(self, f, seen):
+        """Its record says what each answer held (usage: input, cache read, cache written) and marks each compaction
+        (system compact_boundary, compactMetadata preTokens/postTokens). Only those lines and the last answer are
+        parsed: a record of hundreds of MB is read in seconds once, then only what was added."""
+        lines, pos, again = lines_from(f, seen.get("pos", 0))
+        out, last = self.length_start(seen, again), None
+        for line in lines:
+            if out["started"] is None and '"timestamp"' in line:
+                out["started"] = utc(obj(line).get("timestamp"))
+            if "compact_boundary" in line:
+                d = obj(line)
+                m = d.get("compactMetadata") or {}
+                if d.get("subtype") == "compact_boundary" and isinstance(m.get("preTokens"), int):
+                    out["compactions"].append([utc(d.get("timestamp")), m["preTokens"], m.get("postTokens")])
+                    out["full"], out["now"] = m["preTokens"], m.get("postTokens")
+            elif '"usage"' in line and '"assistant"' in line:
+                last = line
+        m = obj(last).get("message") if last else None
+        if isinstance(m, dict) and isinstance(m.get("usage"), dict):
+            u = m["usage"]
+            out["now"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+            out["model"] = m.get("model") or out["model"]
+        return {**out, "pos": pos}
+
     # quota and use
 
     def usage(self):
         """Claude Code gives its quota only to its status line, which flow's keeps (scripts/statusline.py)."""
-        got = store.load(flowhome.HOME / "usage" / "claude.json", {}, lost_ok=True)
+        got = store.load(flowhome.CLAUDE_QUOTA, {}, lost_ok=True)
         return {"five_hour": got.get("five_hour"), "seven_day": got.get("seven_day"), "at": got.get("at"),
                 "note": None if got else msg("还没有记录：在终端里开一个 Claude 对话说一句，底下那行会把额度记下来。")}
 

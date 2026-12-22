@@ -130,6 +130,9 @@ function Install-Flow {
     $p = Start-Process $python -ArgumentList ('"' + (Join-Path $tmp 'flow\plugin\install.py') + '"') -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     Wait-Moving $p '正在装' 'setting up'
     if ($p.ExitCode) { Get-Content $log, "$log.err" -Encoding UTF8 -Tail 20; throw (&{ if ($zh) { '安装中途出错了' } else { 'the install stopped with an error' } }) }
+    if (Select-String -Path $log -Pattern '^claude plugin install failed' -Quiet) {
+      Say "! 看板装好了，但没能接进 Claude Code：在它里面还用不了 flow。运行 claude update 更新它，再运行一次同一行安装命令。原因写在 $log" "! The board is set up, but flow could not be added to Claude Code, so it does not work there yet. Run: claude update. Then run this same install line again. The reason is in $log"
+    }
     & $python (Join-Path $flow 'plugin\install.py') open
     if ($LASTEXITCODE) { throw (&{ if ($zh) { '看板没有打开' } else { 'the board did not open' } }) }
     Say '✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。' '✓ Done. flow is open in your browser; from now on click the flow icon on your desktop.'

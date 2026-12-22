@@ -67,7 +67,7 @@ _CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["l
 
 
 PRESETS = {
-    "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-5",
+    "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-6",
                   "models_url": "https://api.anthropic.com/v1/models", "models_auth": "anthropic", "efforts": _CLAUDE_EFFORTS},
     "openai": {"name": msg("OpenAI"), "env": "OPENAI_API_KEY", "format": "openai", "url": "https://api.openai.com/v1", "model": "",
                "models_url": "https://api.openai.com/v1/models", "models_auth": "bearer", "efforts": _CODEX_EFFORTS},
@@ -216,10 +216,18 @@ def entry_name(e):
 VENDORS = [k for k in store.load(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
 
 
+READY = HOME / "ready.json"  # the AIs that answered when he set them up, in that order (module ais-setup writes it)
+
+
+def programs():
+    """The programs his own AIs run as: {command: name}, in ais.json's order."""
+    return {e["chat_new"][0]: e["name"] for e in map(entries().get, VENDORS) if e and e.get("chat_new")}
+
+
 def ready():
     """The AIs that answered a real question when he set them up (ready.json, module ais-setup), in that order."""
     known = entries()
-    return [k for k in store.load(HOME / "ready.json", []) if k in known]
+    return [k for k in store.load(READY, []) if k in known]
 
 
 def with_defaults(roles):

@@ -126,14 +126,15 @@ def _run(cmd, timeout=20, lines=()):
 
 
 def signed_in(entry):
-    """Is he signed in to this AI, as its own command says now: True, False, or None (it cannot be asked)."""
+    """Is he signed in to this AI, as its own command says now: True, False, or None: it could not be asked, or it said
+    neither (no network, its service down), for an entry that knows how "not signed in" reads (login_check's no)."""
     check = entry["login_check"]
     code, said, notes = _run(check["cmd"], 30, check.get("input", ()))
     if code is None:
         return None
-    if check.get("no"):
-        return check["no"] not in said + notes
-    return check["ok"] in said + notes if check.get("ok") else code == 0
+    if check.get("no") and check["no"] in said + notes:
+        return False
+    return (check["ok"] in said + notes if check.get("ok") else code == 0) or (None if check.get("no") else False)
 
 
 _CACHE, _CACHE_LOCK = {}, threading.Lock()
@@ -155,7 +156,7 @@ VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 def available(ai):
     """Can this AI be used on this computer now: {installed, logged_in (True/False/None = cannot tell), version, latest,
-    why}. Only its own commands are asked (mechanical); read again after a minute."""
+    why; afar: not signed in here, but its chats run on a login made from a remote session}. Only its own commands are asked (mechanical); read again after a minute."""
     def make():
         entry = ais.entries().get(ai) or {}
         cmd = entry.get("chat_new") or [""]
@@ -178,6 +179,7 @@ def available(ai):
             out["logged_in"] = signed_in(entry)
             if out["logged_in"] is False:
                 out["why"] = "not logged in"
+                out["afar"] = tools.of(entry).afar()
         return out
     return _cached(("available", ai), 60, make)
 
@@ -194,11 +196,12 @@ def model_list(ai, ask=True):
     """The models this AI offers his account now, each {id, efforts}: from its own models_cmd when it has one (only
     what that command lists), else the entry's models; a paid entry: only what its vendor's models address lists for his
     key (asking costs nothing), its own saved model first when listed; nothing when the vendor does not answer. Read again
-    after ten minutes. The list lives only in model-lists.json (a failed ask kept as nothing listed), so every program
-    reads the same one and computes the same defaults; ask=False: that list however old, no AI's command run (the
+    after ten minutes. The list lives only in model-lists.json, so every program
+    reads the same one and computes the same defaults; a failed ask of its models_cmd keeps the last list and says so
+    (failed: unlisted), asked again after a minute; ask=False: that list however old, no AI's command run (the
     status card every turn)."""
     kept = store.load(LISTS, {}, lost_ok=True).get(ai) or {}
-    if not ask or kept and time.time() - kept.get("at", 0) < 600:
+    if not ask or kept and time.time() - kept.get("at", 0) < (60 if kept.get("failed") else 600):
         return kept.get("rows") or []
     def make():
         entry = ais.entries().get(ai) or {}
@@ -211,16 +214,20 @@ def model_list(ai, ask=True):
         mc = entry.get("models_cmd")
         if mc:
             code, said, _ = _run(mc["cmd"], 30, mc.get("input", ()))
-            if code != 0:
-                return []
-            return tools.of(entry).models(said, levels)
+            return tools.of(entry).models(said, levels) if code == 0 else None
         return [{"id": m, "efforts": levels} for m in entry.get("models", [])]
 
     def make_kept():
         rows = make()
-        store.change(LISTS, lambda kept: {**kept, ai: {"at": time.time(), "rows": rows}}, {}, lost_ok=True)  # kept as asked, a failed ask too: all programs say the same
-        return rows
+        now = {"at": time.time(), "rows": rows or [], "failed": False} if rows is not None else {"at": time.time(), "rows": kept.get("rows") or [], "failed": True}
+        store.change(LISTS, lambda all: {**all, ai: now}, {}, lost_ok=True)
+        return now["rows"]
     return make_kept()
+
+
+def unlisted(ai):
+    """The last ask for its models failed: what model_list gives is an older list, or none."""
+    return bool((store.load(LISTS, {}, lost_ok=True).get(ai) or {}).get("failed"))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

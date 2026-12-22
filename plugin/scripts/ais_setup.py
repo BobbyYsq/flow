@@ -29,7 +29,7 @@ from msg import msg
 MIRROR = "https://registry.npmmirror.com/"  # the same published packages, reachable in mainland China
 GUIDE = flowhome.HOME / "guide.json"  # his answer to 「你写过程序吗」: how he is led to an AI
 REFUSED = re.compile(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", re.I)  # a vendor does not know this key
-READY = flowhome.HOME / "ready.json"  # the AIs that answered when he set them up, in that order (ais.with_defaults)
+READY = ais.READY
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
 

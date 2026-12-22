@@ -34,7 +34,7 @@ render();
 async function newChat(){try{let r=await api("/api/chat-new",{p:S.pid});
     if(r.result==="open"||r.result==="background"){if(!await ask(r.result==="open"?tr("现在的对话正在你的终端里开着。开新对话会把终端里的它关掉（内容都在，列表里点它就能回去）。要开吗？"):tr("现在的对话在后台还有事在跑。开新对话会先停掉这些事。要开吗？"),tr("开新对话")))return;
       r=await api("/api/chat-new",{p:S.pid,take:true})}
-    if(r.result!=="ok")return toast(r.result==="busy"?tr("AI 还在回答。等它说完，或先点红色按钮停下。"):r.result);
+    if(r.result!=="ok")return toast(r.result==="busy"?tr("AI 还在回答。等它说完，或先点红色按钮停下。"):sayWhy(r.result));
     await loadProject();await loadChat(true);if(!WIDE.matches)setTab("chat");$("#say")?.focus()}catch(e){toast(e.message)}}
 async function openChat(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)return;
   if(!c.board&&!await adoptChat(c.id,c.name))return;

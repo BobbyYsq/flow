@@ -38,7 +38,7 @@ export const compose={get:()=>{const c=JSON.parse(localStorage.getItem("flow3-co
   set:c=>c&&(c.chip||c.att?.length)?localStorage.setItem("flow3-compose:"+S.pid,JSON.stringify(c)):localStorage.removeItem("flow3-compose:"+S.pid)};
 export const UPLOADING=[];  /* files on their way up (not kept: a reload drops them) */
 /* what he sent stays his until the chat shows it: greyed while on its way; back in the box if an error comes first (kept in the browser, survives a reload) */
-export const pending={get:()=>JSON.parse(localStorage.getItem("flow3-pending:"+S.pid)||"null"),set:v=>v?localStorage.setItem("flow3-pending:"+S.pid,JSON.stringify(v)):localStorage.removeItem("flow3-pending:"+S.pid)};
+export const pending={get:()=>JSON.parse(localStorage.getItem("flow3-pending:"+S.pid)||"null"),set:(v,pid=S.pid)=>v?localStorage.setItem("flow3-pending:"+pid,JSON.stringify(v)):localStorage.removeItem("flow3-pending:"+pid)};
 /* the chat shows his words as the AI's record keeps them: spacing folded, a skill command as /plan (never /flow:plan) */
 export const sameWords=(a,b)=>{const n=s=>s.replace(/^\s*\/flow:/,"/").replace(/\s+/g," ").trim();return n(a)===n(b)};
 export function openPage(pid,tab,task){location.assign(pid?`/p/${encodeURIComponent(pid)}#${tab||"overview"}${task?"/"+encodeURIComponent(task):""}`:"/")}
@@ -130,3 +130,7 @@ export function ago(t){if(!t)return "";const s=Date.now()/1000-t;if(s<90)return 
   if(s<86400)return tr("{n} 小时前",{n:Math.round(s/3600)});return new Date(t*1000).toLocaleDateString([], {month:"numeric",day:"numeric"})}
 export const effortName=x=>({low:tr("低"),medium:tr("中"),high:tr("高"),xhigh:tr("更高"),max:tr("最高")})[x]||x;
 export async function loadWords(){let r=null;try{r=await api("/api/words");WORDS=r.words||{};LANG=r.missing||r.language||"";document.documentElement.lang=r.code||"zh"}catch(e){WORDS={}}labels();return r}
+/* how full something is, as a ring (a quota, the chat's length), with a label in its middle when there is room; col: its
+   color, else by how full: orange from 70, red from 90 */
+export function ring(pct,size,width,label="",col=""){const m=size/2,r=m-width/2-3.5*(size>40),c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${pct==null?"var(--gray)":col||(v>=90?"var(--red)":v>=70?"var(--orange)":"var(--blue)")}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 ${m} ${m})"/>${label?`<text x="${m}" y="${m+size*.09}" text-anchor="middle" font-size="${size*.25}" fill="currentColor">${label}</text>`:""}</svg>`}

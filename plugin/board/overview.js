@@ -1,10 +1,12 @@
 /* the overview tab and the chat: the whole state of development on one page, his words and the AI's */
 import {outputTiles} from "./files.js";
-import {$, S, STATE, WIDE, api, ask, bar, effortName, esc, md, modelName, orig, pending, pill, said, toast, tr} from "./core.js";
-import {hsum, mapLegend, workList} from "./structure.js";
+import {$, S, STATE, WIDE, api, ask, bar, effortName, esc, md, modelName, orig, pending, pill, said, toast, tr, ring} from "./core.js";
+import {hsum, mapLegend, taskLegend, workList} from "./structure.js";
 import {closeSheet, sheet, withName} from "./sheets.js";
 import {KINDS, attsHTML, chipHTML, tiles} from "./events.js";
 import {loadChat, loadHome, loadProject, render} from "./page.js";
+import {island} from "./island.js";
+import {sayWhy} from "./say.js";
 
 /* ---------- overview: the whole state of development on one page ---------- */
 /* each finished AI turn's whole text (its answers joined), for its copy button: filled at every render of the chat */
@@ -41,10 +43,10 @@ export function overviewView(){
       `<div class="s" style="margin-top:8px">${esc(F.line)}</div>${whoLine(F)}</button>`}
   /* ④ the map: what this task changes, lit on the project's module map */
   if((P.modules||[]).length){
-    const mods=F?.modules||[];const c=k=>mods.filter(x=>x.st===k).length;const bad=P.modules.filter(m=>m.state==="broken").length;
+    const mods=F?.modules||[];const bad=P.modules.filter(m=>m.state==="broken").length;
     h+=`<div class="sec"><span>${tr("架构图")}</span><button data-act="tostructure">${tr("在「结构」里看")} ›</button></div>`+
       `<div class="graph" data-graph="overview" data-keep id="g-overview" style="min-height:${S.gh.overview||0}px"><div class="empty">${tr("正在排版…")}</div></div>`+
-      mapLegend(!!mods.length)+`<div class="legend">${mods.length?tr("这件任务要动 {n} 个模块：在改 {a}，改完 {b}，还没动 {c}，有问题 {d}。",{n:mods.length,a:c("在改"),b:c("改完"),c:c("还没动"),d:c("有问题")})+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("有问题的模块 {n} 个。",{n:bad}):""}</div>`}
+      mapLegend(!!mods.length)+`<div class="legend">${mods.length?taskLegend(F)+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("有问题的模块 {n} 个。",{n:bad}):""}</div>`}
   if(P.health?.now)h+=`<div class="group" style="margin-top:12px"><button class="row" data-act="tohealth"><div class="main"><div class="t">${tr("健康")}</div><div class="s">${hsum()}</div></div><span class="chev">›</span></button></div>`;
   if(F&&(F.classes||[]).length)h+=workList(F,true);
   /* ⑤ what changed lately (the task's last lines of progress) */
@@ -60,10 +62,10 @@ export function overviewView(){
 export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
-  /* the bar on top: who the board talks to (tap: the chat's details) and that AI's quota ring (tap: its quota) */
-  const W=S.with,qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null,qw=q?tightest(q):[null,""],qp=qw[0]?.used;
-  let h=`<div class="chat">`+(W?`<div class="withbar"><button class="wtxt" data-act="chatinfo"><span>${esc(withName(W.ai||ai,W.model))}${W.effort?" · "+effortName(W.effort):""}</span><span class="chev" style="flex:none">›</span></button>${q?`<button class="wring" data-quota="${qi}" aria-label="${esc(tr("{ai} 的额度",{ai:q.name}))}">${miniRing(qp)}<span>${qp==null?"—":Math.round(qp)+"%"}${qw[1]?" · "+esc(qw[1]):""}</span></button>`:""}</div>`:"")+`<div class="msgs" id="msgs">`;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
+  /* the bar on top (island.js): who the board talks to, that AI's quota, how long the chat is */
+  const W=S.with||{},qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null;
+  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),started:W.started,quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
   if(!S.chat.length)h+=`<div class="msg note">${chatP?tr("在这里直接和 {ai} 聊。它会先读这个项目的指令和记忆；花钱、对外发送、删不回来的事会先问你。",{ai}):tr("在这里直接对 {ai} 说你要做什么。它会自己出方案、做、做代码审查，遇到问题自己找根本原因去修；只有花钱、对外发布、删不回来的事才会问你。",{ai})}</div>`;
   let tools=[],n=0,turn=[];TURNS.length=0;
   /* the end of one AI turn (his next words, or the end while it is not answering): one small copy button under it, like a chat app */
@@ -84,8 +86,8 @@ export function chatView(){
   /* thinking (dots, stop button) only while it is really answering; held in his terminal or with work still running in
      the background, it is done answering: send stays, and sending asks first (like "use here" in a messaging app) */
   if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span>${tr("{ai} 正在做，你可以离开，做完回来看。",{ai})} <span id="took">${took()}</span></div>`;
-  else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("AI 想把这个项目交接给新对话：等你在终端里退出这个对话就交接；或在上面的对话详情里点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
-  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("AI 想把这个项目交接给新对话：等它后台的事跑完就交接；或在上面的对话详情里点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
+  else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等你在终端里退出这个对话就交接；或在上面的对话详情里点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
+  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或在上面的对话详情里点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
   /* what he sent while it was answering: kept by the board, handed over together when this round ends */
   if(S.queue.length)h+=`<div class="queue">`+S.queue.map((q,i)=>`${q.text?`<div class="msg him">${esc(q.text)}</div>`:""}${q.files?.length?`<div class="msg him-files">${tiles(q.files.map(f=>({f})))}</div>`:""}<div class="qline"><span>${tr("排队中，这一轮做完就发")}</span><button data-unq="${esc(q.id)}">${tr("撤回")}</button></div>`).join("")+
     (S.running?`<button class="qnow" data-act="now">${tr("停下，先听这句")}</button>`:S.open?`<div class="msg note">${tr("这个对话在你的终端里开着（或后台还有事在跑），排队的话等它空出来再发；也可以点「撤回」，再在这里重新发。")}</div>`:"")+`</div>`;
@@ -106,13 +108,13 @@ export async function openChatInfo(){const W=S.with||{};const ai=(S.proj.ais||{}
   const now=(C.find(c=>c.board)||{}).name||W.name,A=S.proj.ais||{},G=[];
   C.filter(c=>!c.board).forEach(c=>{let g=G.find(x=>x.ai===c.ai);if(!g)G.push(g={ai:c.ai,rows:[]});g.rows.push(c)});
   const gName=g=>!A[g.ai]?tr("那把密钥已经删掉了"):g.rows[0].paid?A[g.ai]:tr("{ai} · 订阅",{ai:A[g.ai]});
-  const chatRow=(c,i)=>`<div class="row"${i>=5?" data-later hidden":""}><div class="main"><div class="t" style="overflow-wrap:anywhere">${esc(c.name)}</div><div class="s">${esc([c.paid?c.model:c.model&&modelName(c.model),stName(c.state),when(c.last)?tr("{t} 用过",{t:when(c.last)}):"",c.parked?tr("换回原来的 AI 时接着用"):""].filter(Boolean).join(" · "))}</div></div>${!A[c.ai]?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-adopt="${esc(c.id)}" data-name="${esc(c.name)}" data-ai="${esc(c.ai)}">${tr("换成它")}</button>`}</div>`;
+  const chatRow=(c,i)=>`<div class="row"${i>=5?" data-later hidden":""}><div class="main"><div class="t" style="overflow-wrap:anywhere">${esc(c.name)}</div><div class="s">${esc([c.paid?c.model:c.model&&modelName(c.model),stName(c.state),c.compactions?tr("压缩 {n} 次",{n:c.compactions}):"",when(c.last)?tr("{t} 用过",{t:when(c.last)}):"",c.parked?tr("换回原来的 AI 时接着用"):""].filter(Boolean).join(" · "))}</div></div>${!A[c.ai]?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-adopt="${esc(c.id)}" data-name="${esc(c.name)}" data-ai="${esc(c.ai)}">${tr("换成它")}</button>`}</div>`;
   sheet(tr("对话详情"),`<div class="group"><div class="row"><div class="main"><div class="t">${esc(withName(W.ai||ai,W.model))}</div><div class="s">${W.model&&modelName(W.model)!==W.model?esc(W.model)+" · ":""}${W.takes_effort?tr("强度：{e}",{e:W.effort?effortName(W.effort):tr("它自己的默认")}):tr("强度：这家不提供")}</div></div><button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="psettings">${tr("换")}</button></div>
     <div class="row"><div class="main"><div class="t">${now?tr("对话「{n}」",{n:esc(now)}):tr("这个对话")}</div><div class="s">${W.started?tr("{t} 开始",{t:when(W.started)}):""}</div></div></div></div>`+
     (W.attach?`<div class="sec">${tr("在终端打开同一个对话")}</div><div class="doc"><code style="user-select:all;font-size:14px">${esc(W.attach)}</code></div><div class="explain">${W.sees?tr("两边是同一个对话。终端里开着时，在看板上发话会先问你，同意了就把终端那边关掉（内容都在）。"):tr("两边是同一个对话。看板看不出终端里开没开着它，别在两边同时说话：先关掉一边。")}</div>`:"")+
     (G.length?`<div class="sec">${tr("这个项目里的其他对话")}</div><div class="explain" style="margin-top:0">${tr("按 AI 分组，最近用过的在上，你在终端（或 SSH）里自己开的也在。点「换成它」，看板就跟那个对话说；现在这个不会结束，随时能换回来。")+(S.proj.kind==="chat"?"":tr("想改名、藏起来，跟 AI 说一声。"))}</div>`+
       G.map(g=>`<div class="sec">${esc(gName(g))}</div><div class="group">${g.rows.slice(0,50).map(chatRow).join("")}${g.rows.length>5?`<button class="row more" data-more>${tr("再看 {n} 个",{n:Math.min(g.rows.length,50)-5})}</button>`:""}</div>`).join(""):"")+
-    (S.proj.kind==="chat"?"":`<div class="sec">${tr("交接")}</div><div class="explain" style="margin-top:0">${tr("交接就是开一个新对话接着做。对话太长时，AI 会变慢、记不清前面的事；交接后旧对话结束，新对话先读项目里的记录，接着做没做完的事，你不用再说一遍。AI 觉得对话太长了也会自己交接。平时不用点。")}</div><button class="btn plain" data-act="handover">${tr("现在交接")}</button>`),sh=>{
+    (S.proj.kind==="chat"?"":`<div class="sec">${tr("交接")}</div><div class="explain" style="margin-top:0">${tr("交接就是开一个新对话接着做。对话太长时，AI 会变慢、记不清前面的事；交接后旧对话结束，新对话先读项目里的记录，接着做没做完的事，你不用再说一遍。对话太长时 AI 会建议你一句，换不换由你定：点下面的按钮，或者跟它说一声。")}</div><button class="btn plain" data-act="handover">${tr("现在交接")}</button>`),sh=>{
     sh.querySelectorAll("[data-more]").forEach(b=>b.onclick=()=>{b.parentNode.querySelectorAll("[data-later]").forEach(r=>r.hidden=false);b.remove()});
     sh.querySelectorAll("[data-adopt]").forEach(b=>b.onclick=async()=>{if(await adoptChat(b.dataset.adopt,b.dataset.name)){closeSheet();toast(tr("看板换成了「{n}」",{n:b.dataset.name}))}})})}
 /* 「换成它」: a chat of the list becomes the board's chat. The chat the board had is left by the same rule as
@@ -120,7 +122,7 @@ export async function openChatInfo(){const W=S.with||{};const ai=(S.proj.ais||{}
 export async function adoptChat(id,name){try{let r=await api("/api/adopt",{p:S.pid,chat:id});
     if(r.result==="open"||r.result==="background"){if(!await ask(r.result==="open"?tr("现在的对话正在你的终端里开着。换成「{n}」会把终端里的它关掉（内容都在，之后还能换回来）。要换吗？",{n:name}):tr("现在的对话在后台还有事在跑。换成「{n}」会先停掉这些事。要换吗？",{n:name}),tr("换")))return false;
       r=await api("/api/adopt",{p:S.pid,chat:id,take:true})}
-    if(r.result!=="ok"){toast(r.result==="busy"?tr("现在的对话正在做事，等它做完或先停下"):r.result==="gone"?tr("那个对话已经不在了"):r.result==="open"||r.result==="background"?tr("没停下来，还在占着：在终端里关掉它，或等后台的事做完"):r.result);return false}
+    if(r.result!=="ok"){toast(r.result==="busy"?tr("现在的对话正在做事，等它做完或先停下"):r.result==="gone"?tr("那个对话已经不在了"):r.result==="open"||r.result==="background"?tr("没停下来，还在占着：在终端里关掉它，或等后台的事做完"):sayWhy(r.result));return false}
     await loadProject();await loadChat(true);return true}catch(e){toast(e.message);return false}}
 /* 「功能对照表」: for each AI, each feature the board has, from /api/ais "can" (ais_models.can: counted from its entry) */
 export function canTable(){const A=S.aiStates||{};const ks=Object.keys(A);if(!ks.length)return `<div class="explain">${tr("正在读…")}</div>`;
@@ -135,14 +137,11 @@ export function canTable(){const A=S.aiStates||{};const ks=Object.keys(A);if(!ks
   return `<div class="explain" style="margin-top:0">${tr("每家 AI 在看板上能用哪些功能。「没实测」是接上了但这台电脑上没真跑过（例如还没登录；接口接入的，在上面点一次「检测」就算跑过）；「这家不提供」是那家自己没有；「还没做」是看板还没接上。")}</div>`+
     ks.map(k=>`<div class="sec">${esc(A[k].name)}</div><div class="group">`+Object.keys(F).map(f=>`<div class="row"><div class="main"><div class="t" style="font-size:15px">${F[f]}</div>${(A[k].why_not||{})[f]?`<div class="s">${esc(tr(A[k].why_not[f]))}</div>`:""}</div><span style="color:${C[(A[k].can||{})[f]]||"var(--gray)"};flex:none;font-size:14px">${V[(A[k].can||{})[f]]||"—"}</span></div>`).join("")+canAttach(k)+`</div>`).join("")}
 /* quota rings: one per AI, like Claude Code's; each shows the window closest to running out (a paid API: today against his limit) */
-function ring(pct,label){const r=16,c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));const col=pct==null?"var(--gray)":v>=90?"var(--red)":v>=70?"var(--orange)":"var(--blue)";
-  return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="${r}" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="22" cy="22" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle" font-size="11" fill="currentColor">${label}</text></svg>`}
-function tightest(u){if(u.today)return [u.today,tr("今天")];const w=[[u.five_hour,tr("5 小时")],[u.seven_day,tr("周")],[u.limit,tr("最紧")]].filter(x=>x[0]&&x[0].used!=null);
-  return w.sort((a,b)=>b[0].used-a[0].used)[0]||[null,""]}
-function miniRing(pct){const r=7,c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));const col=pct==null?"var(--gray)":v>=90?"var(--red)":v>=70?"var(--orange)":"var(--blue)";
-  return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="9" cy="9" r="${r}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 9 9)"/></svg>`}
+/* the windows an AI reports, [window, its name]; a paid API has one: today against his limit */
+function windows(u){return (u.today?[[u.today,tr("今天")]]:[[u.five_hour,tr("5 小时")],[u.seven_day,tr("周")],[u.limit,tr("最紧")]]).filter(x=>x[0]&&(u.today||x[0].used!=null))}
+function tightest(u){return windows(u).sort((a,b)=>b[0].used-a[0].used)[0]||[null,""]}
 function ringOf(u,i){const [w,name]=tightest(u);const p=w?.used;
-  return `<button class="qring" data-quota="${i}" aria-label="${esc(u.name)}">${ring(p,p==null?"—":Math.round(p)+"%")}<span>${esc(u.today?u.name:u.name.replace(/[（(].*/,"").trim())}${u.today?" · API":""}</span><span>${esc(name)}</span></button>`}
+  return `<button class="qring" data-quota="${i}" aria-label="${esc(u.name)}">${ring(p,44,5,p==null?"—":Math.round(p)+"%")}<span>${esc(u.today?u.name:u.name.replace(/[（(].*/,"").trim())}${u.today?" · API":""}</span><span>${esc(name)}</span></button>`}
 export function quotaStrip(){const U=S.usage;if(!U)return "";return `<div class="quota">`+U.map(ringOf).join("")+`</div>`}
 export function openQuota(i){const u=S.usage[i];const ago=t=>{if(!t)return "";const m=Math.round((Date.now()/1000-t)/60);return m<1?tr("刚刚"):m<60?tr("{n} 分钟前",{n:m}):tr("{n} 小时前",{n:Math.round(m/60)})};
   const when=t=>t?new Date((typeof t==="number"?t*1000:Date.parse(t))).toLocaleString([], {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";

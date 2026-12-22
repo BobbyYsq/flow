@@ -58,10 +58,15 @@ class Tool:
         """One chat of that list by its full or short id; None when it is not there."""
         return next((a for a in rows or [] if key and key in (a["sid"], a["short"])), None)
 
-    def send(self, root, sid, cmd, now):
+    def afar(self):
+        """Its background program was started from a remote session and so keeps a login of its own there: what "signed
+        in" means on this computer's desktop, where the board runs, is then not what its chats use."""
+        return False
+
+    def send(self, root, sid, cmd, now, signed=False):
         """His words: cmd is the entry's chat_new (no sid) or chat_resume (sid, the full id) filled in by the caller; now:
         the chat's state as the caller just asked it (never working, open or background: the caller stops those first,
-        with his yes). Returns (the chat's full id to keep, or None; a msg for him, or None)."""
+        with his yes); signed: he is signed in to it on this computer's desktop. Returns (the chat's full id to keep, or None; a msg for him, or None)."""
         raise NotImplementedError(self.name)
 
     def stop(self, sid):
@@ -99,6 +104,19 @@ class Tool:
         """One record file: {id, program, cwd, started, model, said (his messages as sent, first ones)}; None for a
         checker's chat or an empty record."""
         return None
+
+    def length(self, f, seen):
+        """How long a chat is, from its record file f, read on from where `seen` stopped (seen: what this gave last time
+        for the same file, or {}): {pos, now (tokens it holds now; None: no answer yet), full (how much it holds at most:
+        where Claude compacted it last, Codex's context window; None: not known yet), compactions [[time, before,
+        after]], started, model}. None: this tool's records do not say. OSError: the record cannot be read."""
+        return None
+
+    @staticmethod
+    def length_start(seen, again):
+        """What a length reading adds to: what was read before, or nothing when the file is read from the start."""
+        base = {"now": None, "full": None, "compactions": [], "started": None, "model": ""}
+        return base if again or not seen else {**base, **seen, "compactions": list(seen.get("compactions") or [])}
 
     def names(self):
         """The names the program itself gave its chats, by chat id."""
@@ -170,6 +188,30 @@ def json_lines(f):
                     yield d
     except OSError:
         return
+
+
+def lines_from(f, pos):
+    """(lines, next pos, again): the whole lines a record file has from byte `pos` on and where the next reading starts
+    (a line still being written is left for next time). again: the file is shorter than pos (rewritten), so it was read
+    from the start and what was counted before no longer holds. A file that cannot be read raises OSError: it is said,
+    never taken for a chat with nothing in it."""
+    with open(f, "rb") as fh:
+        fh.seek(0, 2)
+        again = fh.tell() < pos
+        fh.seek(0 if again else pos)
+        data = fh.read()
+    start = 0 if again else pos
+    end = data.rfind(b"\n") + 1
+    return data[:end].decode("utf-8", errors="replace").splitlines(), start + end, again
+
+
+def obj(line):
+    """One record line as a dict; {} when it is not one."""
+    try:
+        d = json.loads(line)
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def utc(t):

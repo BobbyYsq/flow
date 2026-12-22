@@ -55,6 +55,10 @@ def ids():
         return []
 
 
+CLAUDE_QUOTA = HOME / "usage" / "claude.json"  # what Claude's status line was last told (statusline.py writes it, tools/claude.py reads it)
+CHAT_DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}  # a chat project's own texts
+
+
 def kind(p):
     """A project's kind: "chat" (a chat project: only chatting, many chats, no flow process; his decision 38) or ""
     (a software project, flow's process). Written only by the board's home when the project is added; an entry without

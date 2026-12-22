@@ -191,8 +191,9 @@ def efforts(pid):
 def session(pid):
     """The project's conversation (chats/<project>/session.json, read now): the developer's chat now under its entry's
     id, <entry>_sid (the chat's full id; for a background chat also <entry>_from, where in its record the page starts
-    showing, and <entry>_opened, the board started it), handover (the next turn first takes over from the project
-    files), conversation (its number); parked (the chats of the developers he switched away from, by chat_key, each
+    showing, and <entry>_opened, the board started it), handover_wanted, handover_to, handover_said (a handover a chat
+    asked for on his words, waiting for its turn to end: who to, and those words), handover (the next turn first takes
+    over from the project files), conversation (its number); parked (the chats of the developers he switched away from, by chat_key, each
     with those same fields, kept to be taken up again when he switches back); plus "ai", his developer now."""
     s = store.load(chat_dir(pid) / "session.json", {})
     s["ai"] = roles(pid)["developer"]

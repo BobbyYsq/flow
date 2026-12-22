@@ -89,48 +89,75 @@ def addresses():
 
 def serve(port, on=True, target=None):
     """Hand http://127.0.0.1:<target or port> on at https://<name>:<port>/ (on), or stop it: (True, address or "") or
-    (False, why in the door's own words). port 443 means the address without a number."""
+    (False, why: a msg, the door's own words in it only where it said something). port 443 means the address without a number."""
     if public():
         done, why = publicdoor.set_products([p for p in publicdoor.products() if p != port] + ([port] if on else []))
-        return (True, web(port) if on else "") if done else (False, why)
+        return (True, web(port) if on else "") if done else (False, _refused("Caddy", why))
     if not on:
         r = tailscale("serve", f"--https={port}", "off")
-        return (True, "") if r and r[0] == 0 else (False, (r[1] if r else "Tailscale not found")[-300:])
+        return (True, "") if r and r[0] == 0 else (False, _refused("Tailscale", r and r[1]))
     name = https_name(fresh=True)
     if not name:
-        return False, "no https name: Tailscale missing, or its HTTPS certificates are off (login.tailscale.com/admin/dns)"
+        return False, msg("这台电脑还没有手机能打开的网址：先在看板设置 →「在手机上用」里连好手机，再回来打开。")
     r = tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{target or port}")
     if not r or r[0] != 0:
-        return False, (r[1] if r else "Tailscale not found")[-300:]
+        return False, _refused("Tailscale", r and r[1])
     return True, f"https://{name}/" if port == 443 else f"https://{name}:{port}/"
 
 
+def _refused(door, words):
+    """The door did not do it: said in his language, its own words after it."""
+    return msg("{door} 没有答应，它说的原话是：{w}", door=door, w=words[-300:]) if words else msg("{door} 没有回应：看看它是不是开着，再试一次。", door=door)
+
+
 def _handed_on():
-    """What his network hands on now: {https port: the local port behind its first page}."""
+    """What his network hands on now: {https port: the local port behind its first page}. None: it did not say, which is
+    not the same as nothing (a place then taken for free could be another page of his)."""
     r = tailscale("serve", "status", "--json")
     try:
-        web = json.loads(r[1]).get("Web") or {} if r and r[0] == 0 else {}
+        web = json.loads(r[1]).get("Web") or {} if r and r[0] == 0 else None
     except ValueError:
-        return {}
-    out = {}
-    for place, page in web.items():
+        return None
+    out = {} if web is not None else None
+    for place, page in (web or {}).items():
         behind = str(((page.get("Handlers") or {}).get("/") or {}).get("Proxy", ""))
         out[int(place.rsplit(":", 1)[1])] = int(behind.rsplit(":", 1)[1]) if behind.rsplit(":", 1)[-1].isdigit() else 0
     return out
 
 
-def address(port, make=False):
-    """The board's address for his phone ("" while there is none). make: hand it on if it is not yet, at the address
-    without a number when that is free; what something else of his is served at is never taken over."""
-    if public():
-        return f"https://{publicdoor.name()}/"
-    name, now = https_name(), _handed_on()
+def _place(port):
+    """The https port the board is handed on at, or could be: (port, is it there already, None) or (None, False, why not).
+    The address without a number when that is free; what something else of his is served at is never taken over."""
+    now = _handed_on()
+    if now is None:
+        return None, False, _refused("Tailscale", "")
     at = next((p for p, behind in now.items() if behind == port), None)
-    if at is None and make and name:
-        at = 443 if 443 not in now else 8443  # not the board's own port: it answers there itself, without https
-        if at in now or not serve(at, target=port)[0]:
-            return ""
-    return "" if at is None or not name else f"https://{name}/" if at == 443 else f"https://{name}:{at}/"
+    if at is not None:
+        return at, True, None
+    at = next((p for p in (443, 8443) if p not in now), None)  # not the board's own port: it answers there itself, without https
+    return at, False, None if at else msg("这台电脑给手机用的两个位置（443 和 8443）都被你别的网页占着，flow 不会顶掉它们。在电脑终端里运行 tailscale serve status 看是哪两个，关掉一个，这一页就会往下走。")
+
+
+def _open(port, make):
+    """(the board's address for his phone, None), or ("", why there is none; None where he has yet to agree to https)."""
+    if public():
+        return f"https://{publicdoor.name()}/", None
+    name = https_name()
+    if not name:
+        return "", None
+    at, there, why = _place(port)
+    if why or not there and not make:
+        return "", why
+    if not there:
+        done, why = serve(at, target=port)
+        if not done:
+            return "", why if why["vars"].get("w") else None  # no words: it waits for him to agree on its page
+    return f"https://{name}/" if at == 443 else f"https://{name}:{at}/", None
+
+
+def address(port, make=False):
+    """The board's address for his phone ("" while there is none). make: hand it on if it is not yet."""
+    return _open(port, make)[0]
 
 
 def close_board(port):
@@ -138,12 +165,13 @@ def close_board(port):
     if public():
         publicdoor.close_door()
         return True
-    return any([serve(p, on=False)[0] for p, behind in _handed_on().items() if behind == port])
+    return any([serve(p, on=False)[0] for p, behind in (_handed_on() or {}).items() if behind == port])
 
 
 def status(port):
     """The step he is at, for the page: "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
-    off), "https" (he has not agreed to https yet), "phone" (ready, no phone in his network yet), "ready".
+    off), "silent" (it does not answer: not opened, or hung), "https" (he has not agreed to https yet), "refused" (agreed, but
+    it could not be handed on: said), "phone" (ready, no phone in his network yet), "ready".
     link: the page he has to open for this step; phones: how many of his phones are in the network; command: on Linux the
     line he runs in a terminal for this step himself (it needs the administrator), "" where a button does it. "public": the
     board is at a web address of its own, nothing to do."""
@@ -155,12 +183,17 @@ def status(port):
     if not program():
         return {**out, "step": "install", "command": LINUX_INSTALL if linux else ""}
     state = net.get("BackendState")
+    if not state:
+        return {**out, "step": "silent", "command": LINUX_START if linux else ""}
     if state == "Stopped":
         return {**out, "step": "stopped", "command": LINUX_UP if linux else ""}
     if state not in ("Running", "Starting"):
         return {**out, "step": "login", "link": net.get("AuthURL") or _link("login"), "command": LINUX_UP if linux else ""}
     out["phones"] = sum((p.get("OS") or "").lower() in ("ios", "android") for p in (net.get("Peer") or {}).values())
-    if not address(port, make=True):
+    at, why = _open(port, make=True)
+    if why:
+        return {**out, "step": "refused", "said": why}
+    if not at:
         return {**out, "step": "https", "link": _link("https")}
     return {**out, "step": "ready" if out["phones"] else "phone"}
 
@@ -214,11 +247,24 @@ def allow_https(port):
     """Ask Tailscale to hand the board on; where he never agreed to https, it prints the page to agree on and waits."""
     if not program():
         return False
-    _wait_for_him("https", "serve", "--bg", "--https=443", f"http://127.0.0.1:{port}")
-    return True
+    at = _place(port)[0]
+    if at:
+        _wait_for_him("https", "serve", "--bg", f"--https={at}", f"http://127.0.0.1:{port}")
+    return bool(at)
+
+
+def wake():
+    """Open Tailscale's own program, where it is one with a window."""
+    if sys.platform == "darwin":
+        subprocess.run(["open", "-a", "Tailscale"], capture_output=True)
+    elif os.name == "nt":
+        gui = Path(program() or "").with_name("tailscale-ipn.exe")
+        if gui.exists():
+            subprocess.Popen([str(gui)])
 
 
 LINUX_UP = "sudo tailscale up --operator=$USER"  # from then on the board may ask Tailscale without the administrator
+LINUX_START = "sudo systemctl enable --now tailscaled"
 LINUX_INSTALL = f"curl -fsSL https://tailscale.com/install.sh | sh && {LINUX_UP}"
 
 
@@ -246,7 +292,7 @@ def install():
     if not done or not program():
         return msg("Tailscale 没装上：可能是点了取消。再点一次就行。")
     if sys.platform == "darwin":
-        subprocess.run(["open", "-a", "Tailscale"], capture_output=True)  # the app asks him to allow its network part
+        wake()  # the app asks him to allow its network part
     network(fresh=True)
     return None
 
