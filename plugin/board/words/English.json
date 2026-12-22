@@ -864,7 +864,7 @@
  "模型和强度": "Model and effort",
  "和你对话、出方案、写代码的 AI。": "The AI you talk to: it plans and writes the code.",
  "去登录": "Sign in",
- "你从远程登录过，那份只有远程启动的程序能用，现在的对话靠它在跑。在这台电脑前登录一次，两边就用同一份。": "You signed in from a remote session; only programs started remotely can use that sign-in, and your chats run on it now. Sign in once at this computer and both use the same one.",
+ "对话能用，模型照样能选。但这台电脑上另有一份旧登录失效了，看板读到的是它。在这台电脑前登录一次，两边就用同一份。": "Your chats work and you can still choose the model. But this computer also holds an old sign-in that has ended, and that is the one the board reads. Sign in once at this computer and both use the same one.",
  "{name} 还没登录，这次没有发出去。先在看板设置 → AI 账号里登录，再接着说。": "{name} is not signed in, so nothing was sent. Sign in under board settings → AI accounts first, then go on.",
  "这次没问到它的模型，列的是上次问到的；过一分钟再打开这一页会重问。": "Its models could not be asked this time; these are from the last time. Open this page again in a minute to ask again.",
  "正在安装，约 1～3 分钟…": "Installing, about 1 to 3 minutes…",

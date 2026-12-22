@@ -15,16 +15,16 @@ export async function withAIs(title,draw,again){
     /* he may have closed it or opened something else while the AIs were asked: then draw nothing */
     if(wait&&SH.stack[SH.stack.length-1]?.el!==wait)return}
   draw()}
-const state=a=>!a?"":a.late?tr("问了一分钟没答完，不知道能不能用：过一会儿再打开这一页"):a.paid?(a.logged_in?tr("已填密钥 · 按量付费"):tr("未填密钥：在看板设置 → AI 账号里填")):!a.installed?tr("未安装"):a.logged_in===false?tr("未登录")+(a.afar?"<br>"+tr("你从远程登录过，那份只有远程启动的程序能用，现在的对话靠它在跑。在这台电脑前登录一次，两边就用同一份。"):""):
+const state=a=>!a?"":a.late?tr("问了一分钟没答完，不知道能不能用：过一会儿再打开这一页"):a.paid?(a.logged_in?tr("已填密钥 · 按量付费"):tr("未填密钥：在看板设置 → AI 账号里填")):!a.installed?tr("未安装"):a.logged_in===false?(a.afar?tr("对话能用，模型照样能选。但这台电脑上另有一份旧登录失效了，看板读到的是它。在这台电脑前登录一次，两边就用同一份。"):tr("未登录")):
   [tr("已安装"),a.logged_in?tr("已登录"):"",a.version?tr("版本 {v}",{v:esc(a.version)}):""].filter(Boolean).join(" · ")+(a.old?" · "+tr("版本过旧（最新 {v}），新模型可能列不出来：在终端里更新它",{v:esc(a.latest)}):"");
-const ok=a=>a&&a.installed&&a.logged_in!==false;
+const ok=a=>a&&a.ready;
 const probeOf=(a,m,e)=>(a?.probes||{})[`${m}|${e}`];
 const pillOf=p=>!p?`<span class="pill p-gray">${tr("未检测")}</span>`:p.s==="ok"?`<span class="pill p-green">${tr("可用")}</span>`:p.s==="busy"?`<span class="pill p-orange">${tr("服务繁忙")}</span>`:`<span class="pill p-red">${tr("不可用")}</span>`;
 export function rolePick(role,title,explain){const {P,R,M,E,AS}=now();
   const cur=R[role],a=AS[cur]||{};const m=M[role]||"",e=E[role]||"";const D=a.default||{};
   let h=`<div class="sec">${title}</div><div class="explain" style="margin-top:0">${explain}</div><div class="group">`+
-    Object.entries(P.ais||{}).map(([k,t])=>{const st=AS[k];const out=st&&st.installed&&!st.paid&&st.logged_in===false;const can=ok(st)||k===cur;
-      return `<button class="row" ${out?`data-act="accounts"`:`data-role="${role}" data-ai="${k}"${can?"":" disabled style=\"opacity:.45\""}`}><div class="main"><div class="t">${esc(t)}</div><div class="s" style="overflow-wrap:anywhere${out?";-webkit-line-clamp:none":""}">${state(st)}</div></div>${out?`<span style="color:var(--blue);flex:none">${tr("去登录")}</span>`:""}${cur===k?'<span style="color:var(--blue)">✓</span>':""}</button>`}).join("")+`</div>`;
+    Object.entries(P.ais||{}).map(([k,t])=>{const st=AS[k];const out=st&&st.installed&&!st.paid&&!st.ready,two=st&&st.afar;const can=ok(st)||k===cur;
+      return `<button class="row" ${out?`data-act="accounts"`:`data-role="${role}" data-ai="${k}"${can?"":" disabled style=\"opacity:.45\""}`}><div class="main"><div class="t">${esc(t)}</div><div class="s" style="overflow-wrap:anywhere${out||two?";-webkit-line-clamp:none":""}">${state(st)}</div></div>${out?`<span style="color:var(--blue);flex:none">${tr("去登录")}</span>`:""}${cur===k?'<span style="color:var(--blue)">✓</span>':""}</button>${two?`<button class="row" data-act="accounts"><div class="main"><div class="t" style="color:var(--blue)">${tr("去登录")}</div></div></button>`:""}`}).join("")+`</div>`;
   if(a.has_models&&ok(a)){const ms=a.models||[];
     h+=`<div class="explain" style="margin:10px 20px 6px">${a.paid?tr("{ai} 用哪个模型。列的是这家现在对你的密钥开放的；点「检测」会真发一句很短的话，会花一点钱，算在你设的每天上限里。",{ai:esc(a.name)})+(ms.length?"":" "+tr("这次这家没列出模型（没有回应，或密钥不对）：先用默认，或过一会儿再打开这一页。")):tr("{ai} 用哪个模型。列的是你的账号现在能用的；点「检测」会真发一句很短的话（用订阅额度，不花钱）。",{ai:esc(a.name)})+(a.unlisted?" "+tr("这次没问到它的模型，列的是上次问到的；过一分钟再打开这一页会重问。"):"")}</div><div class="group">`+
       `<button class="row" data-model="${role}" data-name=""><div class="main"><div class="t">${D.model?tr("{m} · 默认",{m:esc(modelName(D.model))}):tr("默认（它自己选）")}</div>${D.model?`<div class="s">${tr("不选的话就用它；它变了这里跟着变")}</div>`:""}</div>${!m?'<span style="color:var(--blue)">✓</span>':""}</button>`+
