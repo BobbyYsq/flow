@@ -175,6 +175,15 @@ def drop_ai(ai):
     flowhome.change_projects(lambda plist: [without(x) for x in plist])
 
 
+def roles_at(folder):
+    """(roles, models, efforts) of the project in this folder; the defaults when the folder is not on the board."""
+    p = flowhome.project_at(folder)
+    if p:
+        return roles(p["id"]), models(p["id"]), efforts(p["id"])
+    none = {"developer": "", "checker": ""}
+    return ais.with_defaults({}), none, dict(none)
+
+
 def models(pid):
     """The model he chose for each role ({developer, checker}); "" means he chose none: runs use the AI's default
     (ais_models.pick; running gives the developer's as it runs)."""

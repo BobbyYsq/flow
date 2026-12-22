@@ -1,26 +1,23 @@
 ---
 name: test
-description: Designs and runs a test that has to prove whether something works, so that the test measures the owner's question and does not fail good work. Open this when a whole new feature or approach must be shown to work, when a way of working for AIs (a skill, a rule, a process) changes, when approaches are compared, when a result decides whether something is installed or kept, or when the owner asks to test or try an approach first, or not to build it yet (test it, try it first, prove it works, don't build it; 测试一下、先试试、试一下这个办法、先别装、证明它有用). Not for small changes and ordinary small features: those are looked at or walked once before handing back. Built work that is wrong is skill `fix`; a plan is skill `plan`.
+description: Decides whether something needs a real test at all (most things do not) and, when it does, keeps that test on the owner's question, under the conditions where the problem really happened, judged by someone who did not build it. Open it when the owner asks to test or try whether something works (测试一下、先试试、证明它有用), or when you are about to build a test to prove that a new feature, skill or approach works. Not for small changes: those are looked at or walked through once before handing back. Something built that is wrong is skill fix.
 ---
 
 # Test
 
-A test is a measuring tool, and a wrong tool does more harm than none: it fails work that is right, the work is then changed to please it, and nobody can say why. That has happened here more often than the work itself being wrong: test papers that left out what a real reader is given, short chats used to measure what goes wrong in long ones, walks written for an older screen, checks that a button is there when the owner had asked how it moves. So the test is proven first, and only then believed.
+Most work needs no test of its own: a small thing is walked through once, how it looks and feels is the owner's to say, and whether a skill or a flow helps shows in real use (note what it got right and wrong the next few times). A wrong test does more harm than none: right work is changed to please it. This way of testing is not proven to work better; it is what went wrong before, written down.
+
+## When it is worth it
+The result decides something that cannot simply be tried and taken back, or the owner wants to show others that it works. Then it is a plan first (skill `plan`): what it costs and what each result leads to. Otherwise: do not test, say so.
 
 ## How
-1. **The right question.** Copy the task's first problem (the first line of `## 他要的`) into `## 进度` and answer two things under it: if this test passes, is that problem solved? If the work is right, could this test still fail it? An answer of "not quite" to the first or "yes" to the second means another test, not a footnote.
-2. **Who measures.** An answer anyone can check at a glance (a number, a file, a click that leads somewhere) → a program. Anything that needs understanding (is this a real fault, do two texts mean the same, is the reply good) → an AI that does not know which answer is hoped for, with a second one judging part of it again. How it feels and looks → the owner. A program never judges meaning.
-3. **The real case.** List the conditions in which the problem really happened (which data and how big, how long the chat, which AI and version, what it was given to read, which screen) and beside each what the test has. One that matters differs → do not run it: write "not tested", say why, and measure in real use instead. Test the whole thing the owner will use, not one part of it in its place.
-4. **Test the test.** Before it judges anything: one case known to be right must pass, and one known to be wrong must be caught, both known from evidence outside this test. Read the raw record of each, not only the score. It cannot do both → the test is void; repair it and do this step again.
-5. **Fixed before the run**, in 进度: what counts as passed, how many cases or runs and why that many, the most it may use (time, tokens; money only with the owner's yes), and what each result will lead to. Never changed after a result. An AI answers differently each time, so one run of it proves little: repeat. Statistics only where approaches are compared: work out beforehand how many cases are needed to see the difference that matters; compare on the same cases; count cases that come from one source as one; cases used to improve the approach are never used to judge it. Header `trial: running`. Commit.
-6. **A big test** (about a million tokens or more, or its result decides what is installed or kept) → before it runs, one new AI that took no part gets only the first problem and the design and is asked for one thing: what makes this test measure something else, or fail good work. Once. Each fault it names is repaired or answered in 进度.
-7. **Run it only in a copy**: a temp folder, a branch nobody builds on, a test project. What writes something new or uses more than a few minutes of quota is a change like any other: it needs a plan the owner said yes to (skill `plan`). A quick try that writes nothing does not.
-8. **Not passed** → header `trial: failed`, and nothing is changed yet, neither the work nor the test. Read the raw record of each failed case and decide, with evidence, which it is:
-   - **the work is wrong**: change that one thing, keep the rest the same, run again; the failure goes → proven;
-   - **the test is wrong** (step 4 fails on it, or a condition of step 3 was missed): its results are void, also the good ones; repair it, step 4 again, run again. "The test is wrong" without that evidence is an excuse, and a checker of health is never loosened this way (only with the owner's yes);
-   - **chance**: the same case run again goes both ways; then more runs, as many as step 5 needs, not the best of them.
-   Proven → header `trial: cause`, the cause and its evidence in one line in 进度. No new approach is proposed while the header says `failed`. The same question not passed twice → stop and tell the owner on one screen: what was tried, the two causes, whether the approach can still work, and what you recommend.
-9. **Report.** First line: is the task's first problem solved, yes, no or not yet. Then what was tested and why that shows it, the numbers beside the line fixed in step 5, whether a failure was the work's or the test's, what it used, and what this test cannot show. Passed → header `trial: passed`.
+1. **Ask the owner's question.** If this passes, is the owner's problem solved? If the work is right, could it still fail? "Not quite" or "yes" → another test.
+2. **Same conditions as where it went wrong**: the data and its size, how long the chat, which AI, what it was given to read. One that matters differs → do not run it; write "not tested", and why.
+3. **Test the test**: something known to be right must pass, something known to be wrong must be caught. Else its results are void, the good ones too.
+4. **Fixed before the run**: what counts as passed, how many times and why that many, the most it may use. An AI answers differently each time: one run proves little.
+5. **Who judges**: a program only what can be counted; meaning, an AI that took no part and does not know which answer is hoped for; never the one that built it.
+6. **Not passed**: find out with evidence whether the work, the test or chance was wrong before changing anything. The same question not passed twice → stop and tell the owner.
+7. **Report**: is the problem solved, yes, no or not yet; who judged and where the raw record is; what this cannot show.
 
 ## Next
-Tried before building: passed, or the cause proven → skill `plan`. Testing built work: passed → back to skill `do` or `done`; the work is wrong → skill `fix`. Stopped after two → wait for the owner.
+The work is wrong → skill `fix`. Otherwise back to where you came from.

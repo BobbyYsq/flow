@@ -19,6 +19,7 @@ from urllib.parse import unquote
 import flowhome
 
 OUTPUT = "output"  # what an AI made for him to look at (a picture, a draft, a report)
+REPORTS = "flow/health/"  # the health checkers' reports, each word for word; opened from a module's details
 AGREED = {"decisions": "flow/decisions.md", "lessons": "flow/lessons.md", "how": "flow/how-we-build.md",
           "overview": "flow/overview.md"}
 RULES = "flow-rules"  # the rules page's id among his documents
@@ -95,8 +96,8 @@ def rest(root):
 
 
 def has(root, doc):
-    """Whether doc is one of his documents, by the id the lists give it: what the board may open."""
-    return any(d["id"] == doc for d in docs(root)) or any(d["id"] == doc for d in rest(root))
+    """Whether doc is one of his documents, by the id the lists give it, or a health report: what the board may open."""
+    return bool(re.fullmatch(REPORTS + r"[\w-]+\.md", doc)) or any(d["id"] == doc for d in docs(root)) or any(d["id"] == doc for d in rest(root))
 
 
 def path_of(doc):

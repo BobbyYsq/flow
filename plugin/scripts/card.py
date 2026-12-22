@@ -54,7 +54,7 @@ CHAT_READ = tuple(flowhome.CHAT_DOCS[k] for k in ("instructions", "memory", "abo
 def chat_card(root, chat=""):
     """A chat project's card: his language, this chat, who answers, and what to read. No skills line, no tasks: none
     of flow's process runs here."""
-    r, m, e = roles(root)
+    r, m, e = home.roles_at(root)
     model, effort = ais_models.pick(r["developer"], m["developer"], e["developer"], listed=False)
     lines = ["[flow status card]", word("你作为 {ai} 回答", ai=", ".join(x for x in (r["developer"], model, effort) if x))]
     if chat:
@@ -89,16 +89,6 @@ def language_line():
         else word("负责人的语言：还没在看板上选，用负责人写字的语言（负责人读到的一切都用它，工具之间的短句也算）")
 
 
-def roles(root):
-    """(roles, models, efforts) of the project in folder root, as the board keeps them (module board-home); the
-    defaults when the folder is not on the board."""
-    p = flowhome.project_at(root)
-    if p:
-        return home.roles(p["id"]), home.models(p["id"]), home.efforts(p["id"])
-    none = {"developer": "", "checker": ""}
-    return ais.with_defaults({}), none, dict(none)
-
-
 def length_line(root, chat):
     """This chat's length and the advice (module chat-length). A stored file that cannot be read is said on the line,
     and the rest of the card still prints."""
@@ -117,7 +107,7 @@ def status_card(root, chat=""):
     if is_chat(root):
         return chat_card(root, chat)
     lines = ["[flow status card]"]
-    r, m, e = roles(root)
+    r, m, e = home.roles_at(root)
     try:
         ro = ais_models.readonly(r["checker"], m["checker"], e["checker"], listed=False)  # every turn: no AI's command is run for it
     except (OSError, ValueError):
@@ -149,8 +139,6 @@ def status_card(root, chat=""):
         if t["problem"]:  # every turn: a long conversation stays on the problem the task exists to solve
             p = t["problem"]
             lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))
-        if t["trial"] == "failed":
-            lines.append("  " + word("测试没过：先查清是东西错还是测试错，拿出证据再改（技能 test）"))
     return "\n".join(lines)
 
 

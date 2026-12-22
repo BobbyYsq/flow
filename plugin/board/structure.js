@@ -55,7 +55,7 @@ function healthView(){const P=S.proj,H=P.health;
     <div class="hv-l">${tr("类 {n} 个",{n:all(n.classes)})}<span>${counts(n.classes)}</span></div>${bar(n.classes,"cls")}
     ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量（刚有改动，或旧版本的数字还没量完），几秒后自动更新；类是不是新加的根，量完才知道。")}</div>`:""}</div>`;
   if(!S.hfilter)h+=faultRows(tr("等你定"),tr("这几处要你先拿主意，AI 才能修。在对话里说一声就行。"),his,f=>f.c?.waits||f.x.waits)+
-    faultRows(tr("AI 来修"),tr("任务动到的，交回前修好；别处的，AI 手上没有任务时写成一份小方案给你，你说「做」再一起修。"),ais,f=>f.c?.gap&&f.c.gap!=="-"?f.c.gap:f.x.reasons.map(x=>tr(x)).join("、"));
+    faultRows(tr("AI 来修"),tr("任务动到的，交回前修好；别处的先列着，以后改到那块时一起修。想现在就修，说一声。"),ais,f=>f.c?.gap&&f.c.gap!=="-"?f.c.gap:f.x.reasons.map(x=>tr(x)).join("、"));
   if(!S.hfilter)h+=since(H,{modules:by,classes:C});
   if(!S.hfilter&&(H.principles||[]).length)h+=`<div class="sec">${tr("12 条原则 · 点开看为什么")}</div><div class="pgrid">`+H.principles.map(p=>{const st=pstate(p);
     return `<button class="ptile" data-pr="${p.n}"><span class="pn">${p.n}</span><span class="pname">${esc(p.name)}</span><span class="pfoot"><span class="hc ${st.c}">${st.t}</span><span class="pby">${(H.rulers||{})[p.n]?tr("尺子 + AI"):tr("AI 判")}</span></span></button>`}).join("")+`</div>`;
