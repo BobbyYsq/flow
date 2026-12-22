@@ -73,7 +73,7 @@ export function healthKv(id){const h=HM(id);if(!h)return "—";const by=Object.f
   /* each cell names its principle (from the health data) and who checks it as the rules table says: no copy here */
   const P=Object.fromEntries((H.principles||[]).map(p=>[p.n,p]));
   const who=CELLS.map(([k,w])=>{const n=(H.cells||{})[k];return n?(P[n]?.by?tr("{c}：原则 {n}，{b}",{c:w,n,b:esc(P[n].by.replace(/`/g,""))}):tr("{c}：原则 {n}",{c:w,n})):tr("{c}：别的原则，各条谁来查见原则页",{c:w})}).join("；");
-  return `<div>${hpill(h)} ${h.reasons.map(r=>esc(tr(r))).join("、")}</div><div style="margin:4px 0">${cells(h)}</div>`+sub(who)+`<div>${fit}</div>`+(h.fits==="no"&&m.gap&&m.gap!=="-"?sub(esc(m.gap)):"")+`<div>${tr("用到 {n} 个模块",{n:h.uses})}</div><div>${tr("代码 {n} 行，{f} 个文件",{n:h.lines,f:h.files})}</div>`+
+  return `<div>${hpill(h)} ${h.reasons.map(r=>esc(tr(r))).join("、")}</div><div style="margin:4px 0">${cells(h)}</div>`+sub(who)+`<div>${fit}</div>`+(J&&J.report?`<button class="btn plain" data-file="${esc(J.report)}">${tr("看检查报告原文")}</button>`:"")+(h.fits==="no"&&m.gap&&m.gap!=="-"?sub(esc(m.gap)):"")+`<div>${tr("用到 {n} 个模块",{n:h.uses})}</div><div>${tr("代码 {n} 行，{f} 个文件",{n:h.lines,f:h.files})}</div>`+
     h.oversize.map(o=>`<div>${tr("{f}：{n} 行、{k} 字，超过 {m} 行或 {l} 字",{f:esc(o.file),n:o.lines,k:o.letters,m:H.limits.lines,l:H.limits.letters})}</div>`).join("")+
     (h.ghosts||[]).map(g=>`<div>${tr("卡上写了「{m}」，没有这个模块",{m:esc(g)})}</div>`).join("")+(h.misclassed||[]).map(w=>`<div>${tr("卡上的类和文件对不上")}</div>`+sub(esc(w))).join("")+
     (h.matches===null?`<div>${tr("没法全量")}</div>`+sub(tr("这些文件的调用读不出来（看不懂的语言，或读坏了）：{f}",{f:esc(h.unread.join("、"))})):

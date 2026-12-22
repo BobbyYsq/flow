@@ -257,31 +257,33 @@ def claude_statusline(install=True):
 
 
 CODEX_HOOKS = Path.home() / ".codex" / "hooks.json"
-CODEX_STEP = f'python3 "{DEST / "scripts" / "card.py"}" step'
+CODEX_CARD = {event: f'python3 "{DEST / "scripts" / "card.py"}" {mode}' for event, mode in (("PostToolUse", "step"), ("PostCompact", "compacted"))}
 
 
 def codex_hooks(install=True):
-    """Codex gets what Claude gets from hooks/hooks.json after every tool call: the line with his language (card.py
-    step), in Codex's own hooks file. His own hooks there are kept; only flow's entry (known by its command) is added or
-    removed. Codex runs a new hook only once he trusts it (/hooks in Codex): its own safety, never bypassed; the entry
-    is written as earlier versions wrote it, so a trust he gave then still holds."""
-    said = ["codex: flow's language line " + ("already there" if install else "not there")]
+    """Codex gets what Claude gets from hooks/hooks.json after every tool call: his language and the step's skill (card.py
+    step); and card.py hears of a compaction (Claude says it at SessionStart). They are in Codex's own hooks file. His own
+    hooks there are kept; only flow's entries (known by their command) are added or removed. Codex runs a new hook only
+    once he trusts it (/hooks in Codex): its own safety, never bypassed; an entry is written as earlier versions wrote it,
+    so a trust he gave then still holds."""
+    said = ["codex: flow's reminders " + ("already there" if install else "not there")]
 
     def put(cfg):
-        hooks = cfg.get("hooks") or {}
-        groups = hooks.get("PostToolUse", [])
-        kept = [g for g in groups if not any(h.get("command") == CODEX_STEP for h in g.get("hooks", []))]
-        new = kept + ([{"matcher": ".*", "hooks": [{"type": "command", "command": CODEX_STEP, "timeout": 5}]}] if install else [])
-        if new == groups:
+        hooks = new = cfg.get("hooks") or {}
+        for event, command in CODEX_CARD.items():
+            kept = [g for g in hooks.get(event, []) if not any(h.get("command") == command for h in g.get("hooks", []))]
+            new = {**new, event: kept + ([{"matcher": ".*", "hooks": [{"type": "command", "command": command, "timeout": 5}]}] if install else [])}
+        new = {k: v for k, v in new.items() if v or k not in CODEX_CARD}
+        if new == hooks:
             return None
-        said[:] = ["codex: flow's language line " + ("added (Codex asks him once to trust it: /hooks)" if install else "removed")]
-        return {**cfg, "hooks": {k: v for k, v in {**hooks, "PostToolUse": new}.items() if k != "PostToolUse" or v}}
+        said[:] = ["codex: flow's reminders " + ("added (Codex asks him once to trust them: /hooks)" if install else "removed")]
+        return {**cfg, "hooks": new}
     if not CODEX_HOOKS.parent.is_dir():
         return "codex: not installed, no hooks"
     try:
         store.change(CODEX_HOOKS, put, {}, theirs=HOME, indent=2)
     except store.Broken:
-        return "Codex hooks file unreadable: left alone (Codex runs without flow's language line)"
+        return "Codex hooks file unreadable: left alone (Codex runs without flow's reminders)"
     return said[0]
 
 

@@ -7,8 +7,7 @@ outputs: <what goes out, to where>
 uses: <module ids it calls or reads, each with what flows in brackets, e.g. card（状态卡文字）; comma-separated; no commas inside the brackets; or ->
 classes: <class ids its parts derive from, or ->
 files: <paths or globs>
-fits: <yes | no: does it keep every engineering principle on the rules page; yes counts only together with a judged line that still holds>
-judged: <never by hand: skill health writes it through health.py --checked, after an AI that did not build the module has read it whole; leave the line out until then>
+fits: <yes | no; yes turns it green only with a checker's report on the code as it is now>
 gap: <if fits is no: the numbers of the principles it breaks, then ：and how, the owner's language, and the plan that will fix it if there is one, e.g. 2：既收请求，又整理数据；等方案 module-split; something the owner agreed to or a plan settled this way is fits: yes, said here in a few words; else ->
 waits: <only when a fault needs the owner to decide first: what they must decide, one sentence, the owner's language; else - : the fault is an AI's to repair>
 state: <ok | broken: a check or a fix found it wrong, until fixed | stale: the card no longer matches the code> (whether a task is changing it the board counts from git)

@@ -156,13 +156,15 @@ VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 def available(ai):
     """Can this AI be used on this computer now: {installed, logged_in (True/False/None = cannot tell), version, latest,
-    why; afar: not signed in here, but its chats run on a login made from a remote session}. Only its own commands are asked (mechanical); read again after a minute."""
+    why; afar: not signed in here, but its chats run on a login made from a remote session; ready: he can choose it and
+    talk to it (the one answer to that: the board and usable read it)}. Only its own commands are asked (mechanical); read again after a minute."""
     def make():
         entry = ais.entries().get(ai) or {}
         cmd = entry.get("chat_new") or [""]
-        out = {"installed": bool(shutil.which(cmd[0])), "logged_in": None, "version": "", "latest": "", "why": ""}
+        out = {"installed": bool(shutil.which(cmd[0])), "logged_in": None, "ready": False, "version": "", "latest": "", "why": ""}
         if entry.get("paid"):
             out["logged_in"] = bool(next((e for e in ais.paid() if e["id"] == entry["paid"]), {}).get("key"))
+            out["ready"] = out["installed"] and out["logged_in"]
             return out
         if not out["installed"]:
             out["why"] = "not installed"
@@ -180,6 +182,7 @@ def available(ai):
             if out["logged_in"] is False:
                 out["why"] = "not logged in"
                 out["afar"] = tools.of(entry).afar()
+        out["ready"] = out["logged_in"] is not False or out["afar"]
         return out
     return _cached(("available", ai), 60, make)
 
@@ -267,8 +270,8 @@ def usable(ai, model=""):
     """"" when this AI (and model, if one) can be chosen now, else why not: not installed, not logged in, model not
     offered (its own list does not have it)."""
     a = available(ai)
-    if not a["installed"] or a["logged_in"] is False:
-        return a["why"] or "not installed"
+    if not a["ready"]:
+        return a["why"] or ("not logged in" if a["installed"] else "not installed")
     listed = model_list(ai)
     if model and listed and model not in [m["id"] for m in listed]:
         return "model not offered"

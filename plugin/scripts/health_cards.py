@@ -1,6 +1,6 @@
 """Part of the ruler (health.py): reads the project's cards. Which module and class cards each file belongs to, what
 each card names (`files:`, `instances:`, `uses:`, `classes:`), mechanical checks of class kinds, and whether what an
-independent AI said of a module still holds (judged). It only reads, but for stamp(), which writes that one line.
+independent AI said of a module still holds (judged). It only reads, but for stamp() and copy_verdict(), which keep what a checker said.
 """
 import hashlib
 import re
@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from documents import OUTPUT  # what AIs made for him to look at: not the project's code, never measured
+from documents import OUTPUT, REPORTS  # what AIs made for him to look at: not the project's code, never measured
 
 
 LIST = ",，"           # not shown to him; between the entries of `files:` and `instances:` (a path may hold 、 or ;)
@@ -142,8 +142,9 @@ RECORDS = "flow/"  # what flow writes all day as it works (tasks, cards, lessons
 
 
 def fingerprint(root, card, files):
-    """A module as it is now: the words of its card (but `judged`) and the content of its files (but flow's records)."""
-    words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith("judged:")]
+    """A module as it is now: the words of its card, but what is said of its health, and the content of its files, but
+    flow's records."""
+    words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
     h = hashlib.sha256("\n".join(words).encode())
     for f in sorted(f for f in files if not f.startswith(RECORDS)):
         try:
@@ -154,25 +155,81 @@ def fingerprint(root, card, files):
     return h.hexdigest()[:12]
 
 
-def judged(root, card, files):
-    """Who looked at this module without having built it (`judged: <fingerprint> <day> <who>`, written by stamp() for
-    skill health): {"by", "day", "holds"}, or None when nobody did. holds: nothing of it changed since."""
-    m = re.match(r"([0-9a-f]{12}) (\S+) (.+)", field(card, "judged"))
-    return {"by": m.group(3), "day": m.group(2), "holds": m.group(1) == fingerprint(root, card, files)} if m else None
+SAID = re.compile(r"^[\s>*`-]*RESULT\s*\|\s*([\w.-]+)\s*\|\s*(fits|not|unsure)\b\s*\|([^|\n]*)\|?(.*)$", re.M)
+SEAL = re.compile(r"\n<!-- flow ([0-9a-f]{12}) (.*) -->\s*$")  # a report's last line: its own mark, and each module as it was when it was read
 
 
-def stamp(root, mid, who):
-    """Write on a module's card that an independent AI (who: its vendor and model) has just looked at it as it is now.
-    False: no such card."""
-    card = Path(root) / "flow" / "map" / f"{mid}.md"
-    if not card.is_file():
-        return False
-    files = [f for f, ids in owners(Path(root), "map", "files", tracked(root)).items() if mid in ids]
-    lines = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith("judged:")]
-    at = next((i + 1 for i, x in enumerate(lines) if x.startswith("fits:")), len(lines))
-    lines.insert(at, f"judged: {fingerprint(root, card, files)} {time.strftime('%Y-%m-%d')} {who}")
+def verdicts(answer, mids):
+    """What a checker's answer says of each module asked: {id: (fits | not | unsure, "2, 4", why)}. Read from its
+    RESULT lines alone; no line, or two that differ, is unsure: never taken for a yes."""
+    out = {}
+    for mid in mids:
+        rows = {(m.group(2), ", ".join(re.findall(r"\d+", m.group(3))), m.group(4).strip().strip("*`").strip()) for m in SAID.finditer(answer) if m.group(1) == mid}
+        out[mid] = rows.pop() if len(rows) == 1 else ("unsure", "", "")
+    return out
+
+
+def sealed(words, now):
+    return hashlib.sha256((words + now).encode()).hexdigest()[:12]
+
+
+def stamp(root, prints, who, answer=""):
+    """Keep a checker's answer word for word as a report: who, when, and each module's fingerprint as it was when the
+    checker began (prints: {id: fingerprint}). The report is the only place a verdict lives: nothing on a card, and no
+    older report, can stand for the code as it is now. Returns its path in the project; "" when there is no answer."""
+    if not answer:
+        return ""
+    words = f"# {', '.join(prints)}\n{time.strftime('%Y-%m-%d %H:%M')} · {who}\n\n{answer.strip()}\n"
+    now = " ".join(f"{m}={p}" for m, p in prints.items())
+    path = Path(root) / REPORTS / f"{time.strftime('%Y-%m-%d-%H%M%S')}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"{words}\n<!-- flow {sealed(words, now)} {now} -->\n".encode())
+    return path.relative_to(root).as_posix()
+
+
+def reports(root):
+    """The checkers' reports, newest first: [{"report", "by", "day", "whole", "prints", "says"}]. whole: it is as it was
+    kept; one that was changed since proves nothing."""
+    out = []
+    for f in sorted((Path(root) / REPORTS).glob("*.md"), reverse=True):
+        text = f.read_text(encoding="utf-8", errors="replace")
+        end, head = SEAL.search(text), re.match(r"# (.*)\n(\S+) \S+ · (.*)\n", text)
+        if not end or not head:
+            continue
+        prints = dict(x.split("=", 1) for x in end.group(2).split() if "=" in x)
+        out.append({"report": REPORTS + f.name, "by": head.group(3), "day": head.group(2), "prints": prints,
+                    "whole": sealed(text[:end.start()], end.group(2)) == end.group(1), "says": verdicts(text[:end.start()], prints)})
+    return out
+
+
+def copy_verdict(card, says, gap):
+    """Copy a checker's verdict onto the card (`fits`, `gap`): a known fault stays there while the code changes, until
+    who repaired it takes it off. It makes nothing green: that is read from the report. A card that already said it
+    fits, with the reason in `gap`, keeps that reason when the checker agrees."""
+    if says == "fits" and verdict(field(card, "fits")) == "yes":
+        return
+    lines = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
+    at = next((i for i, x in enumerate(lines) if x.startswith("state:")), len(lines))
+    lines[at:at] = [f"fits: {'yes' if says == 'fits' else 'no'}", f"gap: {gap}"]
     card.write_bytes(("\n".join(lines) + "\n").encode())
-    return True
+
+
+def gap_of(says, broken, why):
+    """A verdict as a card's `gap` holds it: the numbers of the principles first, as broken_principles reads them."""
+    return "-" if says == "fits" else (f"{broken}：{why}" if broken else why) or "-"  # not shown to him
+
+
+def judged(root, card, files, kept):
+    """What the checker that did not build this module last said of it (kept: reports()): {"by", "day", "report",
+    "whole", "holds", "says", "gap"}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
+    seen = [r for r in kept if card.stem in r["says"]]
+    x = next((r for r in seen if r["says"][card.stem][0] != "unsure"), None)
+    if not x or (x is not seen[0] and x["says"][card.stem][0] == "fits"):  # the last look was unsure: an older yes does not stand, an older no does
+        return None
+    says = x["says"][card.stem][0]
+    return {"by": x["by"], "day": x["day"], "report": x["report"], "whole": x["whole"], "says": says,
+            "gap": gap_of(*x["says"][card.stem]),
+            "holds": x["whole"] and x["prints"][card.stem] == fingerprint(root, card, files)}
 
 
 def class_kinds(root):

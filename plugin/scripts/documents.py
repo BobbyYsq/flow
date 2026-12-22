@@ -19,6 +19,7 @@ from urllib.parse import unquote
 import flowhome
 
 OUTPUT = "output"  # what an AI made for him to look at (a picture, a draft, a report)
+REPORTS = "flow/health/"  # the health checkers' reports, each word for word; opened from a module's details
 AGREED = {"decisions": "flow/decisions.md", "lessons": "flow/lessons.md", "how": "flow/how-we-build.md",
           "overview": "flow/overview.md"}
 RULES = "flow-rules"  # the rules page's id among his documents
@@ -54,7 +55,7 @@ def changed(root):
     head = git(root, "rev-parse", "HEAD").strip()
     if _TIMES.get(str(root), ("",))[0] != head or not head:
         times, t = {}, 0
-        for line in git(root, "-c", "core.quotepath=off", "log", "--format=@%ct", "--name-only", "--no-renames").splitlines() if head else []:
+        for line in git(root, "log", "--format=@%ct", "--name-only", "--no-renames").splitlines() if head else []:
             if re.fullmatch(r"@\d+", line):
                 t = int(line[1:])
             elif line:
@@ -95,8 +96,8 @@ def rest(root):
 
 
 def has(root, doc):
-    """Whether doc is one of his documents, by the id the lists give it: what the board may open."""
-    return any(d["id"] == doc for d in docs(root)) or any(d["id"] == doc for d in rest(root))
+    """Whether doc is one of his documents, by the id the lists give it, or a health report: what the board may open."""
+    return bool(re.fullmatch(REPORTS + r"[\w-]+\.md", doc)) or any(d["id"] == doc for d in docs(root)) or any(d["id"] == doc for d in rest(root))
 
 
 def path_of(doc):
@@ -144,7 +145,7 @@ def docs(root):
 
 
 def git(root, *args, binary=False):
-    r = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True)
     return r.stdout if binary else r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
 
 

@@ -32,7 +32,7 @@ def add_project(path, language, kind=""):
         if any(Path(x["path"]) == Path(path) for x in plist):
             return None
         pid = re.sub(r"[^\w.\-]", "-", Path(path).name)[:64] or "project"
-        while any(x["id"] == pid for x in plist):
+        while any(x["id"] == pid for x in plist) or store.load(chat_dir(pid) / "folder.json", {}).get("path", str(path)) != str(path):  # nor the id of another folder taken off the board: its conversation is kept under it
             pid += "-2"
         new.append(pid)
         return plist + [{"id": pid, "name": Path(path).name, "path": str(path), "language": language,
@@ -65,6 +65,9 @@ def set_web(pid, port):
 def remove_project(pid):
     """Take a project off the board; nothing of the project is deleted (only its key file, a copy of keys kept on the
     board, goes with its switches)."""
+    gone = project(pid)
+    if gone:
+        store.save(chat_dir(pid) / "folder.json", {"path": str(gone["path"])})  # whose conversation this is, should another folder of that name come
     flowhome.change_projects(lambda plist: [x for x in plist if x["id"] != pid])
     ais_keys.write_project_files()
 
@@ -89,7 +92,7 @@ def chat_dir(pid):
 UPLOAD_MAX = 20 * 1024 * 1024  # one attachment, bytes
 UPLOAD_DAYS = 30                 # attachments are kept this long, then removed
 UPLOAD_COUNT = 5                 # attachments with one line of his
-UPLOAD_NAME = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}-([\w.\-]{1,60})$")  # as save_upload names them: never a path
+UPLOAD_NAME = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{8}-([^\\/\s\"\'<>&]{1,60})$")  # as save_upload names them: never a path; no \w, which leaves out Chinese in the page
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}  # attachments shown as pictures, given to an AI as images
 UPLOADS = {"max": UPLOAD_MAX, "days": UPLOAD_DAYS, "count": UPLOAD_COUNT, "name": UPLOAD_NAME.pattern, "images": IMAGES}  # the page reads these rules here, never keeps its own
 
@@ -148,7 +151,8 @@ def cleaner():
     """Attachments past their days are removed: once when the board starts, then every hour (server.py runs this in
     a thread of its own)."""
     while True:
-        for pid in flowhome.ids():
+        d = HOME / "uploads"
+        for pid in [x.name for x in d.iterdir() if x.is_dir()] if d.is_dir() else []:  # also those of projects taken off the board
             try:
                 clean_uploads(pid)
             except Exception as e:  # one project's folder must not stop the loop for all
@@ -173,6 +177,15 @@ def drop_ai(ai):
         gone = [role for role, now in (x.get("roles") or {}).items() if now == ai]
         return {**x, **{k: {r: v for r, v in x[k].items() if r not in gone} for k in ("roles", "models", "efforts") if x.get(k)}}
     flowhome.change_projects(lambda plist: [without(x) for x in plist])
+
+
+def roles_at(folder):
+    """(roles, models, efforts) of the project in this folder; the defaults when the folder is not on the board."""
+    p = flowhome.project_at(folder)
+    if p:
+        return roles(p["id"]), models(p["id"]), efforts(p["id"])
+    none = {"developer": "", "checker": ""}
+    return ais.with_defaults({}), none, dict(none)
 
 
 def models(pid):

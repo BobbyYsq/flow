@@ -14,7 +14,7 @@ from health import reason  # a word the board shows him translated
 import translations
 import words  # a sentence this module writes itself, in his language
 
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated", "trial")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated")
 FOLLOW = ("in-progress", "paused", "stuck", "queued", "awaiting-acceptance", "awaiting-approval", "planning", "done", "stopped")  # the order tasks are listed in: the one being built first, then those he approved in his order
 OPEN = ("planning", "awaiting-approval", "queued", "in-progress", "paused", "stuck", "awaiting-acceptance")  # not done or stopped: how far it got is counted from git whatever stage it is at (a rework waiting its turn keeps its branch)
 TODO, CHANGING, DONE, NEW, BROKEN, UNREAD = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题"), reason("读不到")  # how far each module got: the page shows them translated
@@ -91,7 +91,7 @@ def queue(value):
 def _faulty(p, why):
     """A task file that cannot be used as one, as the board lists it: stuck, and why."""
     return {"id": p.stem, "title": p.stem, "state": "stuck", "line": why, "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-",
-            "checks": 0, "trial": "-", "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []}
+            "checks": 0, "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []}
 
 
 def tasks(root, lang=None, own=None):
@@ -118,7 +118,7 @@ def tasks(root, lang=None, own=None):
         out.append({"id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
                     "ai": h.get("ai", ""), "chat": h.get("chat", "-"), "checks": checks(h.get("checks")), **progress(root, p.stem, h),
-                    "trial": h.get("trial", "-") or "-", "problem": problem(own_parts.get("asked", "")),
+                    "problem": problem(own_parts.get("asked", "")),
                     "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
     n = 0
@@ -126,6 +126,17 @@ def tasks(root, lang=None, own=None):
         n += t["state"] in ("in-progress", "paused", "stuck", "queued")
         t["turn"] = n if t["state"] in ("in-progress", "paused", "stuck", "queued") else 0
     return out
+
+
+def building(root):
+    """The task being built (in-progress), only what tells its step: id, chat, steps done, step names; None when none.
+    Read after every tool call, so without what tasks() asks git for."""
+    for p in sorted((Path(root) / "flow" / "tasks").glob("*.md")):
+        text = read(p)
+        h = header(text, HEADER_KEYS)
+        if h.get("state") == "in-progress":
+            return {"id": p.stem, "chat": h.get("chat", ""), "done": step(h.get("step"))[0], "steps": outline(parts(text))["steps"]}
+    return None
 
 
 def problem(asked):

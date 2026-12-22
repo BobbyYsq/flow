@@ -18,6 +18,7 @@ from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
 CLAUDE_JSON = home(".claude.json")
+LOGIN = home(".claude", ".credentials.json")  # the login a remote session writes; only whether it is there is asked, never read
 DAEMON = home(".claude", "daemon.lock")  # the process that runs every background chat: {"pid", …}
 HIS = ("typed", "queued", "suggestion_accepted")  # promptSource of a person's words (typed, queued while busy, a suggestion he took);
                                                   # measured on every record on this computer, the board's own sends included
@@ -162,9 +163,10 @@ class Claude(Tool):
         """macOS opens the keychain, where Claude keeps his login, only to programs of the desktop session. A Claude
         started over SSH writes a second login to a file, and the one program behind all background chats belongs to
         whoever started it first, also after it updated itself (measured 2026-12-22, 2.1.355: the board's login had
-        ended, the chats' had not, and both said the truth). SSH_CONNECTION is what a remote session leaves in it;
+        ended, the chats' had not, and both said the truth). The desktop uses the file too, unless the keychain holds an
+        entry, even one that has ended (measured the same day). SSH_CONNECTION is what a remote session leaves in it;
         SSH_AUTH_SOCK is in every desktop program."""
-        if sys.platform != "darwin":
+        if sys.platform != "darwin" or not LOGIN.exists():
             return False
         try:
             pid = int(json.loads(DAEMON.read_text())["pid"])

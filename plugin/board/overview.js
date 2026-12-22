@@ -65,7 +65,7 @@ export function chatView(){
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
   /* the bar on top (island.js): who the board talks to, that AI's quota, how long the chat is */
   const W=S.with||{},qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null;
-  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),started:W.started,quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
+  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
   if(!S.chat.length)h+=`<div class="msg note">${chatP?tr("在这里直接和 {ai} 聊。它会先读这个项目的指令和记忆；花钱、对外发送、删不回来的事会先问你。",{ai}):tr("在这里直接对 {ai} 说你要做什么。它会自己出方案、做、做代码审查，遇到问题自己找根本原因去修；只有花钱、对外发布、删不回来的事才会问你。",{ai})}</div>`;
   let tools=[],n=0,turn=[];TURNS.length=0;
   /* the end of one AI turn (his next words, or the end while it is not answering): one small copy button under it, like a chat app */

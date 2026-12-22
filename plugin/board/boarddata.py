@@ -141,9 +141,9 @@ def ai_states():
         out[k] = {"name": v["name"], **a, "old": ais_models.older(a["version"], a["latest"]), "login": v.get("login", ""),
                   "paid": ais.metered(v), "has_models": bool(v.get("model_arg")), "efforts": v.get("efforts", []),
                   # each model with the effort it runs at when he picks none; default: what runs when he picks no model (ais_models.defaults: the board names it)
-                  "models": [{**x, "default_effort": ais_models.defaults(k, x["id"])[1]} for x in ais_models.model_list(k)] if a["installed"] and a["logged_in"] is not False else [],
+                  "models": [{**x, "default_effort": ais_models.defaults(k, x["id"])[1]} for x in ais_models.model_list(k)] if a["ready"] else [],
                   "unlisted": ais_models.unlisted(k),
-                  "default": dict(zip(("model", "effort"), ais_models.defaults(k))) if a["installed"] and a["logged_in"] is not False else {"model": "", "effort": ""},
+                  "default": dict(zip(("model", "effort"), ais_models.defaults(k))) if a["ready"] else {"model": "", "effort": ""},
                   "probes": ais_models.probes(k), "can": ais_models.can(k, v), "why_not": ais_models.why_not(v),
                   "reads": v.get("reads", ["text"])}
     for k, v in ais.entries().items():
@@ -153,7 +153,7 @@ def ai_states():
     end = time.time() + 60
     for t in threads:
         t.join(max(0, end - time.time()))
-    late = {"late": True, "installed": False, "logged_in": None}  # not answered in a minute: still listed, and said
+    late = {"late": True, "installed": False, "logged_in": None, "ready": False}  # not answered in a minute: still listed, and said
     return {k: out.get(k) or {"name": v["name"], **late} for k, v in ais.entries().items()}
 
 
