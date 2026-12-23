@@ -3,7 +3,10 @@
   card.py start   (SessionStart)      the status card, then the rules page (in a chat project: the chat rules, his
                                       instructions and what the AI remembers, never the rules page)
   card.py turn    (UserPromptSubmit)  the short status card, every turn
-  card.py step    (PostToolUse)       after every tool call (Claude, Codex): only the line with his language
+  card.py step    (PostToolUse)       after every tool call (Claude, Codex): his language, and the step this chat is
+                                      on with its skill (steps.py)
+  card.py compacted (PostCompact)     Codex only (Claude says it at SessionStart): prints nothing; its skills are to be
+                                      opened again
 """
 import json
 import os
@@ -17,6 +20,7 @@ import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
 import flowhome  # noqa: E402
 import home  # noqa: E402
+import steps  # noqa: E402
 import store  # noqa: E402
 from language import chosen_language  # noqa: E402
 import words  # noqa: E402
@@ -88,6 +92,27 @@ def language_line():
         else word("负责人的语言：还没在看板上选，用负责人写字的语言（负责人读到的一切都用它，工具之间的短句也算）")
 
 
+def step_line(root, chat, event=None):
+    """The step this chat is on and the skill it belongs to: to be opened, or (its text is in the chat) only named; ""
+    when no task of this chat is being built. event: what the AI's tool told the hook just now (steps.given)."""
+    try:
+        p = flowhome.project_at(root)
+        sess = home.session(p["id"]) if p else {}
+        if chat.startswith("board:"):
+            chat = sess.get(chat[6:] + "_sid") or chat
+        has = steps.opened(chat, steps.given(event or {}))
+        s = steps.now(root, chat, sess)
+    except store.Broken as e:
+        return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
+    if not s:
+        return ""
+    if not s["skill"]:  # a task written before steps named their skill
+        return word("现在：{task} 第 {n} 步「{name}」，没写归哪个技能：照规则表挑，先打开它", task=s["task"], n=s["n"], name=s["name"])
+    if s["skill"] in has:
+        return word("现在：{task} 第 {n} 步，照技能 {skill} 做", task=s["task"], n=s["n"], skill=s["skill"])
+    return word("现在：{task} 第 {n} 步「{name}」，归技能 {skill}：先打开它，再动手", task=s["task"], n=s["n"], name=s["name"], skill=s["skill"])
+
+
 def length_line(root, chat):
     """This chat's length and the advice (module chat-length). A stored file that cannot be read is said on the line,
     and the rest of the card still prints."""
@@ -98,7 +123,7 @@ def length_line(root, chat):
         return word("这个对话的长度：读不出来（{file} 坏了）", file=e.path)
 
 
-def status_card(root, chat=""):
+def status_card(root, chat="", event=None):
     """chat: which chat this card goes to (a Claude chat's id from its hook, or the board's chat for an AI the board
     runs); the chat writes it as the task's `chat:` when it takes the task, so the board shows who is doing it.
     A chat project gets its own card (chat_card): every way an AI gets the card (Claude's hook, the card the board puts
@@ -124,7 +149,8 @@ def status_card(root, chat=""):
         lines.append(length_line(root, chat))
     lines.append(language_line())
     skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
-    lines.append(word("回答或动手之前：负责人的话对上规则表里的某种情况（{skills}），就先打开那个技能，做到一半也一样；回答的第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # both lines before the task list: a long list must never push them past what a cut-short output shows
+    lines.append(word("负责人的话对上规则表里的某种情况（{skills}）→ 先打开那个技能；自己接着做 → 先打开「现在」那一步的技能。做到一半、压缩之后也一样；第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # these lines before the task list: a long list must never push them past what a cut-short output shows
+    lines += [x for x in (step_line(root, chat, event),) if x]
     open_tasks = [t for t in flowfiles.tasks(root) if t["state"] not in ("done", "stopped")]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
@@ -157,12 +183,18 @@ def main(mode):
     if mode == "step":
         # Measured 2026-12-21 (process-slips): a new chat's notes between tool calls were 17 of 17 in English, each
         # written right after a tool's English output; his language was only at the chat's start and in his turns.
-        # The same line as the card's, put next to each result (the context Claude and Codex add after a tool).
+        # The same lines as the card's, put next to each result (the context Claude and Codex add after a tool): his
+        # language, and the step's skill, which was lost the same way (steps.py).
         if root:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": language_line()}}, ensure_ascii=False))
+            lines = [language_line(), "" if is_chat(root) else step_line(root, chat, given)]
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "\n".join(x for x in lines if x)}}, ensure_ascii=False))
+        return 0
+    if mode == "compacted" or given.get("source") == "compact":
+        steps.forget(chat)
+    if mode == "compacted":
         return 0
     if root:
-        print(status_card(root, chat))
+        print(status_card(root, chat, given))
     elif mode == "start":
         print("[flow] " + word("这个文件夹还不是 flow 项目。负责人要用 flow 管它，就用 setup 技能。"))
     if mode == "start" and root and is_chat(root):

@@ -329,6 +329,9 @@ def look(root, mids):
             copy_verdict(cards[m], said[m][0], gap_of(*said[m]))
         print(f"  {m}: {said[m][0]}" + (f": {said[m][1]} {said[m][2]}" if said[m][0] == "not" else "")
               + ("" if fingerprint(root, cards[m], own[m]) == before[m] else " (changed while it was read: not checked as it is now)"))
+    left = len(to_check(root, measure(root, files), files, None))
+    print(f"next: {left} modules still not looked at. Tidying a whole project: change nothing until all are looked at and the owner approved one plan. "
+          "Handing back a task: repair with skill fix what is real in what it changed, and do not look again.")
 
 
 def main():

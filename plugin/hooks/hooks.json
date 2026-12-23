@@ -1,5 +1,5 @@
 {
-  "description": "flow only prints: the rules page and the status card at chat start, the status card every turn, the line with his language after every tool call. It never blocks anything.",
+  "description": "flow only prints: the rules page and the status card at chat start, the status card every turn, his language and the step's skill after every tool call. It never blocks anything.",
   "hooks": {
     "SessionStart": [
       {

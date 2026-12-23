@@ -128,6 +128,17 @@ def tasks(root, lang=None, own=None):
     return out
 
 
+def building(root):
+    """The task being built (in-progress), only what tells its step: id, chat, steps done, step names; None when none.
+    Read after every tool call, so without what tasks() asks git for."""
+    for p in sorted((Path(root) / "flow" / "tasks").glob("*.md")):
+        text = read(p)
+        h = header(text, HEADER_KEYS)
+        if h.get("state") == "in-progress":
+            return {"id": p.stem, "chat": h.get("chat", ""), "done": step(h.get("step"))[0], "steps": outline(parts(text))["steps"]}
+    return None
+
+
 def problem(asked):
     """The problem a task exists to solve: the `**要解决的问题**：` line its 他要的 starts with (templates/task.md);
     "" when the task has none yet. Copied, never judged."""

@@ -22,11 +22,11 @@ An AI builds for the request in front of it, and finds what it built healthy: as
 Walked once on a real app made with an AI builder (`setup` and `map` done first). One round tidies what matters most; a big project takes several, each its own task.
 1. **Run it** in a copy. Code you did not write runs without the internet and without the owner's files; keys and the real data stay out.
 2. **List what it does now**, page by page, in the owner's words, and ask what is missing from the list: only what is on it can be protected.
-3. **Look** (above): first what is biggest and changed most often.
+3. **Look** (above) at all of it, the biggest first. Nothing is changed before every module was looked at and the plan approved: changing in between brings new faults and undoes the green.
 4. **One plan** (skill `plan`): what is split, joined or removed, in what order, how long, how much quota; and apart from it, the wrong results found. Tidying changes no result, wrong ones included: each of those is the owner's to decide. The owner says yes once.
 5. **Protect before touching**: on the old code, record what every function answers, errors too, and what every screen shows; time and chance held still, so that two recordings of the same code are equal. Then break the code on purpose in a few places: a break nobody notices is a hole, and gets its own small test (sample data rarely holds every case). The recordings guard the tidying only: they hold the wrong results too, so take them out when the round is accepted and keep the small tests.
 6. **One piece at a time**: the most changed and most tangled first; the door others use stays the same. Replay everything after each piece: equal → commit; not equal → repair it or take that piece back. Before removing something "unused", search for what it exports, not only for its file name.
-7. **Look once more**, then skill `done`: before and after in numbers, the list for the owner to try, what is still not healthy and which round it belongs to, the wrong results left as they were.
+7. **Look once more** at all of it. Still faults → no piecemeal repair: find what they share, one new plan (step 4). Then skill `done`: before and after in numbers, the list for the owner to try, what is still not healthy and which round it belongs to, the wrong results left as they were.
 
 ## Next
 Before handing back → skill `done`. Before a release → `flow/overview.md` says how many of the modules changed since the last version do not fit; tell the owner. The owner asked → one screen: how many are healthy, which are not and what that means for the owner, which nobody looked at; repairs beyond the task are one short plan (skill `plan`).
