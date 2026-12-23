@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-latest, ubuntu-22.04, windows-latest]
+        os: [macos-15, macos-26, ubuntu-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env: {FLOW_SOURCE: "http://127.0.0.1:8000"}
