@@ -27,7 +27,11 @@ jobs:
       - name: install (Mac, Linux)
         if: runner.os != 'Windows'
         run: |
-          (cd ../pack && python3 -m http.server 8000 >/dev/null 2>&1 &) ; sleep 2
+          (cd ../pack && python3 -m http.server 8000 >/dev/null 2>&1 &)
+          # it takes the port first and answers only once it has looked up this computer's name: slow on some Macs
+          for i in $(seq 90); do curl -sf -m 2 -o /dev/null http://127.0.0.1:8000/latest && break; sleep 1; done
+          echo "the package answers after ${SECONDS}s"
+          curl -sSf -m 5 -o /dev/null http://127.0.0.1:8000/latest
           cat install.sh | bash
           cat install.sh | bash   # again: repairs, never breaks
           cat ~/.flow3/install.log
