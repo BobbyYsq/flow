@@ -137,7 +137,7 @@ def main():
         ruler.write_bytes(ruler.read_bytes() + b"\nLIMIT = 5000\n")
         ok("a loosened ruler is seen", look() == "['health.py']", look())
         now = press("again")
-        ok("put back as published, and the board is back", look() == "[]" and now["version"] == "99.0.1", (look(), now))
+        ok("put back as published, and the board is back", look() == "[]" and now["version"] == "99.0.1", (look(), now, (HOME / "install.log").read_text(encoding="utf-8", errors="replace")[-600:]))
         (HOME / "settings.json").write_text(json.dumps({**(json.loads((HOME / "settings.json").read_text(encoding="utf-8")) if (HOME / "settings.json").exists() else {}), "walk": "his"}))
         publish("99.0.2", broken=True)
         now = press()
