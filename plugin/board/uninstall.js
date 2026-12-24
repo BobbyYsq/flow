@@ -8,8 +8,9 @@ const list=(items,none)=>items.length?items.map(x=>`<div class="row"><div class=
 export const openUninstall=()=>whenRead(()=>api("/api/uninstall"),open);
 function open(d){
   sheet(tr("卸载 flow"),`<div class="sec">${tr("会删掉")}</div><div class="group">${list([tr("flow 的程序、桌面图标、开机启动"),tr("你的设置和填过的密钥，还有：{x}（都在 {h}）",{x:d.his.map(said).join(tr("、")),h:d.home})])}</div>
-    <div class="group" style="margin-top:12px"><label class="row"><div class="main"><div class="t">${tr("留着我的设置和密钥")}</div><div class="s">${tr("以后再装 flow，项目列表和设置都还在")}</div></div><input type="checkbox" class="sw" id="unkeep"${d.whole?"":" checked disabled"}></label></div>
+    <div class="group" style="margin-top:12px"><label class="row"><div class="main"><div class="t">${tr("留着我的设置和密钥")}</div><div class="s">${tr("以后再装 flow，项目列表和设置都还在")}</div></div><input type="checkbox" class="sw" id="unkeep"></label></div>
     <div class="sec">${tr("不会动：你的项目")}</div><div class="group">${list(d.projects,tr("还没有项目"))}</div>
+    ${d.own.length?`<div class="sec">${tr("不会动：你自己放进 flow 文件夹的")}</div><div class="group">${list(d.own)}</div>`:""}
     <div class="sec">${tr("不会动：这些程序，别的地方可能在用")}</div><div class="group">${list(d.programs.length?[d.programs.join("、")]:[],tr("没有"))}</div>
     ${d.stuck?`<div class="sec">${tr("要你自己删")}</div><div class="group"><div class="row"><code style="user-select:all;overflow-wrap:anywhere">${esc(d.stuck)}</code></div></div><div class="explain">${tr("这台电脑不让 flow 删这个文件，可能是安全软件拦的。卸载后请你自己删掉它，不然开机时可能弹出报错。")}</div>`:""}
     <button class="btn danger" id="ungo">${tr("卸载 flow")}</button>`,el=>{

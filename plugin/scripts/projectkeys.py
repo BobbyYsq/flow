@@ -18,9 +18,18 @@ def file_of(pid):
 
 def names(p, rows=None):
     """[(entry id, name)] of the keys switched on for project p: the name its program reads each by (ais.env_name, fixed
-    for the entry; the board shows the same)."""
+    for the entry; the board shows the same). One key a name, the one switched on last: a program reading a name gets one."""
     by_id = {e["id"]: e for e in (ais.paid() if rows is None else rows)}
-    return [(eid, ais.env_name(by_id[eid])) for eid in p.get("project_keys") or [] if by_id.get(eid, {}).get("key")]
+    by_name = {ais.env_name(by_id[eid]): eid for eid in p.get("project_keys") or [] if by_id.get(eid, {}).get("key")}
+    return [(eid, name) for name, eid in by_name.items()]
+
+
+def in_its_place(p, eid):
+    """The entry that project p's program now gets under the name entry eid would have there, or None: switching eid on
+    would take its place, so he is asked first."""
+    rows = {e["id"]: e for e in ais.paid()}
+    name = ais.env_name(rows[eid]) if eid in rows else None
+    return next((rows[i] for i, n in names(p, list(rows.values())) if n == name and i != eid), None)
 
 
 def write():

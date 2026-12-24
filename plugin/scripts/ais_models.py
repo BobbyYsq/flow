@@ -304,10 +304,15 @@ def usable(ai, model=""):
 PROBES = ais.HOME / "models.json"
 
 
+def status(*codes):
+    """A pattern for these answers of a website, each as a number by itself: never digits inside a request's number or id."""
+    return rf"(?<![\w.-])(?:{'|'.join(map(str, codes))})(?![\w-]|[.]\d)"
+
+
 # a probe that failed for a reason that passes (busy, overloaded, rate or quota limits): the model itself is fine, so
 # the board shows 「服务繁忙」 and not 「不可用」. Not the same question as turns.explain's (should he switch to another
 # AI: only quota and balance), so the two lists differ: Overloaded is busy, never "out of quota" (lessons).
-BUSY = re.compile(r"rate.?limit|overload|quota|usage limit|too many|try again|429|529|503", re.I)
+BUSY = re.compile(r"rate.?limit|overload|quota|usage limit|too many|try again|" + status(429, 529, 503), re.I)
 
 
 def shell(line):
@@ -342,7 +347,7 @@ def probe(ai, model, effort=""):
         cmd = readonly(ai, model, effort).replace("{dir}", d).replace("{prompt}", "Reply with OK.")
         t0 = time.time()
         try:
-            r = ask(cmd, d, check_env(ai, once=True), 120)
+            r = ask(cmd, d, {**check_env(ai, once=True), **ais.trying_env()}, 120)
             code, said = r.returncode, r.stdout.strip() or r.stderr or ""  # its answer first: beside it go the program's own notes
         except subprocess.TimeoutExpired:
             code, said = None, "no answer in 120 s"

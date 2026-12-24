@@ -1,10 +1,11 @@
 {
- "health.py": "6f8fe7b22ba0dd2ca1f44db85b3f08baa8314302f5db8a062983e30c62e9cd51",
- "health_board.py": "81003bce8faa2159564425b2c40bc44970d7b984551b783b42abd8673337979f",
- "health_cards.py": "84ef63dd75652b227bad7fe033555eeee2beea18281ef825bf81d8caa7e3318e",
+ "health.py": "93484345e775eba72b8442b16937575cca3ad4dbe0621daa9be953cde170aeca",
+ "health_board.py": "13bb67d4ab4eba1810310295f0605ed374558846677da13be9297585d4c7d30b",
+ "health_cards.py": "34f80637aaf13f234f2b5387e7445ae4c5e5f9431792ebe0bb0e469ba732074a",
  "health_code.py": "1cad7077a93fbe70632886a4c740e16c004b560d9ae1b9ded6efd1fb29bdd7b2",
- "health_folders.py": "dd5848d704f7828612635f5736e7076917768a00eb7a9393cc3e2577f3889fef",
- "health_look.py": "24efc2cd782942054ae008ea6f525a2a1878219cabcf26f2aa3ae41d014724f3",
- "health_say.py": "2f2b5412df937fe024da1b6c7f3808e063f7dd74e44408faaaa1ba9c90f7ec91",
+ "health_folders.py": "ecdab43539a8e05d0baf25db3e9555123c4c0b571465f98972975ab8edbd7fc8",
+ "health_look.py": "d222ca33e46a6ae844abdea745ea754eedd3bfb04bacf1fe12abbe6a6dec499f",
+ "health_say.py": "e1ccbe82336164dba1510768939efb1e0a75f295b446f426e8d14e15bf769aaa",
+ "health_verdict.py": "c72101798a0b9ff448a7145c05a4f7a8794a20a5394122d4859cc452fb6f5242",
  "health_watch.py": "8563f82fa02d6dd830e9d8c27347e8a7cc0692bb1c3890fc8d233ff93a42d52c"
 }

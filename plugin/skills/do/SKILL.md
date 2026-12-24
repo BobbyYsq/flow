@@ -1,6 +1,6 @@
 ---
 name: do
-description: Builds an approved plan to the end in this chat, one step at a time, leaving a commit and a progress line per step. Open this right after the owner says yes to a plan waiting for a yes (go, yes, do it; 做、好、可以、行、开始、就这么做), and again whenever you resume building an approved plan that is not paused (a paused one resumes only when the owner plainly says to go on).
+description: Builds an approved plan to the end in this chat, one step at a time, leaving a commit and a progress line per step. Open this right after the owner tells you to build a plan waiting for a yes (go, do it, start; 做、开始、就这么做), or says yes (好、可以、行) straight to your question whether to build it, and again whenever you resume building an approved plan that is not paused (a paused one resumes only when the owner plainly says to go on).
 ---
 
 # Do

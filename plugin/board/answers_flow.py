@@ -24,8 +24,9 @@ import update
 from boarddata import ai_states, board_words
 from flowhome import PORT
 from flowhome import token
-from home import project_key
+from home import project, project_key
 from msg import refusal, refused
+import projectkeys
 
 USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()
 
@@ -91,10 +92,14 @@ def cap(h, pid, body):
 
 
 def projectkey(h, pid, body):
-    """A paid key he switches on or off for this project's own program (his yes, decision 11)."""
+    """A paid key he switches on or off for this project's own program (his yes, decision 11). Another one is on under the
+    same name: nothing is changed and it is named, until he says this one instead."""
     eid = str(body.get("id") or "")
     if not any(e["id"] == eid for e in ais.metered_keys()):  # (a plan's key is for coding tools only)
         return h.send(400, refusal("这条 API 密钥已经不在了"))
+    other = projectkeys.in_its_place(project(pid) or {}, eid) if body.get("on") and body.get("instead") is not True else None
+    if other:
+        return h.send(200, {"result": "same", "name": ais.entry_name(other), "env": ais.env_name(other), "end": ais.shown(other)["key_end"]})
     project_key(pid, eid, bool(body.get("on")))
     return h.send(200, {"result": "ok"})
 

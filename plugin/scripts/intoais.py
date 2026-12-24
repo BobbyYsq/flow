@@ -94,19 +94,21 @@ def copied_skills():
 @flowhome.outside("skills: left to the flow in ~/.flow3")
 def skill_links():
     """Each AI that reads skills from a folder of its own gets flow's skills there (Claude has them as a plugin).
-    A link where the system allows one, else a copy (Windows without developer mode)."""
+    A link where the system allows one, else a copy (Windows without developer mode). One of his own by such a name stays as it
+    is, and the others go in beside it."""
     said = []
     skill_links_out()  # those of an earlier install: made again below
     for ai, folder in SKILL_DIRS.items():
         folder.mkdir(parents=True, exist_ok=True)
+        there = {p.name for p in folder.glob("flow-*")}  # flow's are out: his own, or what could not be deleted
         for skill in sorted((flowhome.PLUGIN / "skills").iterdir()):
-            if (skill / "SKILL.md").exists():
+            if (skill / "SKILL.md").exists() and f"flow-{skill.name}" not in there:
                 try:
                     (folder / f"flow-{skill.name}").symlink_to(skill, target_is_directory=True)
                 except OSError:
                     shutil.copytree(skill, folder / f"flow-{skill.name}")
                     (folder / f"flow-{skill.name}" / COPY).write_text("made by flow's install; replaced on update\n")
-        said.append(f"{ai}: {len(list(folder.glob('flow-*')))} skills")
+        said.append(f"{ai}: {len(list(folder.glob('flow-*'))) - len(there)} skills" + "".join(f"; {n} was there already, left as it is" for n in sorted(there)))
     return ", ".join(said)
 
 
@@ -133,7 +135,7 @@ def claude_statusline(install=True):
         said[:] = ["flow's" if mine else "his own, left alone (the board shows Claude's quota as unknown)"]
     try:
         store.change(CLAUDE_SETTINGS, put, {}, theirs=HOME, indent=2)
-    except store.Broken:
+    except (store.Broken, OSError):  # not to be read, or locked
         return f"Claude settings {UNREADABLE}: status line left alone (the board shows Claude's quota as unknown)"
     return "status line: " + said[0]
 
@@ -167,7 +169,7 @@ def codex_hooks(install=True):
         return "codex: not installed, no hooks"
     try:
         store.change(CODEX_HOOKS, put, {}, theirs=HOME, indent=2)
-    except store.Broken:
+    except (store.Broken, OSError):
         return f"Codex hooks file {UNREADABLE}: left alone (Codex runs without flow's reminders)"
     return said[0]
 

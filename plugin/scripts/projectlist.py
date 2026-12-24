@@ -1,6 +1,7 @@
 """Which projects are on the board (~/.flow3/projects.json), for every program: read them, find one by its folder, its kind;
 and the one way the list is changed. Module project-list. What an entry says is the board's home's (board/home.py: it
 alone calls change)."""
+import unicodedata
 from pathlib import Path
 
 import flowhome
@@ -24,6 +25,39 @@ def _whole(plist):
 def change(fn):
     """The one way the list is changed (by the board's home): fn(the projects) → the projects from now on, or None."""
     store.change(PROJECTS, lambda plist: fn(_whole(plist)), [])
+
+
+def _file_name(pid):
+    """An id as most computers see it when it names a file: Shop and shop are one (projectkeys, flowhome.chat_dir)."""
+    return unicodedata.normalize("NFC", pid).casefold()
+
+
+def free(pid, plist, taken):
+    """An id for a new project that no project in plist has, nor names the same file as. taken(id): it is not free for another reason."""
+    have = {_file_name(p["id"]) for p in plist}
+    while _file_name(pid) in have or taken(pid):
+        pid += "-2"
+    return pid
+
+
+def apart():
+    """Projects that got such ids before free() looked at it: where this computer takes the two for one file, the later one
+    gets an id of its own; its switches, roles and name stay. [(its id, the new one)]"""
+    moved = []
+    if not PROJECTS.with_name(PROJECTS.name.upper()).exists():  # this disk tells them apart, or there is no list
+        return moved
+
+    def put(plist):
+        out = []
+        for p in plist:
+            if _file_name(p["id"]) in {_file_name(q["id"]) for q in out}:
+                new = free(p["id"], plist + out, lambda i: flowhome.chat_dir(i).exists())
+                moved.append((p["id"], new))
+                p = {**p, "id": new}
+            out.append(p)
+        return out if moved else None
+    change(put)
+    return moved
 
 
 def ids():

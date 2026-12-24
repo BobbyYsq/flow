@@ -34,18 +34,21 @@ import remote  # noqa: E402
 import signin  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
+import words  # noqa: E402
 from flowhome import HOME, PORT  # noqa: E402
 DEST = flowhome.PLUGIN
 
 
 def copy_plugin():
     HOME.mkdir(parents=True, exist_ok=True)
-    for d, _, names in os.walk(HOME):  # his chats and settings: readable by him only (older boards wrote them 644)
-        os.chmod(d, 0o700)
-        for n in names:
-            p = os.path.join(d, n)
-            if not os.path.islink(p):
-                os.chmod(p, os.stat(p).st_mode & 0o700)
+    HOME.chmod(0o700)  # nobody else gets in here, whatever the rights of a file inside
+    for d, folders, names in os.walk(HOME):  # his chats and settings: readable by him only (older boards wrote them 644)
+        for p in (os.path.join(d, n) for n in [*folders, *names]):
+            try:
+                if not os.path.islink(p):
+                    os.chmod(p, 0o700 if os.path.isdir(p) else os.stat(p).st_mode & 0o700)
+            except OSError as e:  # he locked it, or another program took it away just now: no reason to be without flow
+                print(f"rights left as they are: {e}")
     if DEST.resolve() != SRC:
         if DEST.exists():  # the version before is kept there: what a keeper goes back to (flowhome.OLD: never leave this out)
             if flowhome.OLD.exists():
@@ -82,8 +85,9 @@ def project_keys():
     """Each project's key file written again from his keys and switches (projectkeys), so switches made before this
     version, and a file a test overwrote, hold what the board says."""
     import projectkeys
+    moved = projectlist.apart()
     projectkeys.write()
-    return f"project keys: {len(list(projectkeys.KEYS_DIR.glob('*.env')))} key files"
+    return "".join(f"project {a} is now {b}: the computer took its name for another's\n" for a, b in moved) + f"project keys: {len(list(projectkeys.KEYS_DIR.glob('*.env')))} key files"
 
 
 def board_https():
@@ -104,11 +108,20 @@ def desktop_icon():
     return shortcut.make([signin.gui_python(), str(DEST / "install.py"), "open"], DEST / "board" / "icon-512.png")
 
 
-def said(line):
-    """For taking a part out that says how it went: shown, and handed on as left behind when it could not be done (into-ais:
-    UNREADABLE)."""
+def said(line, file):
+    """For taking flow's line out of his file: how it went is shown, and handed on as left behind when it could not be done
+    (into-ais: UNREADABLE), so that he does not delete the file itself."""
     print(line)
-    return [line] if intoais.UNREADABLE in line else []
+    return [words.word("{f}（只删里面 flow 的那几行，别删整个文件）", f=file)] if intoais.UNREADABLE in line else []
+
+
+def taken(take):
+    """One part taken out: [what could not be]. Whatever stops it, the parts after it are still taken out."""
+    try:
+        return take() or []
+    except Exception as e:  # its own fault must not keep his keys on this computer
+        print(f"not taken out: {getattr(take, '__name__', take)}: {e!r}")
+        return [str(e)]
 
 
 # Everything the install makes outside flow's own folder, in the order it is made: (how it is put there, how it is taken away
@@ -120,9 +133,9 @@ PARTS = (
     (intoais.claude_plugin, intoais.claude_plugin_out),
     (his_language, None),  # his texts in his language, inside flow's own folder and his projects' records
     (project_keys, None),  # the key files in flow's own folder
-    (intoais.claude_statusline, lambda: said(intoais.claude_statusline(install=False))),
+    (intoais.claude_statusline, lambda: said(intoais.claude_statusline(install=False), intoais.CLAUDE_SETTINGS)),
     (intoais.skill_links, intoais.skill_links_out),
-    (intoais.codex_hooks, lambda: said(intoais.codex_hooks(install=False))),
+    (intoais.codex_hooks, lambda: said(intoais.codex_hooks(install=False), intoais.CODEX_HOOKS)),
     (git_name, None),  # his projects' saves need it from then on
     (signin.put, signin.take),
     (board_https, board_https_out),
@@ -156,10 +169,9 @@ def url():
 
 
 def remove(everything=False):
-    if remote.public():
-        public(["off"])
-    signin.take()  # first: a board still running would write into what is taken away
-    left = [x for _, take in PARTS if take and take is not signin.take for x in take() or []]
+    door = taken(lambda: remote.public() and public(["off"]) and None)
+    taken(signin.take)  # first: a board still running would write into what is taken away
+    left = door + [x for _, take in PARTS if take and take is not signin.take for x in taken(take)]
     print(uninstall.clean(everything, left, shortcut.desktop()))
     print("projects kept")
 
@@ -170,6 +182,12 @@ def give_way():
     for part in (intoais.claude_statusline, intoais.codex_hooks):
         print(part(install=False))
     print("skills taken out" + "".join(f"; still there: {x}" for x in intoais.skill_links_out()))
+
+
+def stay():
+    """The earlier version did not go in and this one is still here: what give_way took out is put in again."""
+    for part in (intoais.claude_statusline, intoais.codex_hooks, intoais.skill_links):
+        print(part())
 
 
 def main(args):
@@ -185,6 +203,8 @@ def main(args):
         return open_board()
     if args == ["give-way"]:
         return give_way() or 0
+    if args == ["stay"]:
+        return stay() or 0
     if args[:1] == ["remove"]:
         return remove(args[1:] == ["all"]) or 0
     if args:  # anything else asks what it can do; only the bare command installs

@@ -12,13 +12,13 @@ import translations
 import words  # a sentence this module writes itself, in his language
 
 # the lines of a task file's header as RULES.md describes them (Task file header) and templates/task.md starts them: a new line goes into all three
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "health-checks", "chat", "modules", "classes", "updated")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "health-checks", "broke", "repairs", "chat", "modules", "classes", "updated")
 # every state a task can be in and what it means for the board, in the order tasks are listed (the one being built first,
 # then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
 # its turn comes; "his": he must judge it.
 # Programs and pages ask the row (open, started, building, turn: tasks()), not the state's name, but for what only one state has:
 # paused (card.py: change nothing; board/task.js: the button to go on), queued (card.py: its turn), awaiting-approval
-# (board/health.js). A new state: here, its name for him (STATE in plugin/board/words.js), the header in RULES.md, which
+# (health_verdict.py: the repair task waits for him). A new state: here, its name for him (STATE in plugin/board/words.js), the header in RULES.md, which
 # tells the AIs what may be written, and those places when it is a kind of pause or of waiting for him.
 STATES = {"in-progress": "building", "paused": "held", "stuck": "held", "queued": "waiting", "awaiting-acceptance": "his",
           "awaiting-approval": "his", "planning": "planned", "done": "closed", "stopped": "closed"}
@@ -86,7 +86,7 @@ def queue(value):
 
 # a task as every reader finds it (card.py, the board): a row that lacks something says it with these
 ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0,
-       "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
+       "broke": "", "repairs": "", "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
 
 
 def _faulty(p, why):
@@ -124,7 +124,7 @@ def tasks(root, lang=None, own=None):
         live = is_open(h.get("state", ""))
         out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
-                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": checks(h.get("checks")), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
+                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": checks(h.get("checks")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
                     "problem": problem(own_parts.get("asked", "")),
                     "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))

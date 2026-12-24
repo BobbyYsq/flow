@@ -24,8 +24,8 @@ def add_project(path, language, kind=""):
         if any(Path(x["path"]) == Path(path) for x in plist):
             return None
         pid = re.sub(r"[^\w.\-]", "-", Path(path).name)[:64] or "project"
-        while any(x["id"] == pid for x in plist) or store.load(flowhome.chat_dir(pid) / "folder.json", {}).get("path", str(path)) != str(path):  # nor the id of another folder taken off the board: its conversation is kept under it
-            pid += "-2"
+        # nor the id of another folder taken off the board: its conversation is kept under it
+        pid = projectlist.free(pid, plist, lambda i: store.load(flowhome.chat_dir(i) / "folder.json", {}).get("path", str(path)) != str(path))
         new.append(pid)
         return plist + [{"id": pid, "name": Path(path).name, "path": str(path), "language": language,
                          **({"kind": "chat"} if kind == "chat" else {})}]
@@ -40,9 +40,10 @@ def _set(pid, change):
 
 def project_key(pid, eid, on):
     """Switch paid entry eid on or off for this project's own program (board → project settings → 高级; his yes,
-    decision 11), and write the project's key file again (projectkeys)."""
+    decision 11), and write the project's key file again (projectkeys). One with the same name for the program goes off."""
     def change(x):
-        ids = [i for i in x.get("project_keys") or [] if i != eid] + ([eid] if on else [])
+        other = projectkeys.in_its_place(x, eid) if on else None
+        ids = [i for i in x.get("project_keys") or [] if i not in (eid, (other or {}).get("id"))] + ([eid] if on else [])
         return {**{k: v for k, v in x.items() if k != "allow_keys"}, "project_keys": ids}
     _set(pid, change)
     projectkeys.write()

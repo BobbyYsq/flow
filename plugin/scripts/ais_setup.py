@@ -31,7 +31,8 @@ from msg import msg
 
 MIRROR = "https://registry.npmmirror.com/"  # the same published packages, reachable in mainland China
 GUIDE = flowhome.HOME / "guide.json"  # his answer to 「你写过程序吗」: how he is led to an AI
-REFUSED = re.compile(r"401|403|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", re.I)  # a vendor does not know this key
+UNPAID = re.compile(ais_models.status(402) + r"|insufficient.{0,12}(balance|fund)|balance.{0,20}(low|insufficient)|arrear|overdue|余额不足|欠费", re.I)  # not shown to him
+REFUSED = re.compile(ais_models.status(401, 403) + r"|authenticat|incorrect api key|unauthori[sz]ed|invalid.{0,12}key", re.I)
 READY = ais.READY
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 
@@ -104,25 +105,36 @@ def save_key(body):
 
 
 def with_key(body):
-    """He pasted a key for a vendor (body as ais_keys.from_page takes it): save it and ask it one real question. What act
-    says, and "ai", the entry. A key that did not work never takes the place of one he had; one the vendor refused is not
-    kept at all."""
+    """He pasted a key for a vendor (body as ais_keys.read_page takes it): ask it one real question, then save it. What act
+    says, and "ai", the entry ("" when it was not saved). Nothing is written before the answer is there: a key that did not
+    work never takes the place of one he had, and one the vendor does not know is not kept at all."""
     had = _had(body)
-    e, why = ais_keys.from_page({**body, "model": body.get("model") or (had or {}).get("model") or ""})
-    if why:
+    e, why = ais_keys.read_page({**body, "model": body.get("model") or (had or {}).get("model") or ""})
+    new = None if why else ais_keys.merged(ais.paid(), e)
+    if not new:
+        why = why or ais_keys.NO_KEY
         return {"said": why, "state": "login", "line": "", "ai": ""}
-    ai, out = "api:" + e["id"], None
-    try:
-        out = {**act(ai, "try"), "ai": ai}
-    finally:
-        if had and (out is None or out["said"]):
-            ais_keys.save_entry(had)
-    if had:
-        return out
-    if out["said"] and REFUSED.search(ais_models.last_probe(ai).get("why", "")):
-        ais_keys.delete_entry(e["id"])
-        out["ai"] = ""
+    ai = "api:" + e["id"]
+    with ais.trying(new):
+        said = install(ai) if state(ai) == "install" else None
+        r = {} if said else _ask(ai)
+        said = said or _said(ai, r)
+        out = {"said": said, "line": "", "state": state(ai), "ai": ai}
+    if said and (had or _why_not(r) == "key"):
+        ais_models.forget(ai)  # what was found is about a key that is not kept
+        return {**out, "ai": ai if had else ""}
+    if not ais_keys.save_entry(e, tried=True, had=bool(had)):  # he deleted it meanwhile
+        return {**out, "said": msg("这条 API 密钥已经不在了"), "ai": ""}
+    if not said:
+        _answers(ai)  # only now: nothing names a key that is not saved, and nothing below can keep it from being saved
     return out
+
+
+def _why_not(r):
+    """What a vendor's refusal of one question (a probe) is about: "money" (it knows the key, the account is empty), "key" (it
+    does not know the key), or "" (anything else: busy, no answer)."""
+    why = r.get("why", "")
+    return "money" if UNPAID.search(why) else "key" if r.get("s") == "bad" and REFUSED.search(why) else ""
 
 
 def pressed(body):
@@ -214,18 +226,34 @@ def login(ai):
 
 def try_it(ai):
     """One real short question. None when it answered (it is then ready for his projects), else why not, for him."""
+    said = _said(ai, _ask(ai))
+    if not said:
+        _answers(ai)
+    return said
+
+
+def _ask(ai):
     ais_models.forget(ai)
-    r = ais_models.probe(ai, "")
+    return ais_models.probe(ai, "")
+
+
+def _answers(ai):
+    """This AI answered him: it is ready for his projects."""
+    projectlist.keep(ais.with_defaults)  # the projects he has stay with the AIs they run on: another one may cost him money
+    # the first one tried here
+    first = [] if READY.exists() or not projectlist.projects() else [ais.with_defaults({})["developer"]]
+    ais.answered(ai, True, first)
+    print(*intoais.put_in(), translations.render(), sep="\n", flush=True)  # it may be new here: flow goes into it, in his language
+
+
+def _said(ai, r):
+    """What the answer to that question (a probe) is for him: None when it answered."""
     if r["s"] == "ok":
-        projectlist.keep(ais.with_defaults)  # the projects he has stay with the AIs they run on: another one may cost him money
-        # the first one tried here
-        first = [] if READY.exists() or not projectlist.projects() else [ais.with_defaults({})["developer"]]
-        ais.answered(ai, True, first)
-        print(*intoais.put_in(), translations.render(), sep="\n", flush=True)  # it may be new here: flow goes into it, in his language
         return None
     name = (ais.entries().get(ai) or {}).get("name", ai)
-    if ai.startswith("api:") and re.search(r"\b402\b|insufficient.{0,12}(balance|fund)|balance.{0,20}(low|insufficient)|arrear|overdue|余额不足|欠费", r["why"], re.I):  # not shown to him
+    about = _why_not(r) if ai.startswith("api:") else ""
+    if about == "money":
         return msg("密钥是对的，但 {name} 的账户里没有钱了。去充一点，再试一次。", name=name)
-    if ai.startswith("api:") and REFUSED.search(r["why"]):
+    if about == "key":
         return msg("{name} 不认这把密钥。看看是不是复制全了、是不是这一家的密钥。", name=name)
     return msg("{name} 现在很忙，过一会儿再试。", name=name) if r["s"] == "busy" else msg("{name} 没答上来：{why}", name=name, why=r["why"])

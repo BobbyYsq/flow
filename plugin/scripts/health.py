@@ -10,6 +10,7 @@ Every health*.py is the ruler: after any change run tools/ruler_exam.py and add 
     python3 health.py [project folder] --base <git ref>   # what changed since that commit (e.g. develop)
     python3 health.py [project folder] --to-check [--base <git ref>]   # what nobody independent has looked at as it is
     python3 health.py [project folder] --look <module | class:<class>> [...]   # skill health: ask the checker the owner chose
+    python3 health.py [project folder] --look <…> --task <task> --base <git ref>   # and whether this task broke something that worked
 
 What it measures:
 - every tracked file is in exactly one module card (`files:`) and one class card (`instances:`); class kinds; each
@@ -20,10 +21,10 @@ What it measures:
   modules that call each other round are a "cycle";
 - size: lines and letters of each code file; past LIMIT lines or LETTERS letters it is "oversize" (principle 9). Vendored code is not counted;
 - repeated code: the same 8 lines in 3 places or more (principle 5).
-Each module and class gets a label, by the rule skill health tells the AIs (Labels): what was found wrong
-(problem, warn, or ok: nothing found), with the reasons. "Nothing found" is not "healthy": `shown`, what he sees, is ok
-only when an AI that did not build it has looked at it as it is now (health_cards.judged), else unjudged; and the board shows
-ok as "looked at, N listed", never green: a checker finds faults well and weighs them badly (2026-12-23: 3 of 7 known heavy ones).
+Each module and class gets a label, with the reasons (label): red only for a fault somebody really brought about, orange for
+what is counted here, else ok. `shown`, what he sees, is ok only when an AI that did not build it has looked at it as it is now
+(health_cards.judged), else unjudged. ok means looked at and neither of the two found, no promise; what the checker listed is
+kept beside it: it finds faults well and weighs them badly (2026-12-23: 3 of 7 known heavy ones).
 
 A card entry is a path, a glob (`src/*.js`, `docs/**`) or a folder (`data/` or `data`); words before it are ignored
 (`看板服务 server.py`); a bare file name matches every tracked file of that name. An entry that matches no tracked file
@@ -33,7 +34,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from health_cards import CLASS, class_rows, counted, field, files_of, judged, module_classes, owners_of, reports, tracked, uses_of, verdict, waits
+from health_cards import CLASS, class_rows, counted, faults, field, files_of, judged, module_classes, owners_of, proven, reports, tracked, uses_of, verdict, waits
 from health_code import CODE, VENDOR, calls, cycles, dups, ext_of, lines_of, size_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
@@ -47,7 +48,7 @@ def measure(root, files=None):
     """The whole measure, as data (the board reads this). Never raises: what fails is named in `cannot`."""
     root = Path(root)
     out = {"modules": {}, "classes": {}, "cycles": [], "dups": [], "unmapped": [], "twice": {}, "noclass": [], "unread": [],
-           "cannot": [], "limit": LIMIT}
+           "cannot": [], "limit": LIMIT, "unproven": []}
     try:
         files = files if files is not None else tracked(root)
         fileset = set(files)
@@ -55,10 +56,12 @@ def measure(root, files=None):
         out["noclass"] = [f for f in files if not cls_of.get(f)]
         cards = {c.stem: c for c in sorted((root / "flow" / "map").glob("*.md"))}
         kept, own = reports(root), files_of(mod_of, cls_of)
+        shown, out["unproven"] = proven(root)
+        red, _ = faults(root)
         for mid, card in cards.items():
             out["modules"][mid] = {"declared": sorted(uses_of(card)), "actual": {}, "lines": 0, "files": 0, "oversize": [],
-                                   "unread": [], "broken": field(card, "state").startswith("broken"),
-                                   **stands(root, card, own.get(mid, []), kept)}
+                                   "unread": [], "faults": red.get(mid, []),
+                                   "proven": shown.get(mid, []), **stands(root, card, own.get(mid, []), kept)}
         for f in files:
             owners = mod_of.get(f, set())
             if not owners:
@@ -101,7 +104,7 @@ def measure(root, files=None):
             d["modules"] = sorted({sorted(mod_of[f])[0] for f in (w.rsplit(":", 1)[0] for w in d["at"]) if mod_of.get(f)})
         out["classes"] = class_rows(root, files, mod_of)
         for cid, c in out["classes"].items():
-            c.update(stands(root, root / "flow" / "classes" / f"{cid}.md", own.get(CLASS + cid, []), kept))
+            c.update(proven=shown.get(CLASS + cid, []), faults=red.get(CLASS + cid, []), **stands(root, root / "flow" / "classes" / f"{cid}.md", own.get(CLASS + cid, []), kept))
         for w in module_classes(root, files) if out["classes"] else []:  # no class cards yet: nothing to compare with
             mid, _, why = w.partition(": ")
             out["modules"][mid].setdefault("misclassed", []).append(why)
@@ -129,14 +132,14 @@ def reason(text):
 
 
 # the reasons a label gives; health_watch tells by them how a fault went, so they are written once, here
-CALLS, GHOSTS, BROKEN, UNFIT = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("卡上标了有问题"), reason("不符合原则")
-MISCLASSED, CLASS_UNFIT, CLASS_UNSAID, KIND = reason("卡上的类和文件对不上"), reason("不符合"), reason("没写符不符合"), reason("种类用错")
+CALLS, GHOSTS, BROKEN, SHOWN_TRUE = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("卡上标了有问题"), reason("有证实过的毛病，还没修")
+MISCLASSED, KIND = reason("卡上的类和文件对不上"), reason("种类用错")
 TOO_BIG, CYCLE, DUPS, UNREAD, UNOWNED = reason("太大"), reason("互相调用"), reason("重复的代码"), reason("没法全量"), reason("有文件不归任何模块")
 NEW_ROOT = reason("新加的根类")
 NEVER_SEEN, CHANGED, NO_REPORT = reason("还没查过"), reason("改过，还没查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy
 OF_THE_CARD = (GHOSTS, MISCLASSED, KIND, UNOWNED)  # goes away by changing a card only
-THE_AIS_WORD = (UNFIT, BROKEN, CLASS_UNFIT, CLASS_UNSAID)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
-# the call on its card: health_watch.gone looks which); a new reason: decide here which it is, which cell of the health page it turns (health_board.checks), and, if the comparison has better words for it than the label, take it into health_say.TOLD (else it is said by the label)
+THE_AIS_WORD = (BROKEN, SHOWN_TRUE)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
+# the call on its card: health_watch.gone looks which); a new reason: decide here which it is, and, if the comparison has better words for it than the label, take it into health_say.TOLD (else it is said by the label)
 
 
 def unseen(x):
@@ -146,43 +149,24 @@ def unseen(x):
 
 
 def label(h):
-    """Each module's and class's label and reasons. The rule in words is in skill health (skills/health/SKILL.md, Labels),
-    for the AIs that act on it: changed together. The reasons are short words the board translates. NEW_ROOT is added by the
-    board's half (health_board.board), which knows the last version's roots."""
-    for mid, m in h["modules"].items():
-        r = []
-        if m["extra"]:
-            r.append(("problem", CALLS))
-        if m["ghosts"]:
-            r.append(("problem", GHOSTS))
-        if m.get("broken"):
-            r.append(("problem", BROKEN))
-        if m.get("fits") == "no":  # written on the card; whether anyone independent said yes is apart (unjudged)
-            r.append(("problem", UNFIT))
-        if m["oversize"]:
-            r.append(("warn", TOO_BIG))
-        if any(mid in c["modules"] for c in h["cycles"]):
-            r.append(("warn", CYCLE))
-        if any(mid in d["modules"] for d in h["dups"]):
-            r.append(("warn", DUPS))
-        if m["unread"]:
-            r.append(("warn", UNREAD))
-        if m.get("misclassed"):
-            r.append(("warn", MISCLASSED))
-        m["reasons"] = [w for _, w in r]
-        m["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
-    for c in h["classes"].values():
-        r = []
-        if c["fits"] != "yes":  # no, partly, or not written: not judged to fit is not healthy
-            r.append(("problem", CLASS_UNFIT if c["fits"] else CLASS_UNSAID))
-        r += [("problem", KIND) for _ in c["kind_problem"][:1]]
-        if c["unowned"]:
-            r.append(("warn", UNOWNED))
-        c["reasons"] = [w for _, w in r]
-        c["label"] = "problem" if any(k == "problem" for k, _ in r) else ("warn" if r else "ok")
-    for x in [*h["modules"].values(), *h["classes"].values()]:
+    """Each module's and class's label and reasons: the one place a colour is decided (he said yes to it on 2026-12-24). In words it is in
+    skill health (skills/health/SKILL.md, Labels) and on the page (LABELS in board/health.js): the three are changed together. problem: a fault somebody really brought about and
+    nobody repaired yet (health_cards.proven), or a card marked broken; warn: what is counted here; what a checker or a
+    card says of it (`fits`, the length of the report's list) is noted beside it and gives no colour: asked twice, it weighs
+    the same thing differently. The reasons are short words the board translates. NEW_ROOT is added by the board's half (health_board.board), which knows the last version's roots."""
+    def put(x, red, orange):
+        x["reasons"] = [w for w, yes in (*red, *orange) if yes]
+        x["label"] = "problem" if any(yes for _, yes in red) else "warn" if x["reasons"] else "ok"
         x["unjudged"] = unseen(x)
         x["shown"] = "unjudged" if x["label"] == "ok" and x["unjudged"] else x["label"]
+    def red(x):  # health_cards.faults, which the first sentence counts too: another kind of red goes in there
+        return (SHOWN_TRUE, any(p["what"] for p in x["faults"])), (BROKEN, any(not p["what"] for p in x["faults"]))
+    for mid, m in h["modules"].items():
+        put(m, red(m),
+            [(CALLS, m["extra"]), (GHOSTS, m["ghosts"]), (TOO_BIG, m["oversize"]), (CYCLE, any(mid in c["modules"] for c in h["cycles"])),
+             (DUPS, any(mid in d["modules"] for d in h["dups"])), (UNREAD, m["unread"]), (MISCLASSED, m.get("misclassed"))])
+    for c in h["classes"].values():
+        put(c, red(c), [(KIND, c["kind_problem"]), (UNOWNED, c["unowned"])])
     return h
 
 

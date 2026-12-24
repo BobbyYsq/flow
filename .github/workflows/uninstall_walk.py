@@ -1,6 +1,7 @@
 """Taking flow off a computer the way its button does (run by install.yml on each system, outside flow's own Python, which
 goes too): python uninstall_walk.py keep | all"""
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -17,10 +18,10 @@ def board(path, data=None):
     return json.loads(ask(path, data))
 
 
-def until(what, check, seconds=60):
+def until(what, check, seconds=60, every=1):
     end = time.time() + seconds
     while time.time() < end and not check():
-        time.sleep(1)
+        time.sleep(every)
     ok(what, check(), str(sorted(p.name for p in HOME.glob("*"))) if HOME.exists() else "")
 
 
@@ -49,7 +50,13 @@ def main():
     if EVERYTHING:
         until("flow's folder is gone", lambda: not HOME.exists())
     else:
-        until("the program is gone", lambda: not any((HOME / n).exists() for n in ("plugin", "plugin.old", "python", "bin")))
+        until("the program is gone", lambda: not any((HOME / n).exists() for n in ("plugin", "plugin.old", "python", "bin")), every=0.05)
+        new = HOME / "python" / "new.txt"  # flow installed again at once: what is new is not deleted with the old (2026-12-24)
+        new.parent.mkdir()
+        new.write_text("new")
+        time.sleep(3)
+        ok("installed again at once, the new one stays", new.exists())
+        shutil.rmtree(new.parent, ignore_errors=True)
         ok("his settings are kept", (HOME / "projects.json").exists() and (HOME / "token").exists())
     ok("the icon is gone", not icon.exists() and not icon.is_symlink())
     ok("his project is still there", project.exists())

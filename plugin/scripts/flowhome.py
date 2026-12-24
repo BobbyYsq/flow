@@ -46,6 +46,9 @@ KEYS = _his("keys", False, "给项目程序用的密钥")
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
 THEIRS = _his("*" + store.ORIGINALS, False, "改别的程序的设置之前留的备份")  # one folder for each such file (store._keep_theirs)
+# the single files flow writes directly in HOME beside HIS: his settings and keys, what the store puts beside each, what flow's
+# programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
+FILES = ("*.json", "*.json.last", "*.json.lock", "*.json.new", ".*.tmp", "*.log", "*.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
@@ -56,6 +59,17 @@ PORT = int(os.environ.get("FLOW3_PORT", "8871"))
 MARKET = "flow3"
 IN_CLAUDE = "flow@" + MARKET
 CLAUDE_HAS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+
+
+def ours():
+    """Everything flow itself put directly in HOME that is there now. The rest is his own, put there by him: never flow's to delete."""
+    made = {p for n in PROGRAM for p in HOME.glob(n)} | {p for at in HIS for p in HOME.glob(at.name)} | {HOME / (at.name + ".new") for at in HIS if (HOME / (at.name + ".new")).exists()}
+    return sorted(made | {p for n in FILES for p in HOME.glob(n) if p.is_file() or p.is_symlink()})
+
+
+def not_ours():
+    """What lies in HOME and is not flow's: his own projects and files."""
+    return sorted(set(HOME.iterdir()) - set(ours())) if HOME.is_dir() else []
 
 
 def second():

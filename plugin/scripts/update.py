@@ -130,7 +130,7 @@ def about():
     s, here = state(), installed()
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
     return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
-            "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "",
+            "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "", "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 

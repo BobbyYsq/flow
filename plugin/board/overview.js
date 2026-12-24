@@ -4,7 +4,7 @@ import {orig, STATE, tr} from "./words.js";
 import {bar, pill} from "./bits.js";
 import {focusTask, OPEN} from "./nav.js";
 import {workList} from "./cards.js";
-import {hsum} from "./health.js";
+import {hsum, isRed} from "./health.js";
 import {mapLegend, taskLegend} from "./map.js";
 import {ringOf} from "./quota.js";
 
@@ -31,11 +31,11 @@ export function overviewView(){
       `<div class="s" style="margin-top:8px">${esc(F.line)}</div>${whoLine(F)}</button>`}
   /* ④ the map: what this task changes, lit on the project's module map */
   if((P.modules||[]).length){
-    const mods=F?.modules||[];const bad=P.modules.filter(m=>m.state==="broken").length;
+    const mods=F?.modules||[];const bad=P.modules.filter(m=>isRed(m.id)).length;
     h+=`<div class="sec"><span>${tr("架构图")}</span><button data-act="tostructure">${tr("在「结构」里看")} ›</button></div>`+
       `<div class="graph" data-graph="overview" data-keep id="g-overview" style="min-height:${S.gh.overview||0}px"><div class="empty">${tr("正在排版…")}</div></div>`+
-      mapLegend(mods.length?F:null)+`<div class="legend">${mods.length?taskLegend(F)+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("有问题的模块 {n} 个。",{n:bad}):""}</div>`}
-  if(P.health?.now)h+=`<div class="group" style="margin-top:12px"><button class="row" data-act="tohealth"><div class="main"><div class="t">${tr("健康")}</div><div class="s">${hsum()}</div></div><span class="chev">›</span></button></div>`;
+      mapLegend(mods.length?F:null)+`<div class="legend">${mods.length?taskLegend(F)+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("要先修的模块 {n} 个。",{n:bad}):""}</div>`}
+  if(P.health?.verdict)h+=`<div class="group" style="margin-top:12px"><button class="row" data-act="tohealth"><div class="main"><div class="t">${tr("健康")}</div><div class="s">${hsum()}</div></div><span class="chev">›</span></button></div>`;
   if(F&&(F.classes||[]).length)h+=workList(F,true);
   /* ⑤ what changed lately (the task's last lines of progress) */
   if(F&&(F.recent||[]).length)h+=`<div class="sec">${tr("最近改了什么")}</div><div class="group">`+F.recent.map(x=>`<div class="recent">${esc(x)}</div>`).join("")+`</div>`;

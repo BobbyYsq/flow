@@ -1,7 +1,7 @@
 /* The one gate a file's drawing passes before it stands on the page. The file may be anyone's, and whatever runs on the page
    runs as him, signed in: so nothing that runs comes through (a program, an on… of any element, a javascript: link), and a
-   web page inside the file is shown sealed (no program runs in it). viewer.js draw() sends every kind through here; a kind
-   drawn from written html (a sheet) must be cleaned before it is any page's html: its pictures' onerror would run at once. */
+   web page inside the file is shown sealed (no program runs in it). viewer.js draw() sends every kind and every page turned to through here; written
+   html (a sheet) is cleaned before it is any page's html, by el() there: its pictures' onerror would run at once. */
 const RUNS="script,object,embed,base,meta,link,noscript,template,frame,frameset,portal",LINK=new Set(["href","xlink:href","action","formaction","src","data","poster"]);
 const kind=v=>{try{return new URL(v,location.href).protocol}catch(e){return ""}};
 export function clean(root){

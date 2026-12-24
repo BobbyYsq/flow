@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from health_folders import OUTPUT, REPORTS
+from health_folders import OUTPUT, PROVEN, REPORTS
 
 CLASS = "class:"  # before a class's id where modules and classes stand in one list (a report, --look, --to-check): a module may have the same id
 
@@ -268,6 +268,36 @@ def reports(root):
     return out
 
 
+OPEN, IF_CHANGED, FIXED, NOT_SEEN = "open", "if-changed", "fixed", "not-seen"  # what doing its steps showed: happens today; only after a change made as the notes say; no more; could not be brought about
+
+
+def proven(root):
+    """The faults somebody really brought about, step by step (PROVEN, one line each: `PROVEN | <module or class:class> |
+    open, if-changed, fixed or not-seen | <what happens, one sentence> | <the file with the steps and what they showed>`):
+    ({id: [{state, what, proof}]}, [lines that do not count, and why]). A line without its file proves nothing: it makes nothing
+    red, and a fault said to be fixed without one is still open."""
+    out, bad = {}, []
+    p, cards = Path(root) / PROVEN, all_cards(root)
+    for line in p.read_text(encoding="utf-8", errors="replace").splitlines() if p.is_file() else ():
+        if not line.startswith("PROVEN"):
+            continue
+        x = [w.strip().strip("`") for w in line.split("|")]
+        if len(x) != 5 or x[2] not in (OPEN, IF_CHANGED, FIXED, NOT_SEEN):
+            bad.append(f"not of the form PROVEN | id | state | what | file: {line[:80]}")
+            continue
+        _, i, state, what, proof = x
+        if i not in cards:
+            bad.append(f"no card of a module or class named {i}")
+            continue
+        if not proof or not (Path(root) / proof).is_file():
+            bad.append(f"{i}: no file {proof or '(none named)'} that shows it")
+            if state != FIXED:
+                continue
+            state = OPEN
+        out.setdefault(i, []).append({"state": state, "what": what, "proof": proof})
+    return out, bad
+
+
 def copy_verdict(card, says, gap):
     """Copy a checker's verdict onto the card (`fits`, `gap`). A look puts a fault on the card and never takes one off: one
     look sees a part of what is there, so "none heavy this time" is no proof that a known fault went; who repaired it
@@ -343,6 +373,19 @@ def counted(names):
 def uses_of(card):
     """The module ids a card's `uses:` names (a remark in brackets after an id is not an id)."""
     return {i for i, _ in items(field(card, "uses"))}
+
+
+def faults(root):
+    """What makes a module or class red, for its colour (health.label) and the first sentence (health_verdict) alike: ({id: [{what, proof}]},
+    [cards that cannot be read]): its open lines (proven), else its card marked `state: broken` (what: "")."""
+    out, unread = {i: [{"what": p["what"], "proof": p["proof"]} for p in ps if p["state"] == OPEN] for i, ps in proven(root)[0].items()}, []
+    for i, card in all_cards(root).items():
+        try:
+            if not out.get(i) and field(card, "state").startswith("broken"):
+                out[i] = [{"what": "", "proof": ""}]
+        except (OSError, ValueError):
+            unread.append(card.relative_to(root).as_posix())
+    return {i: ps for i, ps in out.items() if ps}, unread
 
 
 def class_rows(root, files, mod_of):

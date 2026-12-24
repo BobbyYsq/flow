@@ -91,7 +91,7 @@ def summary(p, rows):
             "running": conversation.busy(p["id"], rows), "ai": choices(p)["roles"]["developer"], **choices(p),
             "ais": {k: v["name"] for k, v in ais.entries().items()},
             "reads": ais.entries().get(choices(p)["roles"]["developer"], {}).get("reads", ["text"]),  # what the developer AI sees of an attachment
-            "uploads": UPLOADS, "project_keys": p.get("project_keys") or [],
+            "uploads": UPLOADS, "project_keys": [eid for eid, _ in projectkeys.names(p)],
             # 产品网页: where his phone opens this project's own web product (Tailscale serve, set in project settings)
             "public": remote.public(),  # his products are then at a web address behind the board's password, not in his own network
             "web": {"port": p["web_port"], "url": remote.web(p["web_port"])} if p.get("web_port") else None,

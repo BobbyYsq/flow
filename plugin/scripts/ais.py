@@ -4,6 +4,9 @@ runs (its commands, its environment), the vendors he can add a key for. A paid e
 with his key and none of his subscription logins, so it spends the API's money and never subscription quota; a
 subscription entry runs without any paid key (ai_env). Module ais. Offered to the modules beside it: the entries, the
 default roles (with_defaults)."""
+import contextlib
+import contextvars
+import json
 import os
 import re
 import shlex
@@ -62,7 +65,6 @@ def env_name(e):
 # ([]: it offers none); ask: what someone who knows no vendor calls it, and what to tell him when he picks that name (an
 # AI he signs in to has its name in ais.json, known_as); start: for one paid by use, where he puts money in and makes a key (a
 # plan has the same in plan), the ones the board leads him through step by step; window: how much of a chat its model holds, as the vendor says, when it is more than 200,000 tokens. Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
-# A vendor whose keys do not start with sk- also gets the look of its key in feedback.KEYS, or a key of his could leave with a note.
 _SIGNED_IN = {k: v for k, v in store.load(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}  # the subscription AIs, in ais.json's order
 
 
@@ -139,9 +141,29 @@ AUTH = {"bearer": lambda k: {"Authorization": f"Bearer {k}"}, "anthropic": lambd
 FORMATS = tuple(t.format for t in tools.ALL.values() if t.format)
 
 
+# an entry being tried, not saved: only the thread that tries it, and the one run it starts (trying_env), have it in place of the saved one
+_TRYING = contextvars.ContextVar("trying", default=json.loads(os.environ.pop("FLOW_TRYING", "null")))
+
+
+@contextlib.contextmanager
+def trying(e):
+    """Inside, this entry answers as if it were saved; his keys file is not touched, so whatever ends the trial halfway loses nothing."""
+    was = _TRYING.set(e)
+    try:
+        yield
+    finally:
+        _TRYING.reset(was)
+
+
+def trying_env():
+    """What a run started by the trial is given, so that it has the same entry."""
+    return {"FLOW_TRYING": json.dumps(_TRYING.get())} if _TRYING.get() else {}
+
+
 def paid():
     """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens}]."""
-    return paid_of(store.load(KEYS, {}))
+    rows, new = paid_of(store.load(KEYS, {})), _TRYING.get()
+    return [r for r in rows if r["id"] != new["id"]] + [new] if new else rows
 
 
 def paid_of(kept):
@@ -182,14 +204,17 @@ def shown(e):
             "key_end": k[-4:] if len(k) >= 8 else ""}
 
 
+def saved_keys():
+    """Every key he saved, the longest first: what is blotted out wherever words may leave or be shown."""
+    return sorted((k for e in paid() if len(k := str(e.get("key") or "")) >= 8), key=len, reverse=True)
+
+
 def redact(text):
     """Text from a paid run, with every key he saved blotted out (a vendor may echo a key in an error): before it is
     shown to him or kept."""
     text = str(text or "")
-    for e in paid():
-        k = str(e.get("key") or "")
-        if len(k) >= 8:
-            text = text.replace(k, "••••" + k[-4:])
+    for k in saved_keys():
+        text = text.replace(k, "••••" + k[-4:])
     return text
 
 
