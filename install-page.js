@@ -7,7 +7,7 @@ let os=/Windows/i.test(ua)?"win":/Linux/i.test(ua)&&!phone?"linux":"mac";
 function language(l){document.documentElement.lang=l;document.title=say("安装 flow","Install flow");$("#wname").textContent=os==="win"?"PowerShell":say("终端","Terminal")}
 function system(o){os=o;document.querySelectorAll("[data-for]").forEach(e=>e.hidden=e.dataset.for!==o);
   document.querySelectorAll("[data-os]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===o));$("#cmd").textContent=CMD[o];
-  document.querySelectorAll(".un").forEach(e=>e.textContent=o==="win"?'python3 "$HOME\\.flow3\\plugin\\install.py" remove all':"python3 ~/.flow3/plugin/install.py remove all");language(document.documentElement.lang)}
+  document.querySelectorAll(".un").forEach(e=>e.textContent=o==="win"?'python3 "$HOME\\.flow3\\plugin\\install.py" remove':"python3 ~/.flow3/plugin/install.py remove");language(document.documentElement.lang)}
 /* how an install goes, drawn: one letter or line at a time; somebody who asked for no motion sees the last picture */
 let run=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function film(){

@@ -10,9 +10,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-HOME = Path.home()
-APP = HOME / "Applications" / "flow.app"
-MENU = HOME / ".local" / "share" / "applications" / "flow.desktop"
+import flowhome
+
+USER = Path.home()
+APP = USER / "Applications" / "flow.app"
+MENU = USER / ".local" / "share" / "applications" / "flow.desktop"
 
 
 def desktop():
@@ -23,8 +25,8 @@ def desktop():
         said = subprocess.run(ask, capture_output=True, text=True, timeout=30).stdout.strip() if ask else ""
     except (OSError, subprocess.SubprocessError):
         said = ""
-    folder = Path(said) if said else HOME / "Desktop"
-    return folder if folder.is_dir() and folder != HOME else None
+    folder = Path(said) if said else USER / "Desktop"
+    return folder if folder.is_dir() and folder != USER else None
 
 
 def mac(start, png):
@@ -78,11 +80,19 @@ def linux(start, png):
     return "icon: flow in the menu" + (" and on the desktop" if folder else "")
 
 
+def there():
+    """The icon he sees after an install."""
+    name = "flow.app" if sys.platform == "darwin" else "flow.lnk"
+    return MENU if sys.platform.startswith("linux") else (desktop() or USER) / name
+
+
+@flowhome.outside("icon: left to the flow in ~/.flow3")
 def make(start, png):
     """start: the command the icon runs; png: its picture."""
     return (mac if sys.platform == "darwin" else windows if os.name == "nt" else linux)(start, png)
 
 
+@flowhome.outside(())
 def remove():
     """What could not be taken away: [path]."""
     shutil.rmtree(APP, ignore_errors=True)

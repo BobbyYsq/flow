@@ -8,11 +8,11 @@ import sys
 import time
 from pathlib import Path
 
-import update_walk
+import tell
 from update_walk import HOME, PACK, api, ok, press, publish, running
 from uninstall_walk import board, stopped, until
 
-FILE = Path.home() / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/flow3-board.cmd"
+FILE = Path.home() / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/flow3-board.cmd"  # the flow from before runs first: it has no module to ask
 
 
 def one():
@@ -52,5 +52,4 @@ ok("only that file is left", FILE.exists())
 subprocess.run(["attrib", "-R", str(FILE)], check=True)
 FILE.unlink()
 time.sleep(1)
-import uninstall_walk  # noqa: E402
-sys.exit(bool(update_walk.bad or uninstall_walk.bad))
+tell.done()

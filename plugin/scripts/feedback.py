@@ -9,6 +9,7 @@ is sent until he said yes; what he writes and sends himself always goes. Others 
 back. No network: it stays and is tried again, less and less often; its id is made from what it says, so the same
 trouble is one note however often it happens or is sent. The receiving end is module feedback-site.
 """
+import contextlib
 import getpass
 import hashlib
 import json
@@ -24,15 +25,48 @@ import urllib.request
 from pathlib import Path
 
 import flowhome
+import projectlist
 import store
+from msg import msg
 from flowhome import HOME
 
 SITES = os.environ.get("FLOW_FEEDBACK", "https://feedback.bobbyysq.com").split()  # where notes are received, the first that answers
 MAIL = "flow.feedback@outlook.com"  # the makers' mailbox: he can write there himself, from his own mail program
-NOTES, SETTINGS, ISSUES = HOME / "feedback", HOME / "feedback.json", HOME / "plugin-issues.md"
-KEYS = r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|tskey-\w+|\b[0-9a-f]{32}\.\w{8,}"
-# a folder or file of his, outside flow's own; it ends at a space, a quote or Chinese punctuation
-PLACE = r"(?:~|/Users/[^/\s]+|/home/[^/\s]+|/Volumes|/mnt|\b[A-Za-z]:)(?![/\\]\.(?:flow3|claude|codex|local)\b)(?:[/\\][^\s/\\\"'\u3002\uff0c\uff1a\uff1b]+)+"
+NOTES, SETTINGS, ISSUES = flowhome.FEEDBACK, HOME / "feedback.json", flowhome.ISSUES
+# what a key looks like, blacked out in every note (and looked for before flow is put online, tools/release.py). The one list: a
+# new maker in ais.PRESETS or a new website in backup.HOSTS gets its own look in here, and with OUT it goes into
+# install.sh and install.ps1. So only what sed -E, .NET and Python all read: no \b \w \d, no ( ) that is counted on, no # and no quotes.
+LOOKS = (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY"
+         r"|tskey-[A-Za-z0-9_-]+|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_]{20,}|[0-9a-f]{32}[.][A-Za-z0-9_]{8,}")
+KEYS = rf"(?<![A-Za-z0-9_])(?:{LOOKS})"
+# What is taken out of every note, in this order: (what it looks like, what stands there instead). The one list: clean() uses it
+# here, and release.py writes it into install.sh (for sed -E) and install.ps1 (.NET), which tell of a failed install before any of
+# flow is there. So only what all three read, as for LOOKS, and with these, which are not the same in all three:
+# «start» «end» no letter or digit beside it · in a [ ]: «space» «letter» «stop» (Chinese punctuation a path ends at)
+OUT = ((f"«start»({LOOKS}|[0-9a-f]{{32}}«end»)", "[key]"),  # 32 letters and digits: Gitee's; other things are too, so it is not looked for in what goes online
+       (r"~([/\\])[.](flow3|claude|codex|local)«end»", r"@\1\2@"),  # flow's own folder and the AIs' stay: put aside, and back two lines on
+       (r"(~|/Users/[^/«space»]+|/home/[^/«space»]+|/Volumes|/mnt|«start»[A-Za-z]:)([/\\][^«space»/\\\"'«stop»]+)+", "[path]"),
+       (r"@([/\\])(flow3|claude|codex|local)@", r"~\1.\2"),
+       (r"[«letter».+-]+@[«letter»-]+[.][«letter».-]+", "[mail]"),
+       (r"(https?://[^«space»/?#]+)[^«space»)\"']*", r"\1"),
+       (r"«start»[0-9]{1,3}([.][0-9]{1,3}){3}«end»", "[address]"))
+HERE = {"start": "(?<![A-Za-z0-9_])", "end": "(?![A-Za-z0-9_])", "space": r"\s", "letter": r"\w", "stop": "\u3002\uff0c\uff1a\uff1b"}  # Python and .NET
+SED = {"start": "", "end": "", "space": "[:space:]", "letter": "[:alnum:]_", "stop": ""}  # it takes out a little more
+
+
+def out(marks):
+    """OUT for one of the three: [(pattern, what stands there instead)]"""
+    return [(re.sub("«(\\w+)»", lambda m: marks[m[1]], rule), said) for rule, said in OUT]
+
+
+# where a note comes from: name (the page shows it); version: the same fault met again after an update is a new note; line:
+# read from a line of plugin-issues.md that stays there, so its note stays too, also after it was sent (cleared away, the
+# line would be read as new and sent again). The receiving end takes only these: a new one goes into site/worker.js
+# (SOURCES) and is put online there first, or it is refused for good.
+SOURCES = {"install": {"name": msg("安装出错"), "version": True}, "board-error": {"name": msg("看板出错"), "version": True},
+           "plugin-issue": {"name": msg("AI 发现 flow 的毛病"), "line": True}, "wall": {"name": msg("AI 觉得你卡住了"), "line": True}, "owner": {"name": msg("你写的")}}
+FIXED = re.compile(r"(?:\d{4}-\d\d-\d\d[ ：:]*)?(?:\[已修\]|\[fixed\]|（已修|已修)", re.I)  # not shown to him: how a line of plugin-issues.md says it is repaired, as RULES.md (files table) tells the AIs: [fixed] at its start
+GONE = {"name": msg("以前的一种反馈")}  # what a note kept from a version with other kinds is shown as: the page and the sending never stop on it
 SIZE, HOLD, KEEP = 2000, 600, 60  # letters a note; seconds he can take one back; how many arrived ones stay to be seen
 
 
@@ -46,25 +80,26 @@ def settings():
 
 
 def clean(text):
-    """The text without what is his: keys, his projects' folders and names of the folders above them, mail addresses,
-    addresses on the net with what they carry, his name on this computer."""
-    text = re.sub(KEYS, "[key]", str(text))
+    """The text without what is his: his projects' folders, his home folder, his name and this computer's, and what OUT lists."""
+    text = str(text)
     try:
-        his = flowhome.projects()
-    except store.Broken:  # his folders are then still taken out by PLACE, below
+        his = projectlist.projects()
+    except store.Broken:  # his folders are then still taken out by OUT
         his = []
     for p in sorted((str(p.get("path") or "") for p in his), key=len, reverse=True):
         if len(p) > 3:
             text = text.replace(p, "[project]").replace(flowhome.tilde(p), "[project]")
-    text = re.sub(PLACE, "[path]", text.replace(str(Path.home()), "~"))
-    text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[mail]", text)
-    text = re.sub(r"(https?://[^\s/?#]+)[^\s)\"']*", r"\1", text)
-    text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "[address]", text)
+    text = text.replace(str(Path.home()), "~")
+    for rule, said in out(HERE):
+        text = re.sub(rule, said, text)
     try:
         me = getpass.getuser()
     except (OSError, KeyError, ImportError):
         me = ""
-    return re.sub(rf"(?<![\w-]){re.escape(me)}(?![\w-])", "[name]", text) if len(me) > 2 and me not in ("root", "flow", "user") else text
+    for name in (me, platform.node().split(".")[0]):
+        if len(name) > 2 and name not in ("root", "flow", "user"):
+            text = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", "[name]", text)
+    return text
 
 
 def version():
@@ -72,16 +107,26 @@ def version():
 
 
 def note(source, text, hold=HOLD):
-    """Keep one note; the same words are one note. Its id, or None when there is nothing to say."""
-    text = clean(text).strip()[:SIZE]
+    """Keep one note; the same words are one note. Its id, or None when there is nothing to say. Known again by its words
+    as they came (of), not only as cleaned: what clean() takes out changes (a new kind of key, a project more on the
+    board), and then a note already sent or taken back must not look new."""
+    came, text = str(text), clean(text).strip()[:SIZE]
     if not text:
         return None
-    again = version() if source in ("board-error", "install") else ""  # a fault met again after an update is news; a line read again is not
-    nid = hashlib.sha256("\n".join([settings()["install"], again, source, text]).encode()).hexdigest()[:32]
+    again = version() if SOURCES[source].get("version") else ""
+    mark = lambda words: hashlib.sha256("\n".join([settings()["install"], again, source, words]).encode()).hexdigest()[:32]  # noqa: E731
+    nid, of = mark(text), mark(came)
     f = NOTES / f"{nid}.json"
-    if not f.exists():
-        store.save(f, {"id": nid, "source": source, "text": text, "version": version(), "system": platform.platform(terse=True) + " " + platform.machine(),
-                   "at": time.time(), "after": time.time() + hold, "tries": 0, "state": "waiting"})
+    if f.exists():
+        kept = store.load(f, {}, lost_ok=True)
+        if kept.get("id") and not kept.get("of"):  # from before notes were marked so
+            store.save(f, {**kept, "of": of})
+        return nid
+    known = next((n["id"] for n in notes() if n.get("of") == of), None)
+    if known:
+        return known
+    store.save(f, {"id": nid, "of": of, "source": source, "text": text, "version": version(), "system": platform.platform(terse=True) + " " + platform.machine(),
+               "at": time.time(), "after": time.time() + hold, "tries": 0, "state": "waiting"})
     return nid
 
 
@@ -103,7 +148,7 @@ def gather():
         return
     for line in lines:
         line = line.strip().lstrip("-*").strip()
-        if line and not line.startswith(("#", "|", "<!--")) and not re.search(r"已修|\bfixed\b", line, re.I):  # not shown to him: matches what an AI wrote
+        if line and not line.startswith(("#", "|", "<!--")) and not FIXED.match(line):  # not shown to him: matches what an AI wrote
             note("wall" if "[碰墙]" in line or "[wall]" in line.lower() else "plugin-issue", line)  # not shown to him: matches what an AI wrote
 
 
@@ -133,15 +178,15 @@ def _open_site():
 
 def send(now=False):
     """Send what may go: after his yes everything past its waiting time, before it only what he wrote himself.
-    now: also those whose next try is later. How many arrived."""
+    now: also those whose next try is later. How many arrived. A note may be from an older flow: what it lacks is left out."""
     s = settings()
-    go = [n for n in notes() if n["state"] == "waiting" and (n["source"] == "owner" or s["on"]) and (now or n["after"] <= time.time())]
+    go = [n for n in notes() if n["state"] == "waiting" and (n["source"] == "owner" or s["on"]) and (now or n.get("after", 0) <= time.time())]
     site = _open_site() if go else None
     arrived = 0
     for n in reversed(go):
         code = 0
         if site:
-            body = {k: n[k] for k in ("id", "source", "text", "version", "system")}
+            body = {k: n[k] for k in ("id", "source", "text", "version", "system") if k in n}
             body.update(install=s["install"], who=s["who"], at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(n["at"])))
             try:
                 with urllib.request.urlopen(urllib.request.Request(site + "/report", json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "flow"}), timeout=20) as r:
@@ -156,22 +201,26 @@ def send(now=False):
         elif code in (400, 413):
             n.update(state="refused")  # the same again would be refused again
         else:
-            n.update(tries=n["tries"] + 1, after=time.time() + min(6 * 3600, 600 * 2 ** n["tries"]))
+            tries = n.get("tries", 0)
+            n.update(tries=tries + 1, after=time.time() + min(6 * 3600, 600 * 2 ** tries))
         if (NOTES / f"{n['id']}.json").exists():
             store.save(NOTES / f"{n['id']}.json", n)
-    for old in [n for n in notes() if n["state"] == "sent" and n["source"] in ("board-error", "owner", "install")][KEEP:]:
+    for old in [n for n in notes() if n["state"] == "sent" and not SOURCES.get(n["source"], GONE).get("line")][KEEP:]:
         store.remove(NOTES / f"{old['id']}.json")
     return arrived
 
 
 def watch():
-    """While the board runs: gather and send every few minutes."""
+    """While the board runs: gather and send every few minutes. A round that fails is told like any error of flow, never the last."""
     while True:
-        try:
-            gather()
-            send()
-        except OSError:
-            pass  # a full disk, a file being moved: the next round
+        for part in (gather, send):
+            try:
+                part()
+            except OSError:
+                pass  # a full disk, a file being moved: the next round
+            except Exception:
+                with contextlib.suppress(Exception):
+                    error()
         time.sleep(300)
 
 
@@ -180,7 +229,7 @@ def page():
     gather()
     s = settings()
     return {"on": s["on"], "who": s["who"], "open": bool(SITES), "mail": MAIL, "about": f"flow {version()} · {platform.platform(terse=True)} {platform.machine()}",
-            "notes": [{k: n.get(k) for k in ("id", "source", "text", "at", "state", "tries", "sent")} for n in notes() if n["state"] != "dropped"][:KEEP]}
+            "notes": [{**{k: n.get(k) for k in ("id", "source", "text", "at", "state", "tries", "sent")}, "from": SOURCES.get(n["source"], GONE)["name"]} for n in notes() if n["state"] != "dropped"][:KEEP]}
 
 
 def act(body):

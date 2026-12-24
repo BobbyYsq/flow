@@ -23,6 +23,7 @@ import secrets
 import time
 from pathlib import Path
 
+ORIGINALS = "-originals"  # the end of the name of a folder that keeps another program's file as it was
 WAIT = 30  # seconds for another program to finish with a file
 
 
@@ -135,7 +136,7 @@ def alone(at):
 
 def _keep_theirs(path, folder):
     """Another program's file as it is now, kept before flow changes it: the last five."""
-    olds = Path(folder) / (path.name.strip(".").replace(".", "-") + "-originals")
+    olds = Path(folder) / (path.name.strip(".").replace(".", "-") + ORIGINALS)
     olds.mkdir(mode=0o700, parents=True, exist_ok=True)
     for stale in sorted(olds.iterdir())[:-4]:
         stale.unlink()

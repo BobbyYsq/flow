@@ -14,17 +14,17 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from health import BROKEN, CALLS, CLASS_UNFIT, CLASS_UNSAID, GHOSTS, KIND, MISCLASSED, UNFIT
-from health_cards import owners_of
-from health_code import CODE, ext_of
+from health import CALLS, OF_THE_CARD, THE_AIS_WORD
+from health_cards import content, owners_of
+from health_code import RULER
 
 HERE = Path(__file__).resolve().parent
 MARKS = HERE.parent / "ruler.json"
 
 
 def marks(folder=HERE):
-    """Each of the ruler's files and its fingerprint, as they are now in this folder (scripts/)."""
-    return {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(Path(folder).glob("health*.py"))}
+    """Each of the ruler's files and its fingerprint, as they are now in this folder (plugin/scripts/ or tools/)."""
+    return {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(Path(folder).glob("*.py")) if re.search(RULER, f.resolve().as_posix()) or re.search(RULER, f"plugin/scripts/{f.name}")}
 
 
 def tampered():
@@ -40,15 +40,18 @@ def tampered():
 
 def _git(root, *args):
     r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return r.stdout if r.returncode == 0 else ""
+    if r.returncode:  # never "nothing changed": the page says it could not be told
+        raise OSError(f"git {args[0]}: {r.stderr.strip()[:200]}")
+    return r.stdout
 
 
 def touched(root, tag):
-    """The modules and classes with a code file changed since this version: {"modules": [...], "classes": [...]}."""
-    files = [f for f in _git(root, "diff", "--name-only", "--no-renames", "-z", tag, "--").split("\0") if f and ext_of(f) in CODE]
+    """The modules and classes with a file changed since this version that is not a flow record (health_cards.content): {"modules": [...], "classes": [...]}."""
+    files = content(f for f in _git(root, "diff", "--name-only", "--no-renames", "-z", tag, "--").split("\0") if f)
     with tempfile.TemporaryDirectory() as t:  # by the cards of then too: a file that went is on none of today's
-        blob = subprocess.run(["git", "archive", "--format=tar", tag, "flow/map", "flow/classes"], cwd=root, capture_output=True).stdout
-        if blob:
+        had = _git(root, "ls-tree", "--name-only", tag, "flow/map", "flow/classes").split()  # a version from before one of them has only the other
+        if had:
+            blob = subprocess.run(["git", "archive", "--format=tar", tag, *had], cwd=root, capture_output=True, check=True).stdout
             with tarfile.open(fileobj=io.BytesIO(blob)) as tar:
                 tar.extractall(t, filter="data") if hasattr(tarfile, "data_filter") else tar.extractall(t)
         both = [owners_of(root, files), owners_of(t, files)]
@@ -62,7 +65,7 @@ def faults(h):
 
 
 def gone(was, h, moved):
-    """Faults of the last version no longer there: [{kind, id, reason, how}]. how: "code" (its code changed), "card"
+    """Faults of the last version no longer there: [{kind, id, reason, how}]. how: "code" (its files changed), "card"
     (only the words on its card), "judged" (its code changed, and an independent AI then found it to fit), "claimed"
     (its code changed, and so far only who changed it says it fits),
     "left" (the module or class itself is no longer there). A fault of the card itself, and a call that was outside the
@@ -83,10 +86,6 @@ def gone(was, h, moved):
     return out
 
 
-OF_THE_CARD = (GHOSTS, MISCLASSED, KIND)
-THE_AIS_WORD = (UNFIT, BROKEN, CLASS_UNFIT, CLASS_UNSAID)
-
-
 def unplanned(root, tag, n=20):
     """Commits since this version that changed the project (more than its flow records) and name no task (its id first
     in the message, or its file in the same commit; skill do) nor are marked as a small change: {count, newest: [{id,
@@ -98,7 +97,7 @@ def unplanned(root, tag, n=20):
         tasks = [f for f in files if re.fullmatch(r"flow/tasks/(?!fixes\.md$)[^/]+\.md", f)]
         first = re.split(r"[\s:：]", what, maxsplit=1)[0]  # not shown to him: the task's id ends there
         known = tasks or first in ids or re.match(r"(quick:|Revert )", what)
-        if known or not any(f and f != "CHANGELOG.md" and not f.startswith("flow/") for f in files):
+        if known or not any(f and f != "CHANGELOG.md" for f in content(files)):
             continue
         out.append({"id": i, "date": date, "what": what})
     return {"count": len(out), "newest": out[:n]}

@@ -1,15 +1,18 @@
 """Codex (OpenAI's command line, open source): everything flow knows of how it behaves. Its commands are facts in
-ais.json; with a paid key of OpenAI format they are made here, since they carry the key's address."""
+ais.json; with a paid key of OpenAI format the same ones are used, with the key's address put in here."""
 import json
 import os
 import re
 import time
+from pathlib import Path
 
 from msg import msg
 from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc, window
 
 
 class Codex(Tool):
+    READ_ONLY = ("--sandbox", "read-only")
+    OPEN = ("resume", "--no-daemon")  # let go when he closes it (ais.json resume_cmd)
     name = events = "codex"
     format = "openai"
     records = home(".codex", "sessions")
@@ -57,7 +60,7 @@ class Codex(Tool):
     def record(self, sid):
         """Its record files are named after the thread: rollout-<time>-<id>.jsonl, in folders by date."""
         found = self._files(f"rollout-*-{sid}.jsonl") if sid and re.fullmatch(r"[0-9a-f-]{8,}", sid) else []
-        return found[0] if found else None
+        return Path(found[0]) if found else None
 
     def length(self, f, seen):
         """Each answer writes event_msg token_count: info.last_token_usage.input_tokens (what it holds now) and
@@ -114,7 +117,7 @@ class Codex(Tool):
                     sandbox = sandbox or str((sp or {}).get("type") if isinstance(sp, dict) else sp or "")
                 if p.get("role") == "user":
                     said.append(next((c.get("text") for c in p.get("content") or [] if isinstance(c, dict)), "") or "")
-        if by_exec and sandbox in ("read-only", ""):
+        if by_exec and sandbox in (self.READ_ONLY[1], ""):
             return None
         return {"id": meta["id"], "program": self.name, "cwd": meta.get("cwd") or "", "started": utc(meta.get("timestamp")),
                 "model": model, "said": said}
@@ -129,11 +132,17 @@ class Codex(Tool):
     # quota and use
 
     def _limits(self):
-        """The last rate-limit numbers Codex itself wrote into its session files; None when there are none."""
-        for f in self._files("*.jsonl")[:5]:
+        """The last rate-limit numbers Codex itself wrote into its session files; None when there are none. Runs on a paid key
+        write none, so it looks back past them, as far as a quota window lasts (a week)."""
+        for f in self._files("*.jsonl"):
+            if mtime(f) < time.time() - 7 * 86400:
+                break
             try:
                 with open(f, encoding="utf-8", errors="replace") as h:
-                    found = re.findall(r'"rate_limits":(\{.*?"plan_type":[^}]*\})', h.read())
+                    first = h.readline()
+                    if obj(first).get("payload", {}).get("model_provider") == self.PROVIDER:
+                        continue
+                    found = re.findall(r'"rate_limits":(\{.*?"plan_type":[^}]*\})', first + h.read())
             except OSError:
                 continue
             if found:
@@ -198,6 +207,18 @@ class Codex(Tool):
             total += last
         return total
 
+    def opened(self, pid, root, since):
+        """Its records do not name the process: the chats on a paid key that were written in this folder since then."""
+        out = set()
+        for f in self._files():
+            if mtime(f) < since:
+                break
+            meta = next(json_lines(f), {}).get("payload")
+            if isinstance(meta, dict) and meta.get("model_provider") == self.PROVIDER and not isinstance(meta.get("parent_thread_id"), str) \
+                    and meta.get("id") and os.path.realpath(meta.get("cwd") or "") == os.path.realpath(root):
+                out.add(meta["id"])
+        return out
+
     def models(self, said, levels):
         """`codex debug models`: its catalog, the models it shows this account."""
         try:
@@ -210,24 +231,31 @@ class Codex(Tool):
 
     # with a paid key
 
+    NETWORK = "sandbox_workspace_write.network_access"  # the setting's name, whatever it is set to: in ais.json's commands with a -c before it: what the commands Codex runs may reach
+
+    PROVIDER = "flowapi"  # the name a paid key's address goes by in its settings, and in the records of its chats
+
     def _provider(self, url):
         """Sends its requests to the key's address, with the key from FLOW_API_KEY."""
-        prov = f'model_providers.flowapi={{name="flowapi",base_url="{url}",env_key="FLOW_API_KEY",wire_api="responses"}}'
-        return ["-c", prov, "-c", 'model_provider="flowapi"']
+        prov = f'model_providers.{self.PROVIDER}={{name="{self.PROVIDER}",base_url="{url}",env_key="FLOW_API_KEY",wire_api="responses"}}'
+        return ["-c", prov, "-c", f'model_provider="{self.PROVIDER}"']
 
-    def paid_entry(self, url):
-        base = ["codex", "exec", "--json", "--skip-git-repo-check", "--approve-for-me", *self._provider(url), "{model}", "{effort}"]
-        # pictures go right after exec (its -i takes several files, so the next word must be an option, never his
-        # words) and right after resume (one file per -i there), as in ais.json's Codex entry
-        return {"chat_new": base[:2] + ["{images}"] + base[2:] + ["{prompt}"],
-                "chat_resume": base + ["resume", "{images}", "{sid}", "{prompt}"],
-                "events": self.events, "model_arg": ["-m", "{model}"], "image_arg": ["-i", "{file}"]}
+    def paid_entry(self, url, own):
+        """His subscription's commands with the key's address put in before --json, and without NETWORK: a paid Codex chat
+        has never had it, so its own commands cannot reach the net (kept as it is; flow/overview.md lists it)."""
+        def paid(form):
+            form = list(form)
+            for n in reversed([n for n, x in enumerate(form) if x.startswith(self.NETWORK)]):
+                del form[n - 1:n + 1]  # with the -c before it
+            i = form.index("--json")
+            return form[:i] + self._provider(url) + form[i:]
+        return {"chat_new": paid(own["chat_new"]), "chat_resume": paid(own["chat_resume"]), **{k: own[k] for k in ("events", "model_arg", "image_arg")}}
 
     def paid_env(self, url, key, model, window=0):
         return {"FLOW_API_KEY": key}
 
     def ask_cmd(self, url, words, prompt):
-        return ["codex", "exec", "--json", "--skip-git-repo-check", *self._provider(url), *words, "--sandbox", "read-only", prompt]
+        return ["codex", "exec", "--json", "--skip-git-repo-check", *self._provider(url), *words, prompt]
 
     def open_cmd(self, url, words, sid):
-        return ["codex", *self._provider(url), *words, "resume", "--no-daemon", sid]  # let go when closed: see ais.json resume_cmd
+        return ["codex", *self._provider(url), *words, *self.OPEN, sid]

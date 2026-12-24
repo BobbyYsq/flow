@@ -64,7 +64,8 @@ function Install-Flow {
       $yes = Read-Host (&{ if ($zh) { '把这个错误发给 flow 的作者吗？只有错误本身和系统版本。[回车 = 发，n = 不发]' } else { "Send this error to flow's makers? Only the error and your system's version. [Enter = send, n = no]" } })
       if ($yes -like 'n*') { return }
       $text = @($why); foreach ($f in 'install.log', 'install.log.err') { $f = Join-Path $flow $f; if (Test-Path $f) { $text += Get-Content $f -Encoding UTF8 -Tail 12 } }
-      $text = ($text -join "`n").Replace($HOME, '~').Replace($env:USERNAME, '[name]'); if ($text.Length -gt 1800) { $text = $text.Substring($text.Length - 1800) }
+      $text = ($text -join "`n").Replace($HOME, '~').Replace($env:USERNAME, '[name]').Replace($env:COMPUTERNAME, '[name]') -replace '(?<![A-Za-z0-9_])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|tskey-[A-Za-z0-9_-]+|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_]{20,}|[0-9a-f]{32}[.][A-Za-z0-9_]{8,}|[0-9a-f]{32}(?![A-Za-z0-9_]))', '[key]' -replace '~([/\\])[.](flow3|claude|codex|local)(?![A-Za-z0-9_])', '@$1$2@' -replace '(~|/Users/[^/\s]+|/home/[^/\s]+|/Volumes|/mnt|(?<![A-Za-z0-9_])[A-Za-z]:)([/\\][^\s/\\\"''。，：；]+)+', '[path]' -replace '@([/\\])(flow3|claude|codex|local)@', '~$1.$2' -replace '[\w.+-]+@[\w-]+[.][\w.-]+', '[mail]' -replace '(https?://[^\s/?#]+)[^\s)\"'']*', '$1' -replace '(?<![A-Za-z0-9_])[0-9]{1,3}([.][0-9]{1,3}){3}(?![A-Za-z0-9_])', '[address]'; if ($text.Length -gt 1800) { $text = $text.Substring($text.Length - 1800) }
+      # what is his was taken out by the one list (plugin/scripts/feedback.py OUT), put in above by release.py
       $id = [guid]::NewGuid().ToString('N')
       $body = @{ id = $id; install = "install-$id"; who = ''; version = 'install.ps1'; system = "Windows $([Environment]::OSVersion.Version) $env:PROCESSOR_ARCHITECTURE"; source = 'install'; text = $text; at = [DateTime]::UtcNow.ToString('s') + 'Z' } | ConvertTo-Json
     } catch { return }
@@ -115,7 +116,7 @@ function Install-Flow {
 
     $zip = Join-Path $tmp 'flow.zip'; $latest = Join-Path $tmp 'latest'; $got = $false
     $places = if ($env:FLOW_SOURCE) { $env:FLOW_SOURCE -split ' ' } else { 'github' }
-    foreach ($place in $places) {
+    foreach ($place in $places) {  # these addresses are also in plugin/scripts/update.py (PLACES) and install.sh
       $u = if ($place -eq 'github') { 'https://raw.githubusercontent.com/BobbyYsq/flow/main/latest' } else { "$place/latest" }
       if (-not (Get-First @($u) $latest $null)) { continue }
       $version, $sum = Get-Content $latest

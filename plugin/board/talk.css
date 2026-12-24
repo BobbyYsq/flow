@@ -1,0 +1,46 @@
+/* the chat page and the box he writes in (one of the files index.html links in this order: a later one wins) */
+/* chat */
+.chat{flex:1;display:flex;flex-direction:column;min-height:0}
+.tobottom{flex:none;position:relative;height:0;z-index:2;visibility:hidden;opacity:0;transition:opacity .2s var(--ease),visibility 0s .2s}.app.up .tobottom{visibility:visible;opacity:1;transition:opacity .2s var(--ease)}
+.tobottom button{position:absolute;right:14px;bottom:10px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:.5px solid var(--line);background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.14)}.tobottom button:active{opacity:.6}
+.msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 8px;overscroll-behavior:contain}
+.msg{max-width:84%;padding:8px 12px;border-radius:18px;margin:3px 0;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
+.msg.him{background:var(--blue);color:#fff;margin-left:auto;border-bottom-right-radius:6px}
+/* like the ChatGPT and Claude apps: his words in a bubble, the AI's answer as plain text across the whole width */
+.msg.ai{background:none;border-radius:0;padding:4px 2px;margin:6px 0 10px;white-space:normal;max-width:100%;font-size:15px;line-height:1.5}
+.copyrow{display:flex;justify-content:flex-end;margin:-8px 0 6px}.copy{background:none;border:0;padding:6px;margin:0;color:var(--sub);opacity:.75;cursor:pointer;line-height:0;border-radius:8px}.copy:active{background:var(--press)}.copy.done{color:var(--green);opacity:1}
+.msg.ai h1{font-size:18px}.msg.ai h2{font-size:16px;margin:.9em 0 .3em}.msg.ai h3{font-size:15px}
+.msg.ai p{margin:.3em 0}.msg.ai :first-child{margin-top:0}.msg.ai :last-child{margin-bottom:0}
+.msg.note{background:none;color:var(--sub);font-size:13px;text-align:center;margin:8px auto;max-width:90%}
+.msg.err{background:rgba(255,59,48,.12);color:var(--red);font-size:14px}
+.queue{margin:6px 0}.queue .msg.him{opacity:.6}.qline{display:flex;justify-content:flex-end;gap:12px;align-items:center;font-size:12px;color:var(--sub);margin:2px 4px 6px}.qline button{color:var(--blue);font-size:13px;padding:4px 2px}
+.qnow{display:block;margin:4px 0 6px auto;font-size:13px;color:var(--red);padding:5px 12px;border-radius:999px;background:rgba(255,59,48,.1)}.qnow:active{opacity:.6}
+.tools{font-size:12px;color:var(--sub);margin:2px 4px 4px;max-width:90%}
+.tools summary{list-style:none;cursor:pointer;padding:2px 0}.tools summary::-webkit-details-marker{display:none}
+.tools div{padding:1px 0 1px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.working{font-size:13px;color:var(--sub);padding:4px 8px;display:flex;align-items:center;gap:8px}
+/* the skill list floats just above the composer card, as tall as the space really visible above it allows (placeSlash):
+   never a share of the whole screen, which the keyboard covers, so the composer never moves */
+.slash{position:absolute;z-index:6;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-radius:14px;border:.5px solid var(--line);box-shadow:0 4px 20px rgba(0,0,0,.18)}
+.slash .sec{margin-top:10px}
+.slash .row{width:100%;text-align:left}.slash .t{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace}
+/* the composer: one rounded card, his words on top across the whole width, the buttons in a row below (as the Claude
+   app and iMessage); only the bottom-most bar pads the home indicator (the tab bar below it, or nothing while the
+   keyboard covers it) */
+.composer{flex:none;padding:6px 10px 8px;background:var(--bg)}
+.wide .composer{padding-bottom:calc(var(--safe-b) + 8px)}  /* three columns: no tab bar below, the composer is bottom-most */
+.composer .box{border:.5px solid var(--line);background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.06)}
+.composer textarea{display:block;width:100%;box-sizing:border-box;resize:none;border:0;background:transparent;padding:11px 16px 4px;font-size:16px;line-height:1.35;max-height:140px;min-height:40px;outline:none}
+.composer .acts{display:flex;align-items:center;gap:8px;padding:4px 8px 8px}
+.composer .acts .grow{flex:1;min-width:0;display:flex;align-items:center}
+.plus{flex:none;width:32px;height:32px;border-radius:50%;background:var(--fill);color:var(--sub);display:flex;align-items:center;justify-content:center}
+.plus:active,.send:active{opacity:.6}.plus.on{background:rgba(0,122,255,.15);color:var(--blue)}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;margin:0;padding:3px 4px 3px 10px;border-radius:14px;background:rgba(0,122,255,.12);color:var(--blue);font-size:15px;font-weight:600;white-space:nowrap}
+.chip button{width:22px;height:22px;border-radius:50%;color:var(--blue);font-size:13px}
+.msg.him-files{margin-left:auto;padding:0;background:none}.msg .atts{padding:0;justify-content:flex-end}
+
+
+.send{flex:none;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center}
+.send:disabled{opacity:.35}.send.stop{background:var(--red)}
+/* 「松手就加进来」 over the chat while a file is dragged onto it (compose.js) */
+.dropmask{position:fixed;z-index:60;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--blue);font-size:20px;font-weight:600;pointer-events:none}

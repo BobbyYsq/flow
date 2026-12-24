@@ -6,7 +6,9 @@ subscription entry runs without any paid key (ai_env). Module ais. Offered to th
 default roles (with_defaults)."""
 import os
 import re
+import shlex
 import sys
+from functools import reduce
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,23 +29,20 @@ APIRUN = flowhome.tilde(flowhome.PLUGIN / "scripts" / "apirun.py")  # what a pai
 SUB_LOGINS = {x for t in tools.ALL.values() for x in t.logins}  # an AI's own subscription login kept in his environment: never given to a paid run
 
 
-SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN", re.I)
-
-
 def ai_env(ai, env=None):
     """The settings an AI that flow starts may see (the board's chats, checkers, a paid chat he opens in his terminal):
-    everything except names with KEY, SECRET or TOKEN (paid API keys usually; the same rule Codex applies to its own
+    everything except names with KEY, SECRET or TOKEN (tools.base.without_keys: paid API keys usually; the same rule Codex applies to its own
     commands). A subscription AI keeps its own login; a paid entry gets none of his subscription logins and only its own
-    key (paid_env). Keys for a project's own program are never here: the program reads its key file (ais_keys). The one
+    key (paid_env). Keys for a project's own program are never here: the program reads its key file (projectkeys). The one
     place this is decided (decision 11)."""
-    env = {k: v for k, v in (os.environ if env is None else env).items() if not SECRET_NAME.search(k) or k in SUB_LOGINS}
+    env = tools.base.without_keys(os.environ if env is None else env, SUB_LOGINS)
     if ai.startswith("api:"):
         env = paid_env(ai[4:], env) or env  # an entry gone: its run says so (apirun)
     return env
 
 
 def env_name(e):
-    """The name by which a project's program reads paid entry e's key from its key file (ais_keys), fixed for the
+    """The name by which a project's program reads paid entry e's key from its key file (projectkeys), fixed for the
     entry so it never moves to another key: a listed vendor's own sheet (id = vendor) gets the vendor's usual name (the
     table); another entry of that vendor gets it with the entry's name added (ANTHROPIC_API_KEY_B); "other" is made
     from the name he gave it. A name with no Latin letters or digits uses the entry's id instead."""
@@ -61,16 +60,18 @@ def env_name(e):
 # models_url: where it lists the models a key can use (only asked when on the same site as url); models_auth: how that
 # address takes the key (bearer, anthropic: x-api-key, google: x-goog-api-key); efforts: the reasoning efforts it takes
 # ([]: it offers none); ask: what someone who knows no vendor calls it, and what to tell him when he picks that name (an
-# AI he signs in to has the same in ais.json); start: for one paid by use, where he puts money in and makes a key (a
+# AI he signs in to has its name in ais.json, known_as); start: for one paid by use, where he puts money in and makes a key (a
 # plan has the same in plan), the ones the board leads him through step by step; window: how much of a chat its model holds, as the vendor says, when it is more than 200,000 tokens. Addresses checked without a key on 2026-12-12: each answered 401/403 (there, key needed).
-_CLAUDE_EFFORTS, _CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"], ["low", "medium", "high", "xhigh"]
+# A vendor whose keys do not start with sk- also gets the look of its key in feedback.KEYS, or a key of his could leave with a note.
+_SIGNED_IN = {k: v for k, v in store.load(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}  # the subscription AIs, in ais.json's order
 
 
+LEFT_OUT = msg("Kimi 和百度千帆的套餐只许本人坐在电脑前用，flow 会在你离开时接着做，所以没有列。")  # plans PRESETS does not have, and why
 PRESETS = {
     "anthropic": {"name": msg("Claude（Anthropic）"), "env": "ANTHROPIC_API_KEY", "format": "anthropic", "url": "https://api.anthropic.com", "model": "claude-sonnet-5-6",
-                  "models_url": "https://api.anthropic.com/v1/models", "models_auth": "anthropic", "efforts": _CLAUDE_EFFORTS},
+                  "models_url": "https://api.anthropic.com/v1/models", "models_auth": "anthropic", "efforts": _SIGNED_IN.get("claude", {}).get("efforts", [])},
     "openai": {"name": msg("OpenAI"), "env": "OPENAI_API_KEY", "format": "openai", "url": "https://api.openai.com/v1", "model": "",
-               "models_url": "https://api.openai.com/v1/models", "models_auth": "bearer", "efforts": _CODEX_EFFORTS},
+               "models_url": "https://api.openai.com/v1/models", "models_auth": "bearer", "efforts": _SIGNED_IN.get("codex", {}).get("efforts", [])},
     "google": {"name": msg("Google Gemini"), "env": "GEMINI_API_KEY", "format": "google", "url": "https://generativelanguage.googleapis.com", "model": "",
                "models_url": "https://generativelanguage.googleapis.com/v1beta/models", "models_auth": "google", "efforts": []},
     "deepseek": {"name": msg("DeepSeek"), "env": "DEEPSEEK_API_KEY", "format": "anthropic", "url": "https://api.deepseek.com/anthropic", "model": "deepseek-flash",
@@ -149,14 +150,18 @@ def paid_of(kept):
 
 
 def metered(entry):
-    """Does each run of this entry cost money by use (decision 11: his daily limit holds it)? Not a subscription, whether
-    he signs in to it or pastes a plan's key."""
-    return bool(entry.get("paid")) and not entry.get("plan")
+    """Does each run of this entry (one of entries(); None: no such entry) cost money by use (decision 11: his daily limit
+    holds it)? Not a subscription, whether he signs in to it or pastes a plan's key. The one question about money: a row of
+    the keys file does not carry the answer, and is refused rather than answered "costs nothing"."""
+    if entry and "runs_with" not in entry:
+        raise ValueError(f"not an entry of ais.entries(): {entry.get('id')}")
+    return bool(entry) and bool(entry.get("paid")) and not entry.get("plan")
 
 
-def is_plan(e):
-    """Is this saved key a subscription's (a monthly coding plan), not one paid by use?"""
-    return "plan" in PRESETS.get(e.get("vendor") or "", {})
+def metered_keys():
+    """The saved keys (paid()) that cost money by use, not a plan's."""
+    known = entries()
+    return [e for e in paid() if metered(known.get("api:" + e["id"]))]
 
 
 def address(e):
@@ -164,10 +169,16 @@ def address(e):
     return e.get("url") or PRESETS.get(e.get("vendor") or "", {}).get("url") or ""
 
 
+def model_of(e):
+    """The model a paid entry runs when none is chosen: the one saved with it, else its vendor's in the table (the one place
+    to ask), "" when neither names one (then the first the vendor's list offers: ais_models.defaults)."""
+    return e.get("model") or PRESETS.get(e.get("vendor") or "", {}).get("model") or ""
+
+
 def shown(e):
     """An entry as the page may see it: the key only by its last four characters."""
     k = str(e.get("key") or "")
-    return {**{x: e.get(x) for x in ("id", "vendor", "format", "url", "model", "daily_tokens")}, "name": entry_name(e),
+    return {**{x: e.get(x) for x in ("id", "vendor", "format", "model", "daily_tokens")}, "url": address(e), "name": entry_name(e),
             "key_end": k[-4:] if len(k) >= 8 else ""}
 
 
@@ -184,16 +195,27 @@ def redact(text):
 
 def entries():
     """id -> entry: ais.json's subscription AIs, then one per paid-API entry (id api:<his id>)."""
-    out = {k: {**v, "readonly": v["readonly"].replace("{plugin}", flowhome.tilde(flowhome.PLUGIN))} if "readonly" in v else v
+    def held(tool, name, said=True):  # a checker that may write would show nowhere
+        if not tool.READ_ONLY or not said:
+            raise ValueError(f"{name}: nothing keeps its checker from writing (READ_ONLY in scripts/tools, {{read_only}} in ais.json)")
+
+    def whole(v):
+        tool = tools.of(v)
+        held(tool, v["name"], "{read_only}" in v["readonly"])
+        fill = {"{plugin}": flowhome.tilde(flowhome.PLUGIN), "{read_only}": shlex.join(tool.READ_ONLY), "{open}": " ".join(tool.OPEN)}
+        return {**v, **{k: reduce(lambda s, x: s.replace(*x), fill.items(), v[k]) for k in ("readonly", "resume_cmd") if k in v}}
+    out = {k: whole(v)
            for k, v in store.load(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}
     for e in paid():
         tool = tools.speaking(e.get("format"))
         if not tool:
             continue
+        held(tool, entry_name(e))
         own = next((v for v in out.values() if v["runs_with"] == tool.name and not v.get("paid")), {})  # the same program on his subscription
-        vendor, runs = PRESETS.get(e.get("vendor") or "", {}), tool.paid_entry(address(e))
+        vendor, runs = PRESETS.get(e.get("vendor") or "", {}), tool.paid_entry(address(e), own)
+        plan = "plan" in vendor  # a monthly coding plan's key, not one paid by use
         out["api:" + e["id"]] = {
-            "name": entry_name(e) if is_plan(e) else f"{entry_name(e)} · API", "plan": is_plan(e), **runs, "runs_with": tool.name, "model_default": e.get("model") or "",
+            "name": entry_name(e) if plan else f"{entry_name(e)} · API", "plan": plan, **runs, "runs_with": tool.name, "model_default": model_of(e),
             "effort_arg": own.get("effort_arg", []), "efforts": vendor.get("efforts", []),
             # the effort its program uses by itself, when the vendor takes efforts at all (the Claude API: Claude's)
             "default_effort": own.get("default_effort", "") if vendor.get("efforts") else "",
@@ -213,10 +235,10 @@ def entry_name(e):
     return words.word(m["key"])
 
 
-VENDORS = [k for k in store.load(PLUGIN / "ais.json", {}) if not k.startswith("_")]  # the subscription AIs, in ais.json's order
+VENDORS = list(_SIGNED_IN)
 
 
-READY = HOME / "ready.json"  # the AIs that answered when he set them up, in that order (module ais-setup writes it)
+READY = HOME / "ready.json"  # the AIs that answered when he set them up, in that order (written by answered)
 
 
 def programs():
@@ -230,12 +252,36 @@ def ready():
     return [k for k in store.load(READY, []) if k in known]
 
 
+def answered(ai, yes, before=()):
+    """The one way ready.json is written: this AI answered him (yes; before: the ones that go ahead of it when the list is
+    new), or its key is gone. A key changed later keeps its place: the list says which AIs he works with, not that today's
+    key was tried."""
+    store.change(READY, lambda rows: list(dict.fromkeys([*(rows or before), ai])) if yes else [x for x in rows if x != ai] if ai in rows else None, [])
+
+
+SID = "_sid"
+
+
+def sid_key(ai):
+    """The name in a project's session.json of the chat this entry has there now (all its fields: sessions.session)."""
+    return ai + SID
+
+
+def chat_of(name, sess):
+    """The id of the chat a task's `chat:` names (flowfiles.chat_id): "board:<entry>" is the board's chat with that entry,
+    whose id the project's session has; "" when there is none."""
+    ai = tools.board_ai(name)
+    return (sess.get(sid_key(ai)) or "") if ai else "" if name == "-" else name
+
+
 def with_defaults(roles):
     """His roles with the defaults filled in: the one place they are defined. The first AI he set up on the board
     develops (ready.json, module ais-setup), else the first of ais.json; the checker is the next that is not the developer
-    (his decision 30: a check is best re-done by another vendor's AI), the developer's own when he has no other."""
-    r = dict(roles or {})
+    (his decision 30: a check is best re-done by another vendor's AI), the developer's own when he has no other. One that
+    costs money by use is never a default while he has another (decisions 11, 25): a check runs without asking him."""
+    r, known = dict(roles or {}), entries()
     have = ready() or VENDORS
+    have = [k for k in have if not metered(known.get(k))] or have
     r.setdefault("developer", have[0])
     r.setdefault("checker", next((k for k in have if k != r["developer"]), r["developer"]))
     return r
@@ -264,5 +310,5 @@ def paid_env(eid, env):
         return None
     env = {k: v for k, v in env.items() if k not in SUB_LOGINS}
     key, vendor = str(e.get("key") or ""), PRESETS.get(e.get("vendor") or "", {})
-    env.update(tools.speaking(e["format"]).paid_env(address(e), key, e.get("model") or vendor.get("model") or "", vendor.get("window", 0)))
+    env.update(tools.speaking(e["format"]).paid_env(address(e), key, model_of(e), vendor.get("window", 0)))
     return env

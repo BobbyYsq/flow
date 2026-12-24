@@ -2,8 +2,9 @@
 gave it, a limit on guesses, and the entrance that asks for them (entrance). Used only for what comes in by that door; on
 this computer and in his private network the board's token stays the key.
 
-Kept in HOME, readable by him only: login.json (the address and the password, only as a salted scrypt hash) and
-logins.json (one line per device, its secret only as a hash, so this file does not let anyone in)."""
+Kept in HOME, readable by him only: login.json (the password, only as a salted scrypt hash) and logins.json (one line per
+device, its secret only as a hash, so this file does not let anyone in). Which address the door is at is the door's own to
+say (publicdoor.name)."""
 import hashlib
 import hmac
 import html
@@ -13,15 +14,15 @@ import threading
 import time
 from urllib.parse import parse_qs, quote, urlparse
 
-import flowhome  # (server.py put plugin/scripts on the path)
+import publicdoor  # (server.py put plugin/scripts on the path)
+from flowhome import LOGIN as PASSWORD, LOGINS as SESSIONS
+from publicdoor import ALLOWED, COOKIE, SIGN_IN
 import store
 import words
 
-PASSWORD, SESSIONS = flowhome.HOME / "login.json", flowhome.HOME / "logins.json"
-COOKIE = "__Host-flow"  # this prefix: browsers take it only over https, for this exact address
 DAYS = 90               # a device not used this long signs in again
 WRONG = {}              # sender → times of wrong guesses; "" → everyone's
-EACH, ALL = (5, 900), (60, 3600)  # guesses, within seconds: one sender, everyone together
+EACH, ALL = (5, 900), (60, 3600)  # guesses, within seconds: one sender, everyone together. The page says EACH's wait; when ALL is what holds him it can be longer (known, flow/overview.md)
 LOCK = threading.Lock()
 
 
@@ -29,19 +30,19 @@ def _hash(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 15, r=8, p=1, maxmem=2 ** 26).hex()
 
 
-def new_password(address):
-    """A fresh password for this web address, told once (who installs reads it); every device signs in again."""
+def new_password():
+    """A fresh password, told once (who installs reads it); every device signs in again."""
     password = "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(4))
     salt = secrets.token_hex(16)
-    store.save(PASSWORD, {"address": address, "salt": salt, "hash": _hash(password, salt)})
+    store.save(PASSWORD, {"address": address(), "salt": salt, "hash": _hash(password, salt)})  # address: read only by a version before 3.30, should one be put back
     store.save(SESSIONS, {})
     return password
 
 
 def address():
-    """The public web address (https://…) the door is open for, "" while it is closed (a damaged password file closes it:
-    nobody gets in until a new password is made)."""
-    return store.load(PASSWORD, {}, lost_ok=True).get("address", "")
+    """The public web address (https://…) the door is at, "" while there is none. Without a password, or with a damaged file of
+    it, nobody gets in."""
+    return f"https://{publicdoor.name()}" if publicdoor.name() else ""
 
 
 def forget():
@@ -101,11 +102,20 @@ def sign_out_all():
         store.save(SESSIONS, {})
 
 
+def check(Handler):
+    """entrance replaces steps of the board's handler by name: a renamed one is found when any board starts (server.serve),
+    not only where there is a public web address."""
+    lost = [step for step in ("authed", "not_in", "send", "do_GET", "do_POST") if not callable(getattr(Handler, step, None))]
+    if lost:  # a renamed step would no longer be replaced below, and the door would ask for the token
+        raise TypeError(f"server.Handler has no {', '.join(lost)}: login.entrance replaces it by name")
+
+
 def entrance(Handler):
     """The board's own request handler (server.Handler) behind this sign-in."""
     class PublicHandler(Handler):
         """The same board for what comes in at the public web address (module remote, publicdoor: Caddy hands it on to this
-        entrance): a session from the sign-in page instead of the token, which is refused here, and every change must come
+        entrance). It replaces steps of server.Handler by name: authed, not_in and send, with do_GET and do_POST around
+        them (each is marked there). A session from the sign-in page instead of the token, which is refused here, and every change must come
         from the board's own page (Origin)."""
 
         def secret(self):
@@ -122,7 +132,7 @@ def entrance(Handler):
         def not_in(self, url):
             if url.path.startswith("/api/"):
                 return self.send(401, {"error": "not allowed"})
-            return self.send(302, "", extra={"Location": f"{address()}/login"})
+            return self.send(302, "", extra={"Location": f"{address()}{SIGN_IN}"})
 
         def back(self, want):
             """Where he wanted to go before signing in: only this address or one of its products' ports."""
@@ -130,19 +140,19 @@ def entrance(Handler):
 
         def do_GET(self):
             url = urlparse(self.path)
-            if url.path == "/allowed":  # Caddy asks before it shows a product's page
+            if url.path == ALLOWED:  # Caddy asks before it shows a product's page
                 if self.authed():
                     return self.send(200, "")
                 want = f"https://{self.headers.get('X-Forwarded-Host') or ''}{self.headers.get('X-Forwarded-Uri') or '/'}"
-                return self.send(302, "", extra={"Location": f"{address()}/login?next={quote(self.back(want), safe='')}"})
-            if url.path == "/login":
+                return self.send(302, "", extra={"Location": f"{address()}{SIGN_IN}?next={quote(self.back(want), safe='')}"})
+            if url.path == SIGN_IN:
                 return self.sign_in_page(parse_qs(url.query).get("next", [""])[0])
             return super().do_GET()
 
         def do_POST(self):
             if self.headers.get("Origin") != address():
                 return self.send(403, {"error": "not from the board's page"})
-            if urlparse(self.path).path != "/login":
+            if urlparse(self.path).path != SIGN_IN:
                 return super().do_POST()
             n = self.headers.get("Content-Length") or ""
             if not n.isdigit() or int(n) > 4000:
@@ -157,13 +167,13 @@ def entrance(Handler):
                                              "Set-Cookie": f"{COOKIE}={secret}; Path=/; Max-Age={DAYS * 86400}; Secure; HttpOnly; SameSite=Lax"})
 
         def sign_in_page(self, want, why=""):
-            said = {"wrong": words.word("密码不对。"), "wait": words.word("试错太多次了，过 15 分钟再试。")}.get(why, "")
+            said = {"wrong": words.word("密码不对。"), "wait": words.word("试错太多次了，过 {n} 分钟再试。", n=EACH[1] // 60)}.get(why, "")
             ask, go = html.escape(words.word("看板的密码")), html.escape(words.word("登录"))
             page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>flow</title>
     <link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/icon-180.png"><meta name="color-scheme" content="light dark">
     <style>body{{font:17px -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}}form{{width:min(320px,86vw);text-align:center}}
     input,button{{font:inherit;box-sizing:border-box;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #8886;margin-top:12px}}button{{background:#007aff;color:#fff;border:0;font-weight:600}}p{{color:#ff3b30;min-height:1.4em;margin:12px 0 0}}</style>
-    <form method="post" action="/login"><img src="/icon-180.png" width="72" height="72" alt="flow" style="border-radius:16px">
+    <form method="post" action="{SIGN_IN}"><img src="/icon-180.png" width="72" height="72" alt="flow" style="border-radius:16px">
     <input type="text" name="username" value="flow" autocomplete="username" hidden><input type="password" name="password" autocomplete="current-password" placeholder="{ask}" aria-label="{ask}" required autofocus>
     <input type="hidden" name="next" value="{html.escape(want)}"><button>{go}</button><p role="alert">{html.escape(said)}</p></form>"""
             return self.send(429 if why == "wait" else 403 if why else 200, page, "text/html; charset=utf-8")

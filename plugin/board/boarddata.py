@@ -1,6 +1,6 @@
 """What the board page is sent: the projects list (home_data), one project's whole state (project_data: its tasks,
 modules, classes, health, documents), one of his documents (doc), each AI's state for the settings page (ai_states),
-what switching language leaves untranslated (language_preview), and the version an open page polls to know something changed. Reads only.
+and the version an open page polls to know something changed. Reads only.
 Module board-data; module board-server (server.py) is the network side."""
 import re
 import threading
@@ -8,27 +8,34 @@ import time
 from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
-import ais_setup  # noqa: E402
 import ais_keys  # noqa: E402
+import ais_setup  # noqa: E402
+import projectkeys  # noqa: E402
 import ais_models  # noqa: E402
 import ais_usage  # noqa: E402
 import words  # noqa: E402
 import language  # noqa: E402
 import conversation  # noqa: E402
 import flowfiles  # noqa: E402
+import taskwork  # noqa: E402
 import health_board  # noqa: E402
 import chatlist  # noqa: E402
 import chatlength  # noqa: E402
 import flowhome  # noqa: E402
+import projectlist  # noqa: E402
 import store  # noqa: E402
 import documents  # noqa: E402
+import docmake  # noqa: E402
+import docversions  # noqa: E402
 import translations  # noqa: E402
 import remote  # noqa: E402
 import feedback  # noqa: E402
 import update  # noqa: E402
 import tools  # noqa: E402
 from chatlog import log_len  # noqa: E402
-from home import UPLOADS, background_chat, efforts, models, project, projects, roles, session  # noqa: E402
+from home import choices, project, projects  # noqa: E402
+from sessions import background_chat, session  # noqa: E402
+from uploads import UPLOADS  # noqa: E402
 
 BOARD = Path(__file__).resolve().parent
 PLUGIN = BOARD.parent
@@ -40,25 +47,25 @@ def settings():
 
 
 def board_words(lang):
-    """The board's labels in his language for the page: Chinese is the source (no file); a language without a file
-    falls back to English, saying which was missing."""
+    """The board's labels in his language for the page, looked for where every program looks (words.files_for). A language
+    without any file says so (missing)."""
     if lang == language.DEFAULT_LANGUAGE:
         return {"code": "zh", "words": {}, "language": lang}
-    f = words.words_file(lang)
-    if f:
-        w = store.load(f, {}, lost_ok=True)
-        return {"code": w.get("_code", lang), "words": w, "language": lang}
-    w = store.load(words.words_file("English"), {}, lost_ok=True)
-    return {"code": "en", "words": w, "language": "English", "missing": lang}
+    said = {}
+    for f in reversed(words.files_for(lang)):  # the one asked first is laid over the others
+        said.update({k: v for k, v in store.load(f, {}, lost_ok=True).items() if v})
+    if words.words_files(lang):
+        return {"code": said.get("_code", lang), "words": said, "language": lang}
+    return {"code": "en", "words": said, "language": "English", "missing": lang}
 
 
 def who(t, board_sid, rows):
     """The chat a task's `chat:` names, as the page shows it: its name, whether it is the board's chat, whether it is
     a background chat in his list (then the board can switch to it)."""
-    c = str(t.get("chat") or "-").split()[0] if str(t.get("chat") or "-").split() else "-"
-    if c in ("-", ""):
+    c = t["chat"]
+    if c == "-":
         return None
-    if c.startswith("board:"):
+    if tools.board_ai(c):
         return {"name": "board", "board": True, "id": ""}
     row = next((r for name, mine in rows.items() for r in [tools.get(name).row(mine, c)] if r), None)  # the full id a task card names; nothing guessed
     sid = (row or {}).get("sid") or c
@@ -69,64 +76,39 @@ def who(t, board_sid, rows):
 def langs(p):
     """(his language now, the language the project is written in): the project's is kept when it is added (his
     language then); projects added before that are in the board's first language."""
-    return settings().get("language") or language.DEFAULT_LANGUAGE, p.get("language") or language.DEFAULT_LANGUAGE
-
-
-def language_preview(lang, ids=None):
-    """What switching to lang leaves untranslated or stale: board sentences, flow's own documents (the rules page, the
-    principles explained), and per project its documents and its tasks and cards (counted, never judged: decision
-    30), and which AI would translate them, paid per use or not (he sees the cost before he says yes: decision 11).
-    ids: only these projects (the ones he ticked), else all. Chat projects are left out: their AI uses no skills, and
-    what they hold (his instructions, what was remembered) is his own words, never translated (his decision 38)."""
-    n_words = 0 if lang == language.DEFAULT_LANGUAGE else len(words.missing_words(lang))
-    out, known = [], ais.entries()
-    dev = [p for p in projects() if flowhome.kind(p) != "chat"]
-    n_flow = translations.plugin_pending(dev[0]["path"], lang) if dev else 0
-    for p in dev:
-        if ids is not None and p["id"] not in ids:
-            continue
-        n = translations.pending(p["path"], lang, langs(p)[1])
-        ai = known.get(roles(p["id"])["developer"]) or {}
-        out.append({"id": p["id"], "name": p.get("name") or p["id"], "ai": ai.get("name") or roles(p["id"])["developer"],
-                    "paid": ais.metered(ai), **n})
-    # one project's chat also writes the board's words and flow's own documents (one copy on this computer: two chats
-    # never write the same file): the first one that translates anyway, else the first project; the page lists it
-    # with its AI and cost like the others
-    by = next((x for x in out if x["docs"] or x["shown"]), out[0] if out else None) if n_words or n_flow else None
-    for x in out:
-        x["words"], x["flow"] = x is by and bool(n_words), n_flow if x is by else 0
-    return {"language": lang, "words": n_words, "flow": n_flow, "projects": out}
+    return language.language(), translations.written_in(p)
 
 
 def summary(p, rows):
-    tasks = flowfiles.tasks(p["path"], *langs(p))
+    tasks = taskwork.tasks(p["path"], *langs(p))
     board_sid = background_chat(session(p["id"]))[2]
     for t in tasks:
         t["who"] = who(t, board_sid, rows)
-    open_tasks = [t for t in tasks if t["state"] not in ("done", "stopped")]
+    open_tasks = [t for t in tasks if t["open"]]
     return {"id": p["id"], "name": p.get("name") or p["id"], "path": p["path"], "tasks": tasks,
             "open": len(open_tasks), "needs": [t for t in tasks if t["needs"] not in ("", "-")
-                                               and t["state"] not in ("done", "stopped")],
-            "running": conversation.busy(p["id"], rows), "ai": roles(p["id"])["developer"], "roles": roles(p["id"]), "models": models(p["id"]), "efforts": efforts(p["id"]),
+                                               and t["open"]],
+            "running": conversation.busy(p["id"], rows), "ai": choices(p)["roles"]["developer"], **choices(p),
             "ais": {k: v["name"] for k, v in ais.entries().items()},
-            "reads": ais.entries().get(roles(p["id"])["developer"], {}).get("reads", ["text"]),  # what the developer AI sees of an attachment
+            "reads": ais.entries().get(choices(p)["roles"]["developer"], {}).get("reads", ["text"]),  # what the developer AI sees of an attachment
             "uploads": UPLOADS, "project_keys": p.get("project_keys") or [],
             # 产品网页: where his phone opens this project's own web product (Tailscale serve, set in project settings)
+            "public": remote.public(),  # his products are then at a web address behind the board's password, not in his own network
             "web": {"port": p["web_port"], "url": remote.web(p["web_port"])} if p.get("web_port") else None,
             # his paid keys as this project's settings list them: env = the name its program reads it by from key_file
             "keys": [{"id": e["id"], "name": ais.entry_name(e), "env": ais.env_name(e)}
-                     for e in ais.paid() if not ais.is_plan(e)],
-            "key_file": flowhome.tilde(ais_keys.project_file(p["id"])),
+                     for e in ais.metered_keys()],
+            "key_file": flowhome.tilde(projectkeys.file_of(p["id"])),
             "flow": (Path(p["path"]) / "flow").is_dir(), "gone": not Path(p["path"]).is_dir(), "language": langs(p)[1],
             "release": flowfiles.release(p["path"]),
             "translating": session(p["id"]).get("translating") == langs(p)[0],
-            "kind": flowhome.kind(p), "last": last_chat(p)}
+            "kind": projectlist.kind(p), "last": last_chat(p)}
 
 
 def last_chat(p):
     """A chat project's row on the home page shows its last chat (name and when): None for a software project (its row
     shows its task) or a chat project with no chat yet."""
-    if flowhome.kind(p) != "chat":
+    if projectlist.kind(p) != "chat":
         return None
     c = (chatlist.chats(p["id"], limit=1) or [None])[0]
     return {"name": c["name"], "last": c["last"]} if c else None
@@ -169,10 +151,11 @@ def skills():
 
 
 def home_data():
+    """The home page: every project's row, and what is his on this computer. What says it changed: home_marks, and each project's."""
     rows = tools.running()  # his chat list, read once for this answer
     return {"projects": [summary(p, rows) for p in projects()], "settings": settings(),
-            "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.paid() if not ais.is_plan(e)],
-            "presets": ais.PRESETS, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about()}
+            "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.metered_keys()],
+            "presets": ais.PRESETS, "new_cap": ais_keys.NEW_CAP, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about()}
 
 
 def plugin_text(root, doc, lang):
@@ -194,16 +177,16 @@ def doc_file(root, d, lang="", v=""):
     has the translations it had then)."""
     if lang:
         f = translations.target(root, d, lang)
-        data = documents.at(root, f"flow/translations/{lang}/{translations.rel(d)}", v) if v else (f.read_bytes() if f.is_file() else None)
+        data = translations.at(root, d, lang, v) if v else (f.read_bytes() if f.is_file() else None)
         return f.name, data
     f = translations.source(root, d)
-    return f.name, documents.at(root, documents.path_of(d), v) if v else (f.read_bytes() if f.is_file() else None)
+    return f.name, docversions.at(root, documents.path_of(d), v) if v else (f.read_bytes() if f.is_file() else None)
 
 
 def doc(root, d, lang, v=""):
     """One of his documents as the page shows it, now or in version v: in lang when there is a translation (current
     or stale: the page marks it), else as written (lang ""). file: the name of what is shown (its kind says how the
-    page draws it); text: only for one in words (md, html, txt), its pictures put in (documents.with_pictures); any
+    page draws it); text: only for one in words (md, html, txt), its pictures put in (docmake.with_pictures); any
     other kind the page fetches whole (doc_file). flow's principles explained carry each one's name in its heading
     (「## 2. 单一职责」): the names live only in the rules page's table, taken from it in the same language (its
     original when that has no current translation), so a renamed principle never disagrees with this page."""
@@ -215,11 +198,11 @@ def doc(root, d, lang, v=""):
         text = data.decode("utf-8", "replace")
         if lang and v:  # a translation from before its stamp moved into the record (translations.adopt) carries it on its first line
             text = translations.STAMP.sub("", text, count=1)
-        if d == translations.PRINCIPLES:
-            names = {p["n"]: p["name"] for p in health_board.principles(plugin_text(root, translations.RULES, lang or translations.PLUGIN_LANGUAGE)[0])}
+        if d == documents.PRINCIPLES:
+            names = {p["n"]: p["name"] for p in health_board.principles(plugin_text(root, documents.RULES, lang or translations.PLUGIN_LANGUAGE)[0])}
             text = re.sub(r"^## +(\d+)[ \t]*$", lambda m: f"## {m[1]}. {names[int(m[1])]}" if int(m[1]) in names else m[0], text, flags=re.M)
         if d not in documents.PLUGIN_DOCS:
-            text = documents.with_pictures(root, documents.path_of(d), text, v or None)
+            text = docmake.with_pictures(root, documents.path_of(d), text, v or None)
     return {"file": name, "text": text, "lang": lang, "v": v, "gone": data is None, "translated": translations.translated(d),
             "own": translations.own_of(root, d), **({"langs_at": translations.langs_at(root, d, v)} if v else {})}
 
@@ -236,36 +219,67 @@ def project_files(pid):
     return doc_rows(p["path"], documents.rest(p["path"]), langs(p)[0]) if p else []
 
 
+def page_data(p):
+    """What the page of every kind of project shows: something each project has is added here, never in one kind's own
+    data (project_data for a software project, chatproj.data for a chat project). What says it changed: page_marks."""
+    sess = session(p["id"])
+    return {**summary(p, tools.running()),
+            "outputs": doc_rows(p["path"], [d for d in documents.docs(p["path"]) if d["group"] == "output"], langs(p)[0]),  # what AIs made for him: the page's shared file parts read this
+            "length": chatlength.of_chat(tools.board_chat(sess.get("ai") or ""), sess)}  # the board's chat now: how long it is and whether to switch (the chat page's bar)
+
+
 def project_data(pid):
+    """Everything a software project's page shows (a chat project's: chatproj.data). What says it changed: project_marks."""
     p = project(pid)
     if not p:
         return None
     root = p["path"]
-    data = summary(p, tools.running())
-    (rules, r_orig), (why, w_orig) = (plugin_text(root, d, langs(p)[0]) for d in (translations.RULES, translations.PRINCIPLES))
+    data = page_data(p)
+    (rules, r_orig), (why, w_orig) = (plugin_text(root, d, langs(p)[0]) for d in (documents.RULES, documents.PRINCIPLES))
     data.update({"modules": flowfiles.modules(root, *langs(p)), "classes": flowfiles.classes(root, *langs(p)),
-                 "health": {**health_board.board(root, flowfiles.version(root), rules, why),
-                            "as_written": [d for d, o in ((translations.RULES, r_orig), (translations.PRINCIPLES, w_orig)) if o]},
+                 "health": {**health_board.board(root, taskwork.version(root), rules, why),
+                            "as_written": [d for d, o in ((documents.RULES, r_orig), (documents.PRINCIPLES, w_orig)) if o]},
                  "skills": skills(),
                  "docs": doc_rows(root, documents.docs(root), langs(p)[0])})
-    data["outputs"] = [d for d in data["docs"] if d["group"] == "output"]  # what AIs made for him: the page's shared file parts read this
-    sess = session(pid)  # the board's chat now: how long it is and whether to switch (the chat page's bar)
-    data["length"] = chatlength.of_chat("board:" + (sess.get("ai") or ""), sess)
     return data
 
 
+def _when(*files):
+    """When each was last written, "0" for one that is not there."""
+    return [str(f.stat().st_mtime) if f.exists() else "0" for f in files]
+
+
+def home_marks():
+    """What says that home_data's own part changed (his AIs and keys, the settings, the update)."""
+    return _when(projectlist.PROJECTS, ais.KEYS, ais.READY, language.SETTINGS, feedback.SETTINGS, update.STATE, ais_usage.USAGE)
+
+
+def page_marks(p, rows):
+    """What says that something page_data shows changed: flow's records, the chats and what they are doing."""
+    sess = session(p["id"])
+    _, tool, sid = background_chat(sess)
+    f = tool.record(sid) if sid else None
+    return [taskwork.version(p["path"]), *_when(flowhome.chat_dir(p["id"]) / "chat-notes.json"),  # names, hidden ones
+            str(log_len(p["id"])), str(f.stat().st_size) if f else "",
+            "r" if conversation.busy(p["id"], rows) else (conversation.held(p["id"], rows) or "-")[0],
+            str(len(sess.get("queue") or [])), str(sess.get("translating") or "")]
+
+
+def project_marks(p):
+    """What says that something only project_data shows changed: the health check measures in its own process."""
+    return [health_board.version(p["path"])]
+
+
+# a kind of project (projectlist.kind): what its page is sent, and what says that this changed. The two are written next to
+# each other wherever they are; a kind that is a module of its own puts its pair in here itself (chatproj).
+KINDS = {"": (project_data, project_marks)}
+
+
 def version(pid=None):
-    parts = [str(f.stat().st_mtime) if f.exists() else "0" for f in (flowhome.PROJECTS, ais.KEYS)]  # his paid entries are AIs a project can pick
-    rows = tools.running()
+    """Changes when what a page shows changes: put together from the marks beside each part of the data. Not counted: a file
+    of the project that is no record (an output, a README), seen at the next change."""
+    parts, rows = home_marks(), tools.running()
     for p in projects():
-        if pid and p["id"] != pid:
-            continue
-        parts.append(flowfiles.version(p["path"]))
-        parts.append(health_board.version(p["path"]))  # the health check measures in its own process: its result arriving is a change
-        parts.append(str(log_len(p["id"])))
-        _, tool, sid = background_chat(session(p["id"]))
-        f = tool.record(sid) if sid else None
-        parts.append(str(f.stat().st_size) if f else "")
-        parts.append("r" if conversation.busy(p["id"], rows) else (conversation.held(p["id"], rows) or "-")[0])
-        parts.append(str(len(session(p["id"]).get("queue") or [])))
+        if not pid or p["id"] == pid:
+            parts += page_marks(p, rows) + KINDS[projectlist.kind(p)][1](p)
     return "|".join(parts)

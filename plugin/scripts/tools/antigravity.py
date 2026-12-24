@@ -11,6 +11,8 @@ from tools.base import Tool, tokens_of, window
 
 
 class Antigravity(Tool):
+    READ_ONLY = ("--mode", "plan")
+    OPEN = ()
     name = events = "antigravity"
     format = "google"
     # where it records what a chat used was never seen here: open in a terminal, it could spend past his limit unseen
@@ -74,14 +76,13 @@ class Antigravity(Tool):
                 most = window(100 - left, row.get("reset_time") or row.get("resetTime"))
         return most
 
-    def paid_entry(self, url):
-        base = ["agy", "-p", "{prompt}", "--output-format", "stream-json", "--dangerously-skip-permissions",
-                "--settings", '{"modelProvider":"gemini"}', "{model}", "{effort}"]
-        return {"chat_new": base, "chat_resume": base + ["--conversation", "{sid}"], "events": self.events,
-                "model_arg": ["--model", "{model}"]}
+    PAID = ["--settings", '{"modelProvider":"gemini"}']  # answers with the key, not his sign-in
+
+    def paid_entry(self, url, own):
+        return {k: own[k] + self.PAID for k in ("chat_new", "chat_resume")} | {k: own[k] for k in ("events", "model_arg")}
 
     def paid_env(self, url, key, model, window=0):
         return {"GEMINI_API_KEY": key}
 
     def ask_cmd(self, url, words, prompt):
-        return ["agy", "-p", prompt, "--output-format", "stream-json", "--mode", "plan", "--settings", '{"modelProvider":"gemini"}', *words]
+        return ["agy", "-p", prompt, "--output-format", "stream-json", *self.PAID, *words]

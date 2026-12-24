@@ -11,7 +11,7 @@ from pathlib import Path
 import flowhome
 import health_watch
 import store
-from health import LETTERS, LIMIT, RULERS, at, broken_principles, measure, numbers, reason, who
+from health import LETTERS, LIMIT, NEW_ROOT, RULERS, at, broken_principles, measure, numbers, who
 
 def tags(root, n=6):
     """The newest n version tags on this computer (the versions he accepted), newest first."""
@@ -21,14 +21,14 @@ def tags(root, n=6):
 
 def _ruler():
     """Which ruler measured: a measure kept by another version of it (flow was updated) is not read, only made again."""
-    return hashlib.sha1(b"".join(f.read_bytes() for f in sorted(Path(__file__).parent.glob("health*.py")))).hexdigest()[:12]
+    return hashlib.sha1(repr(health_watch.marks()).encode()).hexdigest()[:12]
 
 
 RULER = _ruler()
 
 
 def _store(root):
-    return flowhome.HOME / "health" / (hashlib.sha1(str(Path(root).resolve()).encode()).hexdigest()[:16] + ".json")
+    return flowhome.HEALTH / (hashlib.sha1(str(Path(root).resolve()).encode()).hexdigest()[:16] + ".json")
 
 
 def history(root, wait=False):
@@ -75,7 +75,7 @@ def principles(text):
 
 
 def last_check(root):
-    """The newest check report (flow/tasks/*.walks/check*.md, newest by commit): PASS or FAIL as written in its first
+    """The newest check report (flow/tasks/*.walks/check*.md, newest by commit): kept there by skill check: PASS or FAIL as written in its first
     lines, its task and date. Finding the word is mechanical; what the report says is the checker's."""
     log = subprocess.run(["git", "-c", "core.quotepath=off", "log", "--format=@%cs", "--name-only", "--",
                           "flow/tasks/*.walks/check*.md"], cwd=root, capture_output=True, text=True).stdout
@@ -91,14 +91,17 @@ def last_check(root):
 
 
 def _spawn(root, *args):
-    """Start health.py on this project in its own process, once at a time per job: the board never measures itself
+    """Start this file on the project (its last lines) in its own process, once at a time per job: the board never measures itself
     (a big project takes seconds, and the board's answers waited for it)."""
     job = (str(root), args[0])
     if job in _FILLING and _FILLING[job].poll() is None:
         return
     try:
-        _FILLING[job] = subprocess.Popen([sys.executable, __file__, str(root), *args], stdout=subprocess.DEVNULL,
-                                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        log = _store(root).with_suffix(".log")  # what the last measure that broke down said: the page only says it is measuring
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "w", encoding="utf-8") as err:
+            _FILLING[job] = subprocess.Popen([sys.executable, __file__, str(root), *args], stdout=subprocess.DEVNULL,
+                                             stderr=err, stdin=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
 
@@ -113,38 +116,53 @@ def version(root):
     return ",".join(str(f.stat().st_mtime) if f.exists() else "0" for f in (p, p.with_suffix(".now.json")))
 
 
+def _key(root, stamp):
+    """What a kept measure was made of. The last version is of it: what went since then is told against that one version,
+    named here alone, so a new version makes a new measure."""
+    return [RULER, _head(root), stamp, next(iter(tags(root, 1)), "")]
+
+
+def _since(root, tag):
+    """What happened since the last version (health_watch): {tag, moved, unplanned}, or {tag, cannot: why}; {} before the first version."""
+    if not tag:
+        return {}
+    try:
+        return {"tag": tag, "moved": health_watch.touched(root, tag), "unplanned": health_watch.unplanned(root, tag)}
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return {"tag": tag, "cannot": f"{type(e).__name__}: {e}"}
+
+
 def measure_now(root, stamp):
     """Measure the project and keep the result for the board, under the commit and flow files it was measured at."""
     p = _store(root).with_suffix(".now.json")
     try:
-        last = next(iter(tags(root, 1)), "")
-        since = {"tag": last, "moved": health_watch.touched(root, last), "unplanned": health_watch.unplanned(root, last)} if last else {}
-        store.save(p, {"key": [RULER, _head(root), stamp], "h": measure(root), "since": since})
+        key = _key(root, stamp)
+        store.save(p, {"key": key, "h": measure(root), "since": _since(root, key[-1])})
     except OSError:
         pass
 
 
-NEW_ROOT = reason("新加的根类")
 CELLS = {"one_job": 2, "coupling": 3, "dups": 5, "size": 9, "card": 3}  # each cell of a module's line and the principle it shows; "other": the rest. Who checks a principle is the rules table's, never written here
 
 
 def checks(mid, m, h):
     """The module's line on the health page, one cell per side of its health (CELLS): one_job, coupling (also: calling
-    round), dups (also: repeated code), size (also: a file past the line), card (its card says what its code calls),
-    other (any other principle it is said to break, or a fault said without its number). Each ok, warn, problem, or
-    unknown (nobody independent looked at it as it is now, or not read). Only regroups what was measured and what the card says."""
+    round), dups (also: repeated code), size (also: a file past the line), card (its card says what its code calls, and the ruler could read that code),
+    other (any other principle it is said to break, or a fault said without its number). Each ok (measured: size and card alone), warn, problem,
+    seen (an independent AI looked and called none heavy: no proof that there is none), or unknown (nobody looked at it as it is now, or not read). Only regroups what was measured and what the card says. A new reason
+    in health.py turns one of these cells; a new cell is named for him in CELLS of the page's health.js."""
     n, fits = broken_principles(m.get("gap")), m.get("fits")
-    judged = not m["unjudged"]
-    def cell(principle, warn=False):
+    seen = "unknown" if m["unjudged"] else "seen"
+    def cell(principle, warn=False, clean=seen):
         if fits == "no" and principle in n:
             return "problem"
-        return "warn" if warn else ("ok" if judged else "unknown")
+        return "warn" if warn else clean
     return {"one_job": cell(CELLS["one_job"]),
             "coupling": cell(CELLS["coupling"], any(mid in c["modules"] for c in h["cycles"])),
             "dups": cell(CELLS["dups"], any(mid in d["modules"] for d in h["dups"])),
-            "size": cell(CELLS["size"], bool(m["oversize"])),
-            "card": "problem" if m["extra"] or m["ghosts"] or m.get("broken") else "warn" if m.get("misclassed") else ("unknown" if m["matches"] is None else "ok"),
-            "other": "problem" if fits == "no" and (not n or n - set(CELLS.values())) else ("ok" if judged else "unknown")}
+            "size": cell(CELLS["size"], bool(m["oversize"]), "ok"),
+            "card": "problem" if m["extra"] or m["ghosts"] or m.get("broken") else "warn" if m.get("misclassed") or m["unread"] else "ok",
+            "other": "problem" if fits == "no" and (not n or n - set(CELLS.values())) else seen}
 
 
 def explained(text):
@@ -168,7 +186,7 @@ def _shown(root, stamp, rules, explain):
     what was last measured; when the last commit or `stamp` (the flow files' fingerprint) changed since, another
     process measures again (`measuring` is true meanwhile) and the next ask shows it."""
     try:
-        key = [RULER, _head(root), stamp]
+        key = _key(root, stamp)
     except OSError:
         return {}
     p = _store(root).with_suffix(".now.json")
@@ -197,22 +215,23 @@ def _shown(root, stamp, rules, explain):
     new_roots = {c for c, x in h["classes"].items() if x["root"] and last and last["roots"] and c not in last["roots"]}
     classes = {}
     for cid, c in h["classes"].items():
-        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "reasons", "unowned")}
+        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "judged", "fits", "gap", "reasons", "unowned")}
         if cid in new_roots:
             x["reasons"] = x["reasons"] + [NEW_ROOT]
             x["label"] = "warn" if x["label"] == "ok" else x["label"]
-            x["shown"] = "warn" if x["shown"] == "unjudged" else x["shown"]
+            x["shown"] = "warn" if x["shown"] in ("ok", "unjudged") else x["shown"]
         x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
         classes[cid] = x
     now = numbers({**h, "classes": classes})
     for x in classes.values():  # the page knows one label: what he sees
         x["label"] = x.pop("shown")
     roots = sum(NEW_ROOT in x["reasons"] for x in classes.values())
-    found = {n: roots if n == 6 else sum(now[k] for k in keys) for n, keys in RULERS.items()}
-    unseen = sum(bool(m["unjudged"]) for m in h["modules"].values())
+    found = {n: sum({**now, "roots": roots}[k] for k in keys) for n, keys in RULERS.items()}
+    unseen = sum(bool(x["unjudged"]) for x in [*h["modules"].values(), *h["classes"].values()])
     ex, since = explained(explain), kept.get("since") or {}
-    gone = health_watch.gone(last["faults"], h, since["moved"]) if last and since.get("tag") == last["tag"] else []
-    return {"gone": gone, "unplanned": since.get("unplanned") or {}, "since": since.get("tag", ""), "modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
+    untold = since.get("cannot") or ("" if last or pending or not hist else "；".join(hist[0].get("cannot", [])))  # why it cannot be told what went since the last version: said, never an empty list
+    gone = health_watch.gone(last["faults"], h, since["moved"]) if last and not untold and since.get("tag") == last["tag"] else []
+    return {"gone": gone, "untold": untold, "unplanned": since.get("unplanned") or {}, "since": since.get("tag", ""), "modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
                               "extra": {k: v[:3] for k, v in m["extra"].items()}, "matches": m["matches"],
                               "unread": m["unread"], "ghosts": m["ghosts"], "misclassed": m.get("misclassed", []), "label": m["shown"], "reasons": m["reasons"],
                               "fits": m["fits"], "unjudged": m["unjudged"], "judged": m["judged"],

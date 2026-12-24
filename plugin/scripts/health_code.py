@@ -20,13 +20,16 @@ STDLIB = getattr(sys, "stdlib_module_names", frozenset())
 DUP_TIMES = 3  # reported from its third copy on (principle 5: twice is tolerated)
 
 
+# flow's own ruler, its exam and the gate that lets it out: sealed at a release (health_watch.marks, tools/ruler_gate.py), and
+# a change to one is said before each save (health_say)
+RULER = r"(^|/)(plugin/scripts/health(_\w+)?|tools/ruler_\w+)\.py$"
 # files that find faults (tests, checks run at a commit or on a server, their settings), told by their usual places and
 # names; one with a name of its own is missed
 CHECKS = re.compile(r"""(^|/)(tests?|__tests__|specs?|e2e|cypress|\.githooks|\.husky|\.github/workflows|[^/]+\.walks)/
     |(^|/)(test_[^/]*|[^/]*_test|[^/]*[.-](test|spec)|conftest)\.\w+$
     |(^|/)(\.eslintrc[^/]*|eslint\.config\.\w+|\.stylelintrc[^/]*|biome\.jsonc?|pytest\.ini|tox\.ini|\.flake8|\.?ruff\.toml|\.pylintrc
         |\.pre-commit-config\.yaml|(jest|vitest|playwright|cypress|karma)\.config\.\w+|\.coveragerc|\.gitlab-ci\.yml)$
-    |(^|/)(health(_\w+)?|ruler_exam)\.py$""", re.X)
+    |""" + RULER, re.X)
 
 
 def ext_of(f):
@@ -243,7 +246,7 @@ def lines_of(root, f):
     return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
 
 
-WIDE = re.compile("[\u2e80-\uffef\U00020000-\U0003ffff]")  # a Chinese, Japanese or Korean letter: as much to read as about three Latin ones
+WIDE = re.compile("[\u2e80-\uffef\U00020000-\U0003ffff]")  # a Chinese, Japanese or Korean letter: as much to read as about three Latin ones  # not shown to him
 
 
 def size_of(root, f):

@@ -4,17 +4,11 @@ import sys
 import time
 from pathlib import Path
 
+import tell
+from tell import ok
+
 sys.path.insert(0, str(Path.home() / ".flow3" / "plugin" / "scripts"))
 import remote  # noqa: E402
-
-bad = 0
-
-
-def ok(what, good, more=""):
-    global bad
-    bad += not good
-    print("PASS" if good else "FAIL", what, "" if good else more, flush=True)
-
 
 if "install" in sys.argv:
     ok("the page says: install", remote.status(8871)["step"] == "install", str(remote.status(8871)))
@@ -34,4 +28,4 @@ for _ in range(30):
         break
     time.sleep(2)
 ok("Tailscale's sign-in page is there to open", s["link"].startswith("https://login.tailscale.com/"), str(s) + str(remote.tailscale("status")))
-sys.exit(bool(bad))
+tell.done()

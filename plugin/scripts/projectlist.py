@@ -1,0 +1,75 @@
+"""Which projects are on the board (~/.flow3/projects.json), for every program: read them, find one by its folder, its kind;
+and the one way the list is changed. Module project-list. What an entry says is the board's home's (board/home.py: it
+alone calls change)."""
+from pathlib import Path
+
+import flowhome
+import store
+
+PROJECTS = flowhome.HOME / "projects.json"
+CHAT_DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}  # a chat project's own texts; plugin/CHAT.md names the same places to the AIs that write them: a change here goes there too
+CHAT_FILES = "files"  # beside them: the files he puts in
+
+
+def projects():
+    """The projects on the board ({id, name, path, language, roles, …}); [] when there is no list yet; a
+    damaged one is store.Broken, never an empty one."""
+    return _whole(store.load(PROJECTS, []))
+
+
+def _whole(plist):
+    return [p for p in plist if isinstance(p, dict) and p.get("id")]
+
+
+def change(fn):
+    """The one way the list is changed (by the board's home): fn(the projects) → the projects from now on, or None."""
+    store.change(PROJECTS, lambda plist: fn(_whole(plist)), [])
+
+
+def ids():
+    """The projects' ids for a loop that runs by itself: none while the list is damaged (the page says so), so the loop
+    goes on when it is whole again."""
+    try:
+        return [p["id"] for p in projects()]
+    except store.Broken:
+        return []
+
+
+def kind(p):
+    """A project's kind: "chat" (a chat project: only chatting, many chats, no flow process; his decision 38) or ""
+    (a software project, flow's process). Written only by the board's home when the project is added; an entry without
+    it is a software project."""
+    return "chat" if (p or {}).get("kind") == "chat" else ""
+
+
+def kind_of(folder):
+    """The kind a folder already is, from what is in it: "chat" when a chat project's three texts are there (chatproj.create
+    makes them all), so one taken off the board, or brought from another computer, comes back as what it was."""
+    return "chat" if all((Path(folder) / rel).is_file() for rel in CHAT_DOCS.values()) else ""
+
+
+def project_at(folder):
+    """The board's project whose folder is this one (paths compared resolved), or None."""
+    here = Path(folder).expanduser().resolve()
+    return next((p for p in projects() if p.get("path") and Path(p["path"]).expanduser().resolve() == here), None)
+
+
+ROLES = ("developer", "checker")
+CHOICE = {"ai": "roles", "model": "models", "effort": "efforts"}  # what he chooses for a role → the field of a project's entry that keeps it, each {role: value}: a new thing to choose is one more here, and board-home saves and reads it
+
+
+def keep(whole):
+    """Each project keeps the AIs its roles have now as his choice (whole: his roles with the defaults filled in), before the
+    default changes."""
+    change(lambda plist: [{**p, "roles": whole(p.get("roles"))} for p in plist])
+
+
+def without_key(eid):
+    """No project names this paid key any more (module ai-keys, when it is deleted): each role it filled goes back to its
+    default and each project's switch for it is off, so a key added later under the same name is never used without his
+    yes (money)."""
+    def without(p):
+        gone = [role for role, now in (p.get("roles") or {}).items() if now == "api:" + eid]
+        p = {**p, **{k: {r: v for r, v in p[k].items() if r not in gone} for k in CHOICE.values() if p.get(k)}}
+        return {**p, "project_keys": [i for i in p["project_keys"] if i != eid]} if p.get("project_keys") else p
+    change(lambda plist: [without(p) for p in plist])

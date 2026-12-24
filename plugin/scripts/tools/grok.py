@@ -9,6 +9,7 @@ from tools.base import MODEL_NAME, Tool
 
 class Grok(Tool):
     name = events = "grok"
+    READ_ONLY = ("--permission-mode", "dontAsk", "--allow", "Bash(sed -n *)", "--allow", "Bash(sort *)", "--allow", "Bash(uniq *)")
 
     def read(self, ev, mem):
         """--output-format stream-json: system/init (session_id), assistant (message.content, whole), tool_call/started

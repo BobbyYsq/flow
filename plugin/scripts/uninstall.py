@@ -13,45 +13,31 @@ from pathlib import Path
 import ais
 import ais_setup
 import flowhome
+import projectlist
+import remote
+import signin
 import words
 from flowhome import HOME
 from msg import msg
 
-PROGRAM = ("plugin", "plugin.old", "before", "before.now", "before.now.new", "python", "bin", ".claude-plugin")  # flow itself, and its copy of his settings from before an update; the rest of HOME is his: settings, keys, attachments
-
 
 def used():
-    """The programs flow uses and leaves here: {command: name}."""
-    return {"git": "Git", **ais.programs(), "tailscale": "Tailscale"}
+    """The programs flow uses and leaves here: {command: name}; and Tailscale, which only module remote knows how to find."""
+    return {"git": "Git", **ais.programs()}
 
 
 def _projects_inside():
     """Projects he keeps inside flow's own folder: then that folder is never deleted whole."""
     home = HOME.resolve()
-    return [p for p in flowhome.projects() if p.get("path") and Path(p["path"]).expanduser().resolve().is_relative_to(home)]
-
-
-def command(everything=False):
-    """The same from a terminal, for when the board does not open. PowerShell gives a program `~` as it is written."""
-    where = '"$HOME\\.flow3\\plugin\\install.py"' if os.name == "nt" else "~/.flow3/plugin/install.py"
-    return f"python3 {where} remove" + (" all" if everything else "")
-
-
-def stuck():
-    """Windows: the file that opens flow at sign-in, when this computer does not let flow delete it; else ""."""
-    try:
-        if os.name == "nt" and flowhome.STARTUP.exists():
-            flowhome.STARTUP.open("r+b").close()
-    except OSError:
-        return str(flowhome.STARTUP)
-    return ""
+    return [p for p in projectlist.projects() if p.get("path") and Path(p["path"]).expanduser().resolve().is_relative_to(home)]
 
 
 def about():
-    """What the page says before he decides."""
+    """What the page says before he decides. commands: the same from a terminal, [his settings kept, all gone], for when the
+    board does not do it (README.md and tools/public/install-page.js give the first)."""
     ais_setup.find_programs()
-    return {"projects": [flowhome.tilde(p["path"]) for p in flowhome.projects() if p.get("path")], "home": flowhome.tilde(HOME),
-            "programs": [name for cmd, name in used().items() if shutil.which(cmd)], "command": command(True), "whole": not _projects_inside(), "stuck": stuck()}
+    return {"his": [msg(said) for _, said in flowhome.HIS.values() if said], "projects": [flowhome.tilde(p["path"]) for p in projectlist.projects() if p.get("path")], "home": flowhome.tilde(HOME),
+            "programs": [name for cmd, name in used().items() if shutil.which(cmd)] + (["Tailscale"] if remote.program() else []), "commands": [flowhome.line("remove"), flowhome.line("remove all")], "whole": not _projects_inside(), "stuck": signin.stuck()}
 
 
 def start(everything, quiet):
@@ -71,7 +57,7 @@ def clean(everything, left, desktop):
     if home == Path.home().resolve() or home in Path.home().resolve().parents:
         return "flow's folder: left alone, it is the home folder"
     everything = everything and not _projects_inside()
-    gone = [home] if everything else [home / n for n in PROGRAM if (home / n).exists()]
+    gone = [home] if everything else [home / n for n in flowhome.PROGRAM if (home / n).exists()]
     note = words.word("flow 没删干净") + ".txt"
     head = words.word("flow 已经停了。下面这些没能删掉，请你自己删：")
     if os.name == "nt":
@@ -83,7 +69,7 @@ def clean(everything, left, desktop):
                 f"Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith({q(str(home) + os.sep)}, 'OrdinalIgnoreCase') }} | "
                 f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; foreach ($p in {', '.join(map(q, gone)) or '@()'}) {{ "
                 "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p); $i++) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 1 } }; "
-                f"$left = @({', '.join(map(q, left))}) + @(@({', '.join(map(q, [flowhome.STARTUP, *gone]))}) | Where-Object {{ Test-Path -LiteralPath $_ }}); "
+                f"$left = @({', '.join(map(q, left))}) + @(@({', '.join(map(q, ([] if flowhome.second() else [signin.STARTUP]) + gone))}) | Where-Object {{ Test-Path -LiteralPath $_ }}); "
                 f"if ($left) {{ (@({q(head)}) + $left) | Out-File -LiteralPath {q((desktop or Path.home()) / note)} -Encoding utf8 }}")
         subprocess.Popen(["powershell", "-NoProfile", "-Command", line], cwd=Path.home(), creationflags=subprocess.CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

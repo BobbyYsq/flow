@@ -12,7 +12,6 @@ back with those settings, and this one is not tried again by itself.
 """
 import hashlib
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -25,36 +24,14 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import boardrun  # noqa: E402
 import feedback  # noqa: E402
 import flowhome  # noqa: E402
 import update  # noqa: E402
 from flowhome import HOME, PLUGIN  # noqa: E402
 
-BOARD = PLUGIN / "board" / "server.py"
-NOTES = {"update": (["scripts/keeper.py", "update"], HOME / "update.log"), "again": (["scripts/keeper.py", "again"], HOME / "update.log"),  # what the board may ask
+DO = {"update": (["scripts/keeper.py", "update"], HOME / "update.log"), "again": (["scripts/keeper.py", "again"], HOME / "update.log"),  # what the board may ask
          **{w: (["install.py", *w.split()], Path(tempfile.gettempdir()) / "flow-uninstall.log") for w in ("remove", "remove all")}}
-
-
-def command():
-    """What the system runs at sign-in. On Windows with the board's file named in it: there a program is found by its
-    command line, and flow 3.26.0-beta.7 and older, put back over this one, look for that file."""
-    return [str(PLUGIN / "scripts" / "keeper.py")] + ([str(BOARD)] if os.name == "nt" else [])
-
-
-def stop(keeper=False):
-    """End the board running now, found by its program file (the AIs it started run on); keeper: that one too."""
-    if os.name == "nt":
-        mine = "" if keeper else " -and $_.CommandLine -notlike '*keeper.py*'"
-        cmd = ["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { $_.CommandLine -like '*"
-               + str(BOARD).replace("'", "''") + "*'" + mine + " } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"]
-    else:
-        cmd = ["pkill", "-U", str(os.getuid()), "-f", "[Pp]ython[^ ]* " + re.escape(str(BOARD)) + "$"]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
-        if r.returncode not in (0, 1):  # 1: none was running
-            print(f"the board running before could not be ended: {r.stderr.strip()[-300:]}", flush=True)
-    except OSError as e:
-        print(f"the board running before could not be looked for: {e}", flush=True)
 
 
 def apart(args, log):
@@ -68,7 +45,7 @@ def keep():
     """While he is signed in: the board running, started again when it ended (slower and slower when it ends at once)."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     flowhome.asked()  # a note from before this start is not done any more
-    stop()            # a board whose keeper was ended by force
+    boardrun.stop()            # a board whose keeper was ended by force
     board, began, wait = None, 0.0, 1
     try:
         while True:
@@ -77,10 +54,10 @@ def keep():
                     wait = 1 if time.time() - began > 60 else min(wait * 2, 30)
                     print(f"the board ended ({board.returncode}): started again in {wait} s", flush=True)
                     time.sleep(wait)
-                board, began = subprocess.Popen([sys.executable, str(BOARD)], stdin=subprocess.DEVNULL), time.time()
+                board, began = subprocess.Popen([sys.executable, str(boardrun.BOARD)], stdin=subprocess.DEVNULL), time.time()
             what = flowhome.asked()
-            if what in NOTES:
-                apart(*NOTES[what])
+            if what in DO:
+                apart(*DO[what])
             time.sleep(1)
     finally:
         if board is not None and board.poll() is None:
@@ -118,13 +95,26 @@ def _install(folder):
     return "" if r.returncode == 0 and comes(1) else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
 
 
+def _back_to(folder, away):
+    """An earlier version put in; away: where the program that was here is now. It takes what it has in the other AIs out first."""
+    r = subprocess.run([sys.executable, str(away / "install.py"), "give-way"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=HOME)
+    if r.returncode:  # one of before 3.30 does not know how, a broken one cannot: the earlier version goes in all the same
+        print(f"what it has in the other AIs stays: {(r.stdout + r.stderr)[-300:]}", flush=True)
+    return _install(folder)
+
+
+# never given back with an earlier version, they hold as they are: what happened to flow itself; and the way in at his web
+# address, whose other half (WEB, the door) is not kept either: his password of before, or a phone he signed out, must not come back
+STAYS = {update.STATE.name, flowhome.LOGIN.name, flowhome.LOGINS.name}
+
+
 def save(to):
     """His settings as they are now, into a folder that is whole or not there: his choices, his keys, the projects and
-    what flow keeps of the chats. Not update.json: it says what happened to flow itself, also after a step back."""
+    what else flowhome.HIS says to keep; not what STAYS."""
     new = to.with_name(to.name + ".new")
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(mode=0o700)
-    for p in [*(f for f in HOME.glob("*.json") if f != update.STATE), *(HOME / n for n in ("token", "plugin-issues.md", "chats", "words"))]:
+    for p in [*(f for f in HOME.glob("*.json") if f.name not in STAYS), *(p for p, (kept, _) in flowhome.HIS.items() if kept)]:
         if p.is_dir():
             shutil.copytree(p, new / p.name)
         elif p.exists():
@@ -139,8 +129,8 @@ def step_back(program, settings, away):
     start and write over them meanwhile."""
     if PLUGIN.exists():
         shutil.move(str(PLUGIN), str(away))
-    stop()
-    for p in settings.iterdir():
+    boardrun.stop()
+    for p in (p for p in settings.iterdir() if p.name not in STAYS):
         here, new = HOME / p.name, HOME / (p.name + ".new")
         try:
             if p.is_dir():
@@ -152,60 +142,59 @@ def step_back(program, settings, away):
             os.replace(new, here)
         except OSError as e:  # the program is put in all the same: without it there is no flow at all
             print(f"not given back: {here}: {e}", flush=True)
-    return _install(program)
+    return _back_to(program, away)
 
 
 def put_in(again=False, pressed=False):
+    with update.going_in():
+        return _put_in(again, pressed)
+
+
+def _put_in(again, pressed):
     """The version this computer should have (update.choose) put in, if it is not here; again: also this same version,
     over files changed here. A line saying what happened."""
     found = update.check(pressed)
     if not found or not (found["go"] or again and found["version"] == update.installed()):
-        update.state(began=0)
         return "nothing newer" if found else "no place answers"
     version, url, mark = found["version"], found["url"], found["mark"]
-    was, before, now = update.installed(), HOME / "before", HOME / "before.now"
-    with_settings = found["settings"] and before.is_dir() and update.state().get("before") == was
-    update.state(began=time.time())  # also when not asked by the board: one started on the way would begin a second one
+    was, before, now = update.installed(), flowhome.BEFORE, HOME / "before.now"
+    with_settings = found["settings"] and update.settings_kept(was)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         try:
             data = update.get(url, 200_000_000)
         except (OSError, ValueError) as e:
-            update.state(began=0)
             return f"the package did not come: {e}"
         if hashlib.sha256(data).hexdigest() != mark:
-            update.state(began=0)
             return "the package does not match its fingerprint: not used"
         try:
             save(now)
         except OSError as e:
-            update.state(began=0)
             feedback.note("install", f"update {was} → {version} not begun, the settings could not be saved first: {e}")
             return f"not begun, the settings could not be saved first: {e}"
         (tmp / "flow.zip").write_bytes(data)
         zipfile.ZipFile(tmp / "flow.zip").extractall(tmp)
         new = tmp / "flow" / "plugin"
-        shutil.rmtree(HOME / "plugin.old", ignore_errors=True)  # there again afterwards: the program was replaced
-        why = step_back(new, before, tmp / "was") if with_settings else _install(new)
+        shutil.rmtree(flowhome.OLD, ignore_errors=True)  # there again afterwards: the program was replaced
+        why = step_back(new, before, tmp / "was") if with_settings else _back_to(new, PLUGIN) if found["back"] else _install(new)
         if not why:
             if version != was and (with_settings or not found["back"]):  # what was replaced: kept, the last time only
                 shutil.rmtree(before, ignore_errors=True)
                 now.rename(before)
                 update.state(before="" if found["back"] else version)
             shutil.rmtree(now, ignore_errors=True)
-            update.state(began=0, failed="", back="", done={"version": version, "from": was, "at": time.time(), "back": found["back"], "settings": with_settings})
+            update.state(failed="", back="", done={"version": version, "from": was, "at": time.time(), "back": found["back"], "settings": with_settings})
             return f"{'taken back' if found['back'] else 'updated'}: {was} → {version}" + (", with the settings from before" if with_settings else "")
         update.state(failed=version)
         wrong, end = why, "was not replaced"
-        if not with_settings and (HOME / "plugin.old").exists():
-            shutil.move(str(HOME / "plugin.old"), str(tmp / "was"))
+        if not with_settings and (flowhome.OLD).exists():
+            shutil.move(str(flowhome.OLD), str(tmp / "was"))
         if (tmp / "was").exists():
             why = step_back(tmp / "was", now, tmp / "wrong")
             end = f"put back, and its board does not answer\n{why}" if why else "put back"
         shutil.rmtree(now, ignore_errors=True)
         said = f"{version} did not work: {was} {end}"
         feedback.note("install", f"update {was} → {said}\n{wrong}")
-        update.state(began=0)
         return said
 
 

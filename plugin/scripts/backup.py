@@ -2,12 +2,15 @@
 complete without it. Somewhere else is always a git remote: a folder of his (a disk, a folder his cloud drive keeps), or
 a private repository at GitHub, GitLab or Gitee that flow makes with the key he pasted.
 
-  python3 backup.py push [project folder]     copy what is new (the AIs run it after a commit on develop)
+  python3 backup.py push [project folder]     copy what is new (the AIs run it: a development project after each commit that
+                                              lands on develop, a chat project after each commit; RULES.md and CHAT.md)
   python3 backup.py credential get            git asks here for the key of a host (git's credential helper protocol)
 
 Before every push to a host the repository is asked for the way a stranger would: if it shows itself, it is public, and
-nothing goes there. `main` and tags do not go to a host (that can release something); a folder gets everything.
+nothing goes there. `main`, the branch a project of his own shows as its first at the host, and tags do not go to a host (that can release
+something); a folder gets everything.
 Keys are in HOME/backup-keys.json, readable by him only: never in the project, an address or a command line."""
+import contextlib
 import hashlib
 import json
 import os
@@ -27,16 +30,19 @@ from msg import msg
 
 KEYS, STATE = flowhome.HOME / "backup-keys.json", flowhome.HOME / "backup.json"
 NAME = "backup"  # the remote flow makes; without it the project's own "origin" is the copy
-HOSTS = {  # the page where he makes a key, filled in as far as the host allows; api: who he is, then a new private repository
+HOSTS = {  # all a new website needs is here, and what its key looks like in feedback.KEYS (Gitee's: 32 letters and digits): the page where he makes a key, filled in as far as the host allows; how: what he does there; api: who he is, then a new private repository
     "github": {"name": "GitHub", "host": "github.com", "api": "https://api.github.com",
                "page": "https://github.com/settings/tokens/new?" + urlencode({"description": "flow backup", "scopes": "repo", "default_expires_at": "none"}),
+               "how": msg("页面打开后，什么都不用改，拉到最下面点绿色的「Generate token」，复制出来的那一串。"),
                "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
     "gitlab": {"name": "GitLab", "host": "gitlab.com", "api": "https://gitlab.com/api/v4",
                "page": "https://gitlab.com/-/user_settings/personal_access_tokens?" + urlencode({"name": "flow backup", "scopes": "api"}),
+               "how": msg("页面打开后，什么都不用改，点「Create」或「Generate token」，复制出来的那一串。"),
                "who": ("/user", "username"), "new": ("/projects", {"visibility": "private"})},
     "gitee": {"name": "Gitee", "host": "gitee.com", "api": "https://gitee.com/api/v5",
               "page": "https://gitee.com/profile/personal_access_tokens/new",
-              "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
+              "how": msg("点「生成新令牌」，勾上 user_info 和 projects，提交，复制出来的那一串。"),
+               "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
 }
 
 
@@ -55,12 +61,18 @@ def git(folder, *args, timeout=60):
     return r.returncode == 0, (r.stdout + r.stderr).strip() if r.returncode else r.stdout.strip()
 
 
+def _places(folder, name):
+    """Every address a push to this remote goes to (it can fetch from one and push to others)."""
+    good, at = git(folder, "remote", "get-url", "--push", "--all", name)
+    return at.splitlines() if good else []
+
+
 def target(folder):
-    """(the remote's name, its address), ("", "") when the project has no copy anywhere."""
+    """(the remote's name, the address a push goes to: a host's before a folder's), ("", "") when the project has no copy anywhere."""
     for name in (NAME, "origin"):
-        good, at = git(folder, "remote", "get-url", name)
-        if good and at:
-            return name, at.splitlines()[0]
+        at = _places(folder, name)
+        if at:
+            return name, next((a for a in at if _web(a)), at[0])
     return "", ""
 
 
@@ -85,26 +97,48 @@ def seen_by_strangers(web):
         return None
 
 
+def _every(folder):
+    return git(folder, "for-each-ref", "--format=%(refname:short)", "refs/heads")[1].split()
+
+
 def _branches(folder, at):
-    """The branches that go to the copy: all into a folder, all but main at a host."""
-    every = git(folder, "for-each-ref", "--format=%(refname:short)", "refs/heads")[1].split()
-    return every if not _web(at) else [b for b in every if b not in ("main", "master")] or every[:1]
+    """The branches that go to the copy: all into a folder, all but the ones that can release something at a host."""
+    every, held = _every(folder), _releases(folder)
+    return every if not _web(at) else [b for b in every if b not in held] or every[:1]
+
+
+def _releases(folder):
+    """The branches a host may put his product online from: main, master, and the one his own repository there has as its first
+    (as git last heard it: _push asks). develop is flow's, and in a repository flow made it is the first."""
+    good, first = git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return {"main", "master"} | ({first.partition("/")[2]} if good else set()) - {"develop"}
 
 
 def status(folder):
-    """For the project's settings: where the copy is, when it was last brought up to date, what is missing there."""
+    """For the project's settings: where the copy is, when it was last brought up to date, what is missing there: behind
+    (saves not brought yet), unsaved (files changed and in no save), held (saves only on `main`, which does not go to a
+    host; merges, which bring nothing of their own, not counted)."""
     name, at = target(folder)
     if not name:
         return {"where": ""}
     done = store.load(STATE, {}, lost_ok=True).get(str(Path(folder).resolve()), {})
-    good, n = git(folder, "rev-list", "--count", *_branches(folder, at), "--not", f"--remotes={name}")
+    going = _branches(folder, at)
+    missing = lambda args: int(n) if (r := git(folder, "rev-list", "--count", *args, f"--remotes={name}"))[0] and (n := r[1]).isdigit() else 0  # noqa: E731
+    held = [b for b in _every(folder) if b not in going]
     return {"where": _web(at) or at, "folder": not _web(at), "own": name == NAME, "t": done.get("t", 0), "why": done.get("why"),
-            "behind": int(n) if good and n.isdigit() else 0}
+            "behind": missing([*going, "--not"]) if going else 0, "unsaved": len(git(folder, "status", "--porcelain")[1].splitlines()),
+            "held": missing(["--no-merges", *held, "--not", *going]) if held else 0}
 
 
 def push(folder):
-    """None when the copy is up to date now, else the sentence that says why not."""
-    why = _push(folder)
+    """None when the copy is up to date now, else the sentence that says why not. One at a time for a project: the board, its
+    button and an AI may all ask in the same moment."""
+    good, at = git(folder, "rev-parse", "--absolute-git-dir")
+    try:
+        with store.alone(Path(at) / "flow-backup.lock") if good else contextlib.nullcontext():
+            why = _push(folder)
+    except TimeoutError:
+        return msg("上一次备份还在进行，过一会儿再看。")
     me = str(Path(folder).resolve())
     store.change(STATE, lambda all_: {**all_, me: {"t": all_.get(me, {}).get("t", 0) if why else time.time(), "why": why}}, {}, lost_ok=True)
     return why
@@ -123,15 +157,20 @@ def _push(folder):
         good, said = git(folder, "push", name, "--all", timeout=900)
         good, said = git(folder, "push", name, "--tags", timeout=900) if good else (good, said)
         return None if good else msg("没备份成：{why}", why=said[-300:])
-    public = seen_by_strangers(web)
-    if public is None:
-        return msg("没连上 {h}，过一会儿会再试。", h=urlparse(web).hostname)
-    if public:
-        return msg("{u} 是公开的，谁都看得到，所以没有推上去。", u=web)
+    for web in filter(None, map(_web, _places(folder, name))):
+        public = seen_by_strangers(web)
+        if public is None:
+            return msg("没连上 {h}，过一会儿会再试。", h=urlparse(web).hostname)
+        if public:
+            return msg("{u} 是公开的，谁都看得到，所以没有推上去。", u=web)
+    if name == "origin":
+        first = re.match(r"ref: refs/heads/(\S+)\tHEAD", git(folder, "ls-remote", "--symref", name, "HEAD")[1])
+        if first:
+            git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{first[1]}")
     mine = _branches(folder, at)
-    if mine[:1] in (["main"], ["master"]):  # nothing but main yet: kept there under another name
+    if mine[0] in _releases(folder):  # nothing but main yet: kept there under another name
         mine = [f"{mine[0]}:refs/heads/develop"]
-    good, said = git(folder, "push", name, *mine, timeout=900)
+    good, said = git(folder, "push", "--no-follow-tags", name, *mine, timeout=900)
     if good:
         return None
     if re.search(r"Authentication failed|could not read Username|403|401|Permission denied|denied to", said):
@@ -208,7 +247,7 @@ def places():
 
 
 def about(folder):
-    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "user": store.load(KEYS, {}).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
+    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "how": h["how"], "user": store.load(KEYS, {}).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
 
 
 def act(folder, do, where="", key=""):

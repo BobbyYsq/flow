@@ -18,11 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
 import ais  # noqa: E402
 import chatlist  # noqa: E402
-import flowhome  # noqa: E402
+import projectlist  # noqa: E402
 
 
 def project_id(folder):
-    p = flowhome.project_at(folder)
+    p = projectlist.project_at(folder)
     return p["id"] if p else None
 
 
@@ -58,6 +58,15 @@ def find(pid, chat):
     return hits[0]
 
 
+WHY = {"long": "a name has at most 200 characters", "board": "it is the chat the board talks to now, which stays listed", "gone": "it is no longer there"}
+
+
+def refused(c, r):
+    """chatlist did not do it, whatever its reason: never said as done."""
+    print(f'{c["id"][:8]}: nothing changed, {WHY.get(r, r)}.')
+    return 2
+
+
 def main(a):
     if len(a) < 2 or a[0] not in ("list", "rename", "hide", "show"):
         print(__doc__)
@@ -76,17 +85,19 @@ def main(a):
         return 2
     if a[0] == "rename":  # the rule is the board's (chatlist.rename), the same for a chat project's 「…」
         name = " ".join(a[3:]).strip()
-        if chatlist.rename(pid, c["id"], name) == "long":
-            print("a name has at most 200 characters.")
-            return 2
+        r = chatlist.rename(pid, c["id"], name)
+        if r != "ok":
+            return refused(c, r)
         print(f'{c["id"][:8]}: ' + (f"named 「{name}」." if name else "its own name again."))  # not shown to him: for the AI
     elif a[0] == "hide":
-        if chatlist.hide(pid, c["id"]) == "board":
-            print(f'{c["id"][:8]} is the chat the board talks to now: it stays listed. Nothing changed.')
-            return 2
+        r = chatlist.hide(pid, c["id"])
+        if r != "ok":
+            return refused(c, r)
         print(f'{c["id"][:8]}: hidden from the board\'s list (its record is kept; `show` brings it back).')
     else:
-        chatlist.hide(pid, c["id"], False)
+        r = chatlist.hide(pid, c["id"], False)
+        if r != "ok":
+            return refused(c, r)
         print(f'{c["id"][:8]}: back in the board\'s list.')
     return 0
 

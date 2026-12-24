@@ -4,6 +4,7 @@ One on a paid key is a turn the board runs (claude -p, its words going in on its
 works)."""
 import contextlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 import flowhome
 import store
 from msg import msg
-from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc, without_keys
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
@@ -44,9 +45,11 @@ def trust(folder):
 
 
 def run(args, timeout=30, cwd=None):
+    """One of its own commands on his subscription: without the paid keys of this environment, since the program behind all
+    background chats keeps the environment of whoever starts it first (decision 11)."""
     try:
         r = subprocess.run(["claude"] + args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, env=without_keys(os.environ, Claude.logins))
         return r.stdout + r.stderr
     except (OSError, subprocess.SubprocessError) as e:
         return str(e)
@@ -71,6 +74,8 @@ def step(name, inp):
 
 
 class Claude(Tool):
+    READ_ONLY = ("--permission-mode", "plan")
+    OPEN = ("--resume",)
     name, format, events = "claude", "anthropic", "claude_stream"
     records = home(".claude", "projects")
     background = True
@@ -91,7 +96,7 @@ class Claude(Tool):
             out.append({"sid": ev["session_id"]})
         if kind == "assistant":
             seen = mem.setdefault("ids", {})
-            more = tokens_of(m.get("usage")) - seen.get(m.get("id"), 0) if m.get("id") else 0
+            more = (tokens_of(m.get("usage")) or 0) - seen.get(m.get("id"), 0) if m.get("id") else 0
             if more > 0:
                 seen[m["id"]] = seen.get(m["id"], 0) + more
                 out.append({"used": more})
@@ -105,8 +110,9 @@ class Claude(Tool):
             if ev.get("is_error") or ev.get("subtype") != "success":
                 out.append({"failed": ev.get("result") or ev.get("subtype")})
             told = sum(mem.get("ids", {}).values())
-            total = max(told, tokens_of(ev.get("usage")))
-            out += [{"used": total - told}, {"end": total}]
+            last = tokens_of(ev.get("usage"))
+            total = max(told, last or 0)
+            out += [{"used": None if last is None and not told else total - told}, {"end": total}]
         return out
 
     def input_line(self, text):
@@ -291,7 +297,7 @@ class Claude(Tool):
                 out["cwd"] = out["cwd"] or d.get("cwd") or ""
                 if not out["model"]:
                     mode = mode or d.get("permissionMode") or ""
-                    if mode == "plan":
+                    if mode == self.READ_ONLY[1]:
                         return None
                 out["started"] = out["started"] or utc(d.get("timestamp"))
                 if d.get("type") == "assistant" and not out["model"]:
@@ -353,16 +359,23 @@ class Claude(Tool):
                     m = d.get("message")
                     if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] not in seen and isinstance(m.get("usage"), dict):
                         seen.add(m["id"])
-                        total += tokens_of(m["usage"])
+                        total += tokens_of(m["usage"]) or 0
         return total
+
+    def opened(self, pid, root, since):
+        """The program keeps the chat it is in now in its own file (sessionId, measured 2.1.355): after /clear, the new one."""
+        sid = (store.load(SESSIONS / f"{pid}.json", {}, lost_ok=True) or {}).get("sessionId")
+        return {sid} if isinstance(sid, str) and sid else set()
 
     # with a paid key
 
-    def paid_entry(self, url):
+    def paid_entry(self, url, own):
+        """Not his subscription's commands: those start a chat Claude keeps itself in the background, on his sign-in; with a
+        key the board runs each turn."""
         base = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--dangerously-skip-permissions", "{model}", "{effort}"]
         return {"chat_new": base, "chat_resume": base + ["--resume", "{sid}"], "events": self.events,
-                "model_arg": ["--model", "{model}"], "stream_input": True}
+                "model_arg": own["model_arg"], "stream_input": True}
 
     def paid_env(self, url, key, model, window=0):
         own = "anthropic.com" in url
@@ -375,7 +388,7 @@ class Claude(Tool):
                 **({k: model for k in ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")} if model and not own else {})}
 
     def ask_cmd(self, url, words, prompt):
-        return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", *words]
+        return ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", *words]
 
     def open_cmd(self, url, words, sid):
-        return ["claude", "--resume", sid, *words]
+        return ["claude", *self.OPEN, sid, *words]

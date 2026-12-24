@@ -1,23 +1,36 @@
 """Read flow's project files. Mechanical only: it parses `key: value` header lines and `## ` sections.
-It never decides anything about the work; it only reads what the AI wrote.
+It never decides anything about the work; it only reads what the AI wrote. What git says of a task (how far each
+module got, the checks it changed) is module task-work, which reads the tasks here.
 With lang (his language) and own (the language the project is written in) differing, a task or card is read from its
 current translation when there is one (translations.py); each item then says "src": "translated" or "original"."""
 import re
-import os
-import subprocess
-import zlib
 from pathlib import Path
 
 import health_cards  # how a card's fields are read: the same for the ruler and the board
-from health_code import CHECKS  # which files are checks, by name: the same for the ruler and the board
-from health import reason  # a word the board shows him translated
+from health_cards import header
 import translations
 import words  # a sentence this module writes itself, in his language
 
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "chat", "modules", "classes", "updated")
-FOLLOW = ("in-progress", "paused", "stuck", "queued", "awaiting-acceptance", "awaiting-approval", "planning", "done", "stopped")  # the order tasks are listed in: the one being built first, then those he approved in his order
-OPEN = ("planning", "awaiting-approval", "queued", "in-progress", "paused", "stuck", "awaiting-acceptance")  # not done or stopped: how far it got is counted from git whatever stage it is at (a rework waiting its turn keeps its branch)
-TODO, CHANGING, DONE, NEW, BROKEN, UNREAD = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题"), reason("读不到")  # how far each module got: the page shows them translated
+# the lines of a task file's header as RULES.md describes them (Task file header) and templates/task.md starts them: a new line goes into all three
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "health-checks", "chat", "modules", "classes", "updated")
+# every state a task can be in and what it means for the board, in the order tasks are listed (the one being built first,
+# then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
+# its turn comes; "his": he must judge it.
+# Programs and pages ask the row (open, started, building, turn: tasks()), not the state's name, but for what only one state has:
+# paused (card.py: change nothing; board/task.js: the button to go on), queued (card.py: its turn), awaiting-approval
+# (board/health.js). A new state: here, its name for him (STATE in plugin/board/words.js), the header in RULES.md, which
+# tells the AIs what may be written, and those places when it is a kind of pause or of waiting for him.
+STATES = {"in-progress": "building", "paused": "held", "stuck": "held", "queued": "waiting", "awaiting-acceptance": "his",
+          "awaiting-approval": "his", "planning": "planned", "done": "closed", "stopped": "closed"}
+FOLLOW = tuple(STATES)
+BEGUN = ("building", "held")
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+
+
+def is_open(state):
+    """Is a task in this state still to be worked on or judged: the one answer for the board, the card and git's count
+    (how far a task got is counted whatever stage it is at: a rework waiting its turn keeps its branch)."""
+    return bool(state) and STATES.get(state) != "closed"
 
 
 def read(path):
@@ -36,23 +49,6 @@ def unreadable(path):
         return ""
     except (OSError, UnicodeDecodeError) as e:
         return type(e).__name__
-
-
-def header(text, keys=None):
-    """`key: value` lines right after the `# title` line, up to the first blank-then-## or section."""
-    out = {}
-    title = ""
-    for line in text.splitlines():
-        if line.startswith("# ") and not title:
-            title = line[2:].strip()
-            continue
-        if line.startswith("## "):
-            break
-        m = re.match(r"^([a-z][a-z0-9-]*):\s*(.*)$", line)
-        if m and (keys is None or m.group(1) in keys):
-            out[m.group(1)] = m.group(2).strip()
-    out["_title"] = title
-    return out
 
 
 def sections(text):
@@ -88,15 +84,26 @@ def queue(value):
     return int(m.group(1)) if m else 0
 
 
+# a task as every reader finds it (card.py, the board): a row that lacks something says it with these
+ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0,
+       "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
+
+
 def _faulty(p, why):
     """A task file that cannot be used as one, as the board lists it: stuck, and why."""
-    return {"id": p.stem, "title": p.stem, "state": "stuck", "line": why, "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-",
-            "checks": 0, "problem": "", "updated": "", "mtime": p.stat().st_mtime, "src": "", "modules": [], "classes": [], "steps": [], "recent": []}
+    return {**ROW, "id": p.stem, "title": p.stem, "state": "stuck", "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
+
+
+def chat_id(value):
+    """The chat a header's `chat:` names, without the name written after it (「<id> 名字」 or 「<id>（名字）」); "-" when none."""
+    return (re.split(r"[\s（(]", (value or "").strip(), maxsplit=1)[0]) or "-"  # not shown to him
 
 
 def tasks(root, lang=None, own=None):
     """Every task, in the order they are worked on (FOLLOW, then `queue:`, then id). turn: its place among the tasks
-    being built or waiting their turn (in-progress, stuck, queued: 1 is being built), 0 for the rest. Counted, never judged."""
+    being built or waiting their turn (STATES: 1 is being built), 0 for the rest; open: still to be worked on or judged;
+    started: begun, so its next step is the one being done; building: an AI works on it now; modules, classes: the ids the
+    plan means to change. Only files are read: this runs after every tool call (steps.py). Counted, never judged."""
     out = []
     folder = Path(root) / "flow" / "tasks"
     if not folder.is_dir():
@@ -114,36 +121,26 @@ def tasks(root, lang=None, own=None):
             continue
         own_parts = parts(text, read(p))
         done, total = step(h.get("step"))
-        live = h.get("state", "") not in ("done", "stopped")
-        out.append({"id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
+        live = is_open(h.get("state", ""))
+        out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
-                    "ai": h.get("ai", ""), "chat": h.get("chat", "-"), "checks": checks(h.get("checks")), **progress(root, p.stem, h),
+                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": checks(h.get("checks")), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
                     "problem": problem(own_parts.get("asked", "")),
                     "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
     n = 0
     for t in out:
-        n += t["state"] in ("in-progress", "paused", "stuck", "queued")
-        t["turn"] = n if t["state"] in ("in-progress", "paused", "stuck", "queued") else 0
+        kind = STATES.get(t["state"])
+        n += kind in (*BEGUN, "waiting")
+        t.update(turn=n if kind in (*BEGUN, "waiting") else 0, open=is_open(t["state"]), started=kind in BEGUN, building=kind == "building")
     return out
-
-
-def building(root):
-    """The task being built (in-progress), only what tells its step: id, chat, steps done, step names; None when none.
-    Read after every tool call, so without what tasks() asks git for."""
-    for p in sorted((Path(root) / "flow" / "tasks").glob("*.md")):
-        text = read(p)
-        h = header(text, HEADER_KEYS)
-        if h.get("state") == "in-progress":
-            return {"id": p.stem, "chat": h.get("chat", ""), "done": step(h.get("step"))[0], "steps": outline(parts(text))["steps"]}
-    return None
 
 
 def problem(asked):
     """The problem a task exists to solve: the `**要解决的问题**：` line its 他要的 starts with (templates/task.md);
     "" when the task has none yet. Copied, never judged."""
     for line in asked.splitlines():
-        m = re.match(r"^\*\*(要解决的问题|Problem to solve)\*\*[：:]\s*(.*)$", line.strip())
+        m = re.match(r"^\*\*(要解决的问题|Problem to solve)\*\*[：:]\s*(.*)$", line.strip())  # not shown to him
         if m:
             return m.group(2).strip()
     return ""
@@ -196,105 +193,19 @@ def planned(value):
     return out
 
 
-class Unread(Exception):
-    """The history could not be read (no git, not a repository, damaged): never taken for "nothing there"."""
-
-
-def git(root, *args):
-    """What git says, "" when it says no (1: no such branch). It could not answer at all: Unread, with its reason."""
-    try:
-        r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True,
-                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})  # only reads: never takes the lock an AI committing needs
-    except OSError as e:
-        raise Unread(str(e)) from e
-    if r.returncode not in (0, 1):
-        raise Unread((r.stderr.strip().splitlines() or [f"git: {r.returncode}"])[0][:200])
-    return r.stdout if r.returncode == 0 else ""
-
-
-def changed(root, tid):
-    """The files a task has changed, from git (mechanical): (saved, unsaved). saved: every file a commit of the task's
-    branch changed since the commit that added its task file (merges from develop left out); unsaved: what is changed
-    in the folder now, when the folder is on that branch. Every file counts, records too: what git says changed is what
-    is shown, with no exceptions to keep in step."""
-    if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
-        return set(), set()
-    first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
-    span = f"{first[-1]}..{tid}" if first else tid
-    saved = set(git(root, "log", "--first-parent", "--no-merges", "--name-only", "--format=", span).split("\n"))
-    unsaved = set()
-    if git(root, "branch", "--show-current").strip() == tid:
-        for line in git(root, "status", "--porcelain", "--untracked-files=all").splitlines():
-            unsaved.add(line[3:].split(" -> ")[-1].strip('"'))
-    return saved - {""}, unsaved - {""}
-
-
-def checks_changed(root, tid):
-    """The checks (tests, the ruler, their settings: told by name) that were there before this task and that it changed
-    or took away: what finds faults must not go soft unseen (his decision 40). A check it added is not listed. None: not known (no
-    branch of the task's name, its file is not saved yet, or the history cannot be read)."""
-    try:
-        if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
-            return None
-        first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
-        if not first:
-            return None
-        here = git(root, "branch", "--show-current").strip() == tid
-        out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=MD", first[-1], *([] if here else [tid]))
-        return [f for f in out.splitlines() if CHECKS.search(f)]
-    except Unread:
-        return None
-
-
-def added_cards(root, tid):
-    """Class cards a task's branch added: classes it created."""
-    if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
-        return set()
-    first = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
-    span = f"{first[-1]}..{tid}" if first else tid
-    out = git(root, "log", "--first-parent", "--no-merges", "--diff-filter=A", "--name-only", "--format=", span, "--", "flow/classes/")
-    return {Path(f).stem for f in out.split() if f.endswith(".md")}
-
-
-def progress(root, tid, h):
-    """How far a task got, per module and per class: {modules: [{id, st}], classes: [{id, st}], unread: git's reason when
-    the history could not be read, else ""}; st is 还没动, 在改
-    (changed, not saved yet), 改完 (saved on the task's branch), 新建 (a class card the branch added) or 有问题 (a module
-    card `state: broken`, written by check or fix; a class card's `fits: no` is a structure gap, not progress). Planned ones come first, in the
-    header's order; ones changed but not planned follow. Counted from git and the cards, never written by hand."""
-    mods, cls = planned(h.get("modules", "")), planned(h.get("classes", ""))
-    st_m, st_c, unread = {}, {}, ""
-    if h.get("state") in OPEN:
-        try:
-            saved, unsaved = changed(root, tid)
-            if saved or unsaved:
-                files = sorted(saved | unsaved)
-                own_m, own_c = health_cards.owners_of(root, files)
-                for f in files:
-                    st = CHANGING if f in unsaved else DONE
-                    for m in own_m.get(f, ()):
-                        st_m[m] = CHANGING if CHANGING in (st, st_m.get(m)) else st
-                    for c in own_c.get(f, ()):
-                        st_c[c] = CHANGING if CHANGING in (st, st_c.get(c)) else st
-            for c in added_cards(root, tid):
-                if st_c.get(c) != CHANGING:
-                    st_c[c] = NEW
-        except (Unread, ValueError) as e:  # ValueError: a card with letters that cannot be read
-            unread = str(e)
-            st_m, st_c = dict.fromkeys(mods, UNREAD), dict.fromkeys(cls, UNREAD)
-    broken_m = {m for m in mods + list(st_m) if header(read(Path(root) / "flow" / "map" / f"{m}.md")).get("state") == "broken"}
-    def rows(plan, st, broken):
-        ids = plan + [x for x in sorted(st) if x not in plan]
-        return [{"id": x, "st": BROKEN if x in broken else st.get(x, TODO)} for x in ids]
-    return {"modules": rows(mods, st_m, broken_m), "classes": rows(cls, st_c, set()), "unread": unread}  # a class is not broken itself: code breaks in modules; fits: no is a structure gap from map, not this task's state
-
-
 def task(root, tid, lang=None, own=None):
     p = Path(root) / "flow" / "tasks" / f"{tid}.md"
     if not re.match(r"^[\w.\-]+$", tid) or not p.is_file():
         return None
     text, src = text_of(root, p.relative_to(root), lang, own)
-    return {"id": tid, "header": header(text, HEADER_KEYS), "sections": parts(text, read(p)), "src": src, "checks_changed": checks_changed(root, tid)}
+    h = header(text, HEADER_KEYS)
+    return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, read(p)), "src": src,
+            "done": step(h.get("step"))[0], "total": step(h.get("step"))[1], "checks": checks(h.get("checks"))}
+
+
+def rows_of(card):
+    """The lines a card has, as its template (templates/module.md, class.md) names them: a line added there is read here."""
+    return [k for k in header(read(TEMPLATES / f"{card}.md")) if k != "_title"]
 
 
 def cards(root, sub, keys, lang=None, own=None):
@@ -318,7 +229,7 @@ def cards(root, sub, keys, lang=None, own=None):
 
 
 def modules(root, lang=None, own=None):
-    mods = cards(root, "map", ("name", "group", "does", "inputs", "outputs", "uses", "classes", "files", "gap", "waits", "state"), lang, own)
+    mods = cards(root, "map", rows_of("module"), lang, own)
     for m in mods:
         # each use may carry what flows: "card (status card text)" / "card（状态卡文字）"
         uses = health_cards.items(m["uses"])
@@ -328,42 +239,13 @@ def modules(root, lang=None, own=None):
 
 
 def classes(root, lang=None, own=None):
-    cls = cards(root, "classes", ("name", "is", "rules", "kind", "parent", "links", "instances", "fits", "gap", "waits"), lang, own)
+    cls = cards(root, "classes", rows_of("class"), lang, own)
     for c in cls:
         c["instances"] = health_cards.parts(c["instances"])
         c["kind"] = "abstract" if c["kind"].strip().startswith("abstract") else "concrete"
         c["links"] = [f"{i}（{r}）" if r else i for i, r in health_cards.items(c["links"])]  # not shown to him: brackets the page reads the remark from
         c["fits"] = health_cards.verdict(c["fits"])  # yes, no, or "" (not written: the page says so)
     return cls
-
-
-def version(root):
-    """A cheap fingerprint of everything the board shows: newest mtime and file count of flow/."""
-    folder = Path(root) / "flow"
-    newest, count = 0.0, 0
-    for sub in ("tasks", "map", "classes"):
-        d = folder / sub
-        if d.is_dir():
-            for p in d.glob("*.md"):
-                newest = max(newest, p.stat().st_mtime)
-                count += 1
-    for p in [folder / n for n in ("decisions.md", "lessons.md", "overview.md", "how-we-build.md")] + [Path(root) / "CHANGELOG.md"]:
-        if p.is_file():
-            newest = max(newest, p.stat().st_mtime)
-            count += 1
-    for p in (folder / "translations").rglob("*") if (folder / "translations").is_dir() else ():
-        newest = max(newest, p.stat().st_mtime)  # a translation arriving changes what the board shows
-        count += 1
-    work = ""  # a task being built changes what the board shows with every commit and every changed file
-    for p in (folder / "tasks").glob("*.md") if (folder / "tasks").is_dir() else ():
-        if header(read(p), ("state",)).get("state") in OPEN:
-            try:
-                work += git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{p.stem}").strip()
-                if git(root, "branch", "--show-current").strip() == p.stem:
-                    work += git(root, "status", "--porcelain", "--untracked-files=all")
-            except Unread as e:
-                work += str(e)
-    return f"{newest:.3f}-{count}-{zlib.crc32(work.encode()):x}"
 
 
 RELEASE = re.compile(r"^## +v?([0-9A-Za-z][\w.+-]*\d[\w.+-]*) +· +(\d{4}-\d{2}-\d{2})(?: +· +(.+?))? *$", re.M)

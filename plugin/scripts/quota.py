@@ -1,6 +1,6 @@
 """Before flow starts a run: refuse it when it would spend money he did not allow (decision 11): a Codex run
 near Codex's own quota line (past it Codex spends his credits), a paid-API run past the daily limit he set. Mechanical: the numbers are
-the tool's own (tools/codex.py: the last ones Codex wrote into its session files). No numbers found → not refused (nothing shows the line is near).
+the tool's own (tools/codex.py: the last ones Codex wrote into its session files). No numbers in the last week → not refused (nothing shows the line is near).
 What it cannot do (said in flow/overview.md): stop a run that crosses the line halfway (the line is 90% so one run
 rarely gets there; a check used 5–7% of the 5-hour window on 2026-12-11), or know the line before Codex ever ran here.
 Only his OpenAI account can forbid credits outright.
@@ -26,13 +26,13 @@ def refuse(vendor):
     Codex signed in with his account charges his credits past its quota, so it stops near its line.
     Claude and Antigravity signed in with his account stop at their limit instead of charging (unless he turned on
     paid overage in that account: his account setting, said in flow/overview.md); their paid way is an API key, which
-    the board hides from the subscription AIs it starts."""
+    what flow starts for a subscription never sees (ais.ai_env, tools/claude.py)."""
     if vendor.startswith("api:"):
         eid = vendor[4:]
         e = next((r for r in ais.paid() if r["id"] == eid), None)
         if not e:
             return msg("没有叫 {id} 的 API 密钥了：在看板设置 → AI 账号里看一下，或在项目设置里换一个 AI。", id=eid)
-        if ais.is_plan(e):
+        if not ais.metered(ais.entries().get(vendor)):
             return None  # paid by the month: it stops by itself when used up, and never costs more
         cap = int(e.get("daily_tokens") or 0)
         if cap <= 0:
@@ -57,8 +57,9 @@ def usage():
             (ai, e), said = entries[name], tool.usage()
             if said:  # one that cannot say has no ring
                 rows.append({"ai": ai, "name": e["name"], **said})
+    by_use = {e["id"] for e in ais.metered_keys()}
     for e in ais.paid():
-        if ais.is_plan(e):
+        if e["id"] not in by_use:
             rows.append({"ai": "api:" + e["id"], "name": ais.entry_name(e), "at": now, "note": msg("这家没有给程序读额度的办法，到它的网站上看。")})
             continue
         cap, used = int(e.get("daily_tokens") or 0), ais_usage.used_today(e["id"])

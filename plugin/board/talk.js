@@ -1,0 +1,58 @@
+/* the chat page: his words, the AI's, what it is doing now */
+import {esc, pending, S} from "./core.js";
+import {effortName, said, tr, withName} from "./words.js";
+import {copyFailed, copyText} from "./bits.js";
+import {md} from "./md.js";
+import {outputTiles} from "./files.js";
+import {tiles} from "./kinds.js";
+import {attsHTML, chipHTML} from "./compose.js";
+import {island} from "./island.js";
+import {low, tightest, windows} from "./quota.js";
+
+/* one AI turn's whole text to the clipboard: the icon turns into a tick for a moment when it worked */
+export async function copyTurn(text,el){if(text==null)return;if(!await copyText(text))return copyFailed();
+  el.innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>`;el.classList.add("done");setTimeout(()=>{el.innerHTML=COPY_ICON;el.classList.remove("done")},1500)}
+
+/* ---------- the chat, drawn ---------- */
+/* each finished AI turn's whole text (its answers joined), for its copy button: filled at every render of the chat */
+export const TURNS=[];
+const COPY_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+/* how long it has been at it, so a long wait does not look like a standstill */
+export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
+export function chatView(){
+  const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
+  const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
+  /* the bar on top (island.js): who the board talks to, that AI's quota, how long the chat is */
+  const W=S.with||{},qi=(S.usage||[]).findIndex(u=>u.ai===S.proj.ai),q=qi>=0?S.usage[qi]:null;
+  let h=`<div class="chat">`+island({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),quota:q&&{i:qi,name:q.name,pct:tightest(q)[0]?.used,low:low(tightest(q)[0]?.used),rows:windows(q).map(([w,n])=>[n,w.used,w.resets_at])},L:S.proj.length,chatP})+`<div class="msgs" id="msgs">`;
+  if(!S.chat.length)h+=`<div class="msg note">${chatP?tr("在这里直接和 {ai} 聊。它会先读这个项目的指令和记忆；花钱、对外发送、删不回来的事会先问你。",{ai}):tr("在这里直接对 {ai} 说你要做什么。它会自己出方案、做、做代码审查，遇到问题自己找根本原因去修；只有花钱、对外发布、删不回来的事才会问你。",{ai})}</div>`;
+  let tools=[],n=0,turn=[];TURNS.length=0;
+  /* the end of one AI turn (his next words, or the end while it is not answering): one small copy button under it, like a chat app */
+  const endTurn=()=>{if(turn.length){TURNS.push(turn.join("\n\n"));h+=`<div class="copyrow"><button class="copy" data-copy="${TURNS.length-1}" aria-label="${tr("复制")}">${COPY_ICON}</button></div>`;turn=[]}};
+  const flush=()=>{if(tools.length){h+=`<details class="tools" id="tl-${n}"><summary>› ${tr("做了 {n} 个操作：",{n:tools.length})}${esc(tools[tools.length-1])}</summary>${tools.map(t=>`<div>${esc(t)}</div>`).join("")}</details>`;tools=[]}};
+  for(const e of S.chat){n++;
+    if(e.who==="tool"){tools.push(said(e));continue}
+    flush();
+    if(e.who==="him")endTurn();
+    if(e.who==="ai"&&e.text)turn.push(e.text);
+    if(e.who==="him")h+=(e.text?`<div class="msg him">${esc(e.text)}</div>`:"")+(e.files?.length?`<div class="msg him-files">${tiles(e.files.map(f=>({f})))}</div>`:"");
+    else if(e.who==="ai")h+=`<div class="msg ai md">${md(e.text)}</div>`+outputTiles(e.text);
+    else if(e.who==="error")h+=`<div class="msg err">${esc(said(e))}${e.fix?.cap?`<button class="btn plain" style="margin:8px 0 0" data-cap="${esc(e.fix.cap)}">${tr("改上限")}</button>`:""}</div>`;
+    else if(e.who==="note")h+=`<div class="msg note">${esc(said(e))}</div>`;
+  }
+  flush();if(!S.running)endTurn();
+  const p=pending.get();if(p)h+=`<div style="opacity:.55">${p.text?`<div class="msg him">${esc(p.text)}</div>`:""}${p.att?.length?`<div class="msg him-files">${tiles(p.att)}</div>`:""}</div><div class="msg note" style="text-align:right">${tr("发送中…")}</div>`;
+  /* thinking (dots, stop button) only while it is really answering; held in his terminal or with work still running in
+     the background, it is done answering: send stays, and sending asks first (like "use here" in a messaging app) */
+  if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span>${tr("{ai} 正在做，你可以离开，做完回来看。",{ai})} <span id="took">${took()}</span></div>`;
+  else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等你在终端里退出这个对话就交接；或在上面的对话详情里点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
+  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或在上面的对话详情里点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
+  /* what he sent while it was answering: kept by the board, handed over together when this round ends */
+  if(S.queue.length)h+=`<div class="queue">`+S.queue.map((q,i)=>`${q.text?`<div class="msg him">${esc(q.text)}</div>`:""}${q.files?.length?`<div class="msg him-files">${tiles(q.files.map(f=>({f})))}</div>`:""}<div class="qline"><span>${tr("排队中，这一轮做完就发")}</span><button data-unq="${esc(q.id)}">${tr("撤回")}</button></div>`).join("")+
+    (S.running?`<button class="qnow" data-act="now">${tr("停下，先听这句")}</button>`:S.open?`<div class="msg note">${tr("这个对话在你的终端里开着（或后台还有事在跑），排队的话等它空出来再发；也可以点「撤回」，再在这里重新发。")}</div>`:"")+`</div>`;
+  h+=`</div><div class="tobottom"><button data-act="bottom" aria-label="${tr("回到最底部")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div><div class="slash" id="slash" hidden></div>
+  <div class="composer"><div class="box"><div id="catts">${attsHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
+  <div class="acts"><button class="plus" data-act="plus" aria-label="${tr("添加照片或文件")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>${chatP?"":`<button class="plus${S.slashAll?" on":""}" data-act="slash" aria-label="${tr("技能")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 4 9 20"/></svg></button>`}<span class="grow" id="cchip">${chipHTML()}</span>
+  ${S.running?`<button class="send stop" data-act="stop" aria-label="${tr("停下")}"><svg width="12" height="12" viewBox="0 0 14 14"><rect width="14" height="14" rx="2" fill="#fff"/></svg></button>`:""}
+  <button class="send" data-act="send" aria-label="${S.running?((S.with||{}).interject?tr("插话"):tr("排队发送")):tr("发送")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></div></div>`;
+  return h}

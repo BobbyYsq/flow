@@ -2,13 +2,21 @@
    few lines about it, 「指令」「文件」「记忆」, its chats newest used first, 「＋」 for a new one. The board's page does
    not know this file: chatproj.py puts it on the page (on_page) and it registers itself in page.js's KIND_VIEWS, so the dependency goes one
    way (this uses the board's pieces, never the other way round). Its styles are chat.css, every class cp-. */
-import {$, S, WIDE, ago, api, ask, esc, md, toast, tr} from "./core.js";
-import {KIND_VIEWS, loadChat, loadProject, render} from "./page.js";
-import {adoptChat, chatView} from "./overview.js";
-import {closeSheet, sheet} from "./sheets.js";
-import {KINDS, setTab} from "./events.js";
-import {listPage, outRow, outputs} from "./files.js";
+import {$, api, esc, S, WIDE} from "./core.js";
+import {ago, tr} from "./words.js";
+import {ask, toast} from "./bits.js";
+import {md} from "./md.js";
+import {loadChat, loadProject, render} from "./data.js";
+import {closeSheet, sheet} from "./sheet.js";
+import {setTab} from "./nav.js";
 import {viewFile} from "./viewer.js";
+import {listPage, outputs, outRow} from "./files.js";
+import {KINDS} from "./kinds.js";
+import {fits, sendFile} from "./compose.js";
+import {adoptChat} from "./chatinfo.js";
+import {askChat, sayWhy} from "./say.js";
+import {KIND_VIEWS} from "./page.js";
+import {chatView} from "./talk.js";
 
 const P=()=>S.proj||{};
 const aiName=c=>(P().ais||{})[c.ai]||c.ai;
@@ -31,10 +39,9 @@ KIND_VIEWS.chat={page,desk};
 render();
 
 /* ---------- what his taps do ---------- */
-async function newChat(){try{let r=await api("/api/chat-new",{p:S.pid});
-    if(r.result==="open"||r.result==="background"){if(!await ask(r.result==="open"?tr("现在的对话正在你的终端里开着。开新对话会把终端里的它关掉（内容都在，列表里点它就能回去）。要开吗？"):tr("现在的对话在后台还有事在跑。开新对话会先停掉这些事。要开吗？"),tr("开新对话")))return;
-      r=await api("/api/chat-new",{p:S.pid,take:true})}
-    if(r.result!=="ok")return toast(r.result==="busy"?tr("AI 还在回答。等它说完，或先点红色按钮停下。"):sayWhy(r.result));
+async function newChat(){try{const r=await askChat("/api/chat-new",{},{yes:tr("开新对话"),open:tr("现在的对话正在你的终端里开着。开新对话会把终端里的它关掉（内容都在，列表里点它就能回去）。要开吗？"),background:tr("现在的对话在后台还有事在跑。开新对话会先停掉这些事。要开吗？")});
+    if(r.result==="declined")return;
+    if(r.result!=="ok")return toast(sayWhy(r.result));
     await loadProject();await loadChat(true);if(!WIDE.matches)setTab("chat");$("#say")?.focus()}catch(e){toast(e.message)}}
 async function openChat(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)return;
   if(!c.board&&!await adoptChat(c.id,c.name))return;
@@ -43,9 +50,11 @@ async function openChat(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)ret
 const DOCS={about:[()=>tr("说明"),()=>tr("写给你自己看：这个项目是用来聊什么的。显示在项目最上面。")],
   instructions:[()=>tr("指令"),()=>tr("这个项目里的每个对话、每家 AI 都照这里做。例如：回答简短一点，用中文。")],
   memory:[()=>tr("记忆"),()=>tr("AI 在这个项目里记下的事，一行一条，新对话也会先读。你可以直接改或删；也可以跟 AI 说「忘掉…」。")]};
-function openDocSheet(which){const [title,why]=DOCS[which];
-  sheet(title(),`<div class="large">${esc(title())}</div><div class="explain" style="margin-top:0">${why()}</div><div class="group"><textarea class="field cp-text" id="cpdoc" rows="10">${esc(P()[which]||"")}</textarea></div><button class="btn" id="cpsave">${tr("保存")}</button>`,sh=>{
-    $("#cpsave",sh).onclick=async e=>{e.target.disabled=true;try{const r=await api("/api/chat-doc",{p:S.pid,doc:which,text:$("#cpdoc",sh).value});
+function openDocSheet(which){const [title,why]=DOCS[which],was=P()[which];
+  if(was===null)return toast(tr("这份文字现在读不出来，所以不能改。文件还在，跟 AI 说一声，让它看看。"));
+  sheet(title(),`<div class="large">${esc(title())}</div><div class="explain" style="margin-top:0">${why()}</div><div class="group"><textarea class="field cp-text" id="cpdoc" rows="10">${esc(was||"")}</textarea></div><button class="btn" id="cpsave">${tr("保存")}</button>`,sh=>{
+    $("#cpsave",sh).onclick=async e=>{e.target.disabled=true;try{const r=await api("/api/chat-doc",{p:S.pid,doc:which,text:$("#cpdoc",sh).value,was:was||""});
+        if(r.result==="changed")throw new Error(tr("AI 刚刚也改了这里，所以没有存。先复制你写的，关掉重新打开，再加进去。"));
         if(r.result!=="ok"&&r.result!=="unkept")throw new Error(r.result);await loadProject();closeSheet();toast(r.result==="ok"?tr("已保存"):tr("保存了，但没存进版本历史，以后找不回这一版。"))}catch(err){toast(err.message);e.target.disabled=false}}})}
 /* the files he put in: open one, take one out, put more in (only kinds the AI answering now can read, as attachments) */
 const size=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
@@ -61,9 +70,7 @@ function openFiles(){
         const r=await api("/api/chat-file/remove",{p:S.pid,f:d.cprm});if(r.result!=="ok")toast(r.result==="failed"?tr("没删成，文件还在。过一会儿再试。"):tr("那个文件已经不在了"));return redraw()}
       if("cpadd" in d){const i=document.createElement("input");i.type="file";i.multiple=true;
         i.accept=(P().reads||["text"]).map(k=>(KINDS()[k]||{}).accept).filter(Boolean).join(",");
-        i.onchange=async()=>{for(const file of i.files){if(file.size>(P().uploads?.max||0)){toast(tr("「{name}」超过 {mb}MB，没加上。",{name:file.name,mb:Math.round((P().uploads?.max||0)/1048576)}));continue}
-            try{const r=await fetch(`/api/chat-file?p=${encodeURIComponent(S.pid)}&name=${encodeURIComponent(file.name)}`,{method:"POST",headers:{"X-Flow-Board":"1","Content-Type":"application/octet-stream"},body:file});
-              const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.key?tr(j.key,j.vars):j.error||("HTTP "+r.status));if(j.kept===false)toast(tr("放进去了，但没存进版本历史，以后找不回这一版。"))}catch(err){toast(tr("没传上去：")+err.message)}}
+        i.onchange=async()=>{for(const file of i.files)if(fits(file,true)){const j=await sendFile("/api/chat-file",file);if(j&&j.kept===false)toast(tr("放进去了，但没存进版本历史，以后找不回这一版。"))}
           redraw()};i.click()}})})}
 /* 「…」 on a chat: rename it, or hide it from the list (nothing deleted) */
 function openMore(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)return;

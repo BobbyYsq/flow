@@ -1,31 +1,41 @@
 """His paid-API keys file (~/.flow3/apikeys.json, only he can read it), changed one way: under one lock, so two
-saves at once never undo each other (his limit is money); and each project's key file (~/.flow3/keys/<project id>.env),
-written from it: the keys he switched on for the project, read by the project's own program whenever it runs, never
-handed to an AI. Part of module ai-usage."""
-import os
+saves at once never undo each other (his limit is money). Every change of it also writes the projects' own key files again
+(projectkeys.py). Module ai-keys."""
 import re
 import secrets
 
 import ais  # scripts folder, beside it
 import ais_models
-import flowhome
+import projectkeys
+import projectlist
 import store
 from msg import msg
 
-KEYS_DIR = flowhome.HOME / "keys"  # outside every project folder: never committed, never read by an AI program as its own login
+
+NEW_CAP, CAPS = 1_000_000, (1, 10**10)  # his daily limit (tokens): what a new key gets until he says, and what he may type. The page is told NEW_CAP (boarddata), never writes it itself
+
+
+def cap_of(typed):
+    """A daily limit he typed: (the number, None) or (None, why not, for him). The one rule, for a new key and for a
+    limit changed on its own."""
+    try:
+        n = int(typed)
+    except (TypeError, ValueError):
+        return None, msg("每天上限要写数字")
+    return (n, None) if CAPS[0] <= n <= CAPS[1] else (None, msg("每天上限要大于 0"))
 
 
 def save_entry(e):
     """Add or replace one entry by id; an empty key keeps the one already saved, but only when the entry still goes to
     the same place (a key belongs to the site it was saved for). daily_tokens None (he did not type one): a saved entry
-    keeps its own limit, a new one gets 1,000,000; a number he typed is taken as he typed it. Returns the saved entry,
+    keeps its own limit, a new one gets NEW_CAP. Returns the saved entry,
     or None (nothing saved) when it would have no key."""
     def change(rows):
         old = next((r for r in rows if r["id"] == e["id"]), {})
         if not e.get("key") and (not old.get("key") or destination(old) != destination({**old, **e})):
             return None, None
         new = {**old, **{k: v for k, v in e.items() if (v not in (None, "") or k != "key") and not (k == "daily_tokens" and v is None)}}
-        new.setdefault("daily_tokens", 1_000_000)
+        new.setdefault("daily_tokens", NEW_CAP)
         return [r for r in rows if r["id"] != e["id"]] + [new], new
     e = change_keys(change)
     if e is None:
@@ -48,14 +58,20 @@ def change_keys(change):
     def put(d):
         rows, said = change(ais.paid_of(d))
         out[:] = [said, rows is not None]
-        return None if rows is None else {**d, "entries": rows}
+        # a vendor's address is the table's (ais.PRESETS): an entry keeps only one he typed himself, so a vendor that moves is changed in one place
+        return None if rows is None else {**d, "entries": [{**r, "url": ""} if r.get("url") and r["url"] == ais.PRESETS.get(r.get("vendor") or "", {}).get("url") else r for r in rows]}
     store.change(ais.KEYS, put, {})
     if out[1]:
-        write_project_files()
+        projectkeys.write()
     return out[0]
 
 
 def delete_entry(eid):
+    """A key gone, with everything that named it: the projects' roles and switches (projectlist.without_key), and the list of
+    AIs that answered him (a role he has not chosen goes to those), so a key added later under the same name is never used
+    without his yes (money)."""
+    projectlist.without_key(eid)
+    ais.answered("api:" + eid, False)
     change_keys(lambda rows: ([r for r in rows if r["id"] != eid], None))
     ais_models.forget("api:" + eid)
 
@@ -73,8 +89,8 @@ def set_cap(eid, tokens):
 
 def entry_id(vendor, name):
     """Which entry a save from the board is: the saved one of the same vendor and name (a listed vendor's own sheet has
-    no name: its entry), never guessed from an id made of the name; else a new label never used before, so a project
-    still naming a deleted entry never gets this key."""
+    no name: its entry), never guessed from an id made of the name; else the vendor's own id, or a new label (nothing
+    names a deleted entry any more: delete_entry)."""
     rows = {e["id"]: e for e in ais.paid()}
     same = [i for i, e in rows.items() if e.get("vendor") == vendor
             and ((e.get("name") or "").strip() == name or vendor != "other" and not name and i == vendor)]
@@ -89,7 +105,7 @@ def entry_id(vendor, name):
 
 def from_page(body):
     """Save what he filled in on the board: (the entry, None) or (None, why not, for him). Only a limit he typed is sent:
-    left as shown, a saved entry keeps its own, a new one gets 1,000,000."""
+    left as shown, a saved entry keeps its own, a new one gets NEW_CAP."""
     vendor, pre = str(body.get("vendor") or "other"), ais.PRESETS.get(str(body.get("vendor") or "other"))
     fmt, name = str(body.get("format") or (pre or {}).get("format") or ""), str(body.get("name") or "").strip()
     if vendor == "other" and not name:  # his name is how he and the board tell his own entries apart
@@ -98,45 +114,10 @@ def from_page(body):
         return None, msg("名字太长了，200 个字以内")
     if not pre or fmt not in ais.FORMATS:
         return None, msg("这一家或这种格式不认识")
-    try:
-        cap = max(0, int(body["daily_tokens"])) if "daily_tokens" in body else None
-    except (TypeError, ValueError):
-        return None, msg("每天上限要写数字")
+    cap, why = cap_of(body["daily_tokens"]) if "daily_tokens" in body else (None, None)
+    if why:
+        return None, why
     e = save_entry({"id": entry_id(vendor, name), "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
-                    "url": str(body.get("url") or pre["url"])[:200], "model": str(body.get("model") or "")[:80],
+                    "url": str(body.get("url") or "")[:200], "model": str(body.get("model") or "")[:80],
                     "key": str(body.get("key") or "").strip(), "daily_tokens": cap})
     return (e, None) if e else (None, msg("要贴上密钥（换了地址也要重新贴）"))  # a new entry or a new address: a key saved for another site is never carried over
-
-
-def project_file(pid):
-    """Where project pid's own program reads its keys."""
-    return KEYS_DIR / f"{pid}.env"
-
-
-def project_file_names(p, rows=None):
-    """[(entry id, name)] of the keys switched on for project p: the name its program reads each by (ais.env_name, fixed
-    for the entry; the board shows the same)."""
-    by_id = {e["id"]: e for e in (ais.paid() if rows is None else rows)}
-    return [(eid, ais.env_name(by_id[eid])) for eid in p.get("project_keys") or [] if by_id.get(eid, {}).get("key")]
-
-
-def write_project_files():
-    """Write every project's key file again from his keys and switches: NAME=key lines, readable only by him; a project
-    with none switched on, or no longer on the board, has no file. Called whenever a key, a switch or the project list
-    changes, and at install."""
-    with store.alone(KEYS_DIR / ".lock"):  # read and written together: the last one writes what holds now
-        rows = {e["id"]: e for e in ais.paid()}
-        KEYS_DIR.mkdir(parents=True, exist_ok=True)
-        os.chmod(KEYS_DIR, 0o700)
-        plist = flowhome.projects()
-        for old in KEYS_DIR.glob("*.env"):
-            if old.stem not in {p["id"] for p in plist}:
-                old.unlink(missing_ok=True)
-        for p in plist:
-            f = project_file(p["id"])
-            lines = [f"{n}={rows[eid]['key']}" for eid, n in project_file_names(p, list(rows.values()))]
-            if not lines:
-                f.unlink(missing_ok=True)
-                continue
-            store.write(f, "# Written by flow from the board (project settings, keys for the project's own program). Changes here are overwritten.\n"
-                        + "\n".join(lines) + "\n")

@@ -7,22 +7,22 @@ file ("8. [health] ..."). A skill is in the chat once a tool gave the AI its tex
 or a command of the owner's did, until the chat is compacted: nothing here judges, and nothing blocks."""
 import re
 
+import ais
 import flowfiles
 import flowhome
 import store
 
 SEEN = flowhome.HOME / "steps.json"  # {chat id: [skills whose text is in the chat]}, the newest KEEP chats; lost, they are only opened once more
 KEEP = 50
-TEXT = re.compile(r"(?:^|\n)\s*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n\s*(?:\d+\t)?description: ")  # how every skill's file starts, with or without line numbers
+TEXT = re.compile(r"(?:^|\n)\s*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:\s*(?:\d+\t)?[\w-]+: .*\n)*?\s*(?:\d+\t)?description: ")  # how every skill's file starts, with or without line numbers
 COMMAND = re.compile(r"\s*[/$]flow[:-]([\w-]+)")
 
 
 def now(root, chat, session):
     """{"task", "n", "name", "skill"} of the step this chat is on (skill "": the step names none); None when the task
-    being built is not this chat's. session: the project's conversation (home.session), which knows the id of board:<ai>."""
-    t = flowfiles.building(root)
-    if not t or not chat or t["done"] >= len(t["steps"]) \
-            or not (chat in t["chat"] or any(f"board:{k[:-4]}" in t["chat"] and v == chat for k, v in session.items() if k.endswith("_sid"))):
+    being built is not this chat's. session: the project's conversation (sessions.session), which knows the id of board:<ai>."""
+    t = next((t for t in flowfiles.tasks(root) if t["building"]), None)
+    if not t or not chat or ais.chat_of(t["chat"], session) != chat or t["done"] >= len(t["steps"]):
         return None
     m = re.match(r"(?:\[([\w-]+)\]\s*)?(.*)", t["steps"][t["done"]])
     return {"task": t["id"], "n": t["done"] + 1, "name": m.group(2), "skill": m.group(1) or ""}
