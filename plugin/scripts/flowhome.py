@@ -3,6 +3,7 @@ on, and the note the board leaves there for the keeper (keeper.py). Module flow-
 named in that module, not here. HOME is ~/.flow3, or FLOW3_HOME when set (test boards)."""
 import functools
 import os
+import re
 import secrets
 import shlex
 from pathlib import Path
@@ -94,12 +95,18 @@ def where():
     return {k: os.environ[k] for k in ("FLOW3_HOME", "FLOW3_PORT") if os.environ.get(k)}
 
 
+def quoted(s):
+    """s as one PowerShell string. PowerShell ends a '…' string at a curly quote too, so a word like l’app must have it doubled
+    (2026-12-24: else the whole uninstall line would not run, and nobody is told)."""
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", str(s)) + "'"
+
+
 def line(does):
     """What he types in a terminal for this flow's own install.py to do something (url, remove, remove all). PowerShell gives a
     program `~` as it is written."""
     at = tilde(PLUGIN / "install.py")
     if os.name == "nt":
-        start = "".join(f"$env:{k} = '{v}'; " for k, v in where().items())
+        start = "".join(f"$env:{k} = {quoted(v)}; " for k, v in where().items())
         return start + 'python3 "' + at.replace("~/", "$HOME/", 1).replace("/", "\\") + '" ' + does
     start = "".join(f"{k}={shlex.quote(v)} " for k, v in where().items())
     return start + "python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does

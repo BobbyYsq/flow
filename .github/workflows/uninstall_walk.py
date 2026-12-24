@@ -39,10 +39,15 @@ def main():
     EVERYTHING = sys.argv[1] == "all"
     project = Path.home() / "code" / "first" / "你好.md"
     sys.path.insert(0, str(tell.SCRIPTS))  # read before they are taken away
+    import flowhome
     import intoais
     import shortcut
     import signin
     icon, skills = shortcut.there(), intoais.SKILL_DIRS.values()
+    if sys.platform == "win32":
+        odd = "l\u2019app \u2018a\u2019 'b' \u201ac\u201b"  # as a French or English sentence may have it
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Write(" + flowhome.quoted(odd) + ")"], capture_output=True)
+        ok("words with curly quotes reach PowerShell whole", r.stdout.decode("utf-8", "replace").lstrip("\ufeff") == odd, repr((r.stdout, r.stderr[-200:])))
     say = board("/api/uninstall")
     ok("it says what stays", any("first" in p for p in say["projects"]) and "Git" in say["programs"], str(say))
     ok("it starts", board("/api/uninstall", {"all": EVERYTHING}).get("started"))

@@ -61,7 +61,7 @@ def clean(everything, left, desktop):
     note = words.word("flow 没删干净") + ".txt"
     head = words.word("flow 已经停了。下面这些没能删掉，请你自己删：")
     if os.name == "nt":
-        q = lambda p: "'" + str(p).replace("'", "''") + "'"  # noqa: E731
+        q = flowhome.quoted
         line = ("$m = [Environment]::GetEnvironmentVariable('Path', 'User'); "
                 f"[Environment]::SetEnvironmentVariable('Path', (($m -split ';' | Where-Object {{ $_ -and $_ -ne {q(HOME / 'bin')} }}) -join ';'), 'User'); "
                 f"Wait-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; "
