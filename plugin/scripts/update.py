@@ -12,6 +12,7 @@ It reads `latest` where flow is published:
 Never to an older version but when the one here is named in a `back` line, and never over a flow put in from a folder of
 someone changing flow (that folder is newer than any release).
 """
+import contextlib
 import hashlib
 import os
 import re
@@ -26,6 +27,9 @@ from flowhome import HOME, PLUGIN
 
 STATE, EVERY = HOME / "update.json", 6 * 3600
 GITHUB = "https://github.com/BobbyYsq/flow"
+# Where flow is put online. The two one-line installs know the same places by the same names, since they run before any of flow
+# is here: a new one goes into tools/public/install.sh (download) and install.ps1 (the loop over $places) too,
+# and where the address is told: install-page.js, index.html, README, from_before_walk.py. release.py publishes to GITHUB alone. Without FLOW_SOURCE all are asked, in this order.
 PLACES = {"github": ("https://raw.githubusercontent.com/BobbyYsq/flow/main/latest", GITHUB + "/releases/download/v{v}/flow.zip")}
 
 
@@ -106,7 +110,7 @@ def choose(text, pressed=False):
 
 def check(pressed=False):
     """Ask what is published now: what choose() says and where its package is (url), or None when no place answers."""
-    for place in (os.environ.get("FLOW_SOURCE") or state().get("source") or "github").split():
+    for place in (os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
         latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
         try:
             found = choose(get(latest, 4000).decode(), pressed)
@@ -125,17 +129,36 @@ def about():
     """What his settings show."""
     s, here = state(), installed()
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
-    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")), "checked": s.get("checked"),
-            "auto": s.get("auto", True), "testers": testers(), "folder": bool(s.get("folder")), "startup": os.name != "nt" or flowhome.STARTUP.exists(), "done": s.get("done"), "failed": s.get("failed") or "",
+    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
+            "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "",
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 
+def settings_kept(here):
+    """His settings from before version `here` was put in are still beside it (keeper.py, before): only then can they be
+    given back when that version is taken back. The one answer, for what the page says and for what the keeper does."""
+    return flowhome.BEFORE.is_dir() and state().get("before") == here
+
+
 def start(again=False):
-    """Ask the keeper to put it in: the board is replaced on the way."""
-    if about()["busy"]:
+    """Ask the keeper to put it in: the board is replaced on the way. Never over a flow put in from a folder of code."""
+    s = about()
+    if s["busy"] or s["folder"]:
         return
     state(began=time.time())
     flowhome.ask("again" if again else "update")
+
+
+@contextlib.contextmanager
+def going_in():
+    """Around putting a version in (keeper.py), whoever asked: the page shows it is busy and start() begins no second one. It
+    holds nobody back itself: `install.py update` typed in a terminal goes ahead (another way in asks about()["busy"] first).
+    However it ends, that is over. A computer switched off in the middle: over after 15 minutes (about)."""
+    state(began=time.time())
+    try:
+        yield
+    finally:
+        state(began=0)
 
 
 def watch(quiet):

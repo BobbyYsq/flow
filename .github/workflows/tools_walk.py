@@ -10,6 +10,9 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import tell
+from tell import ok
+
 PLUGIN = Path(os.environ.get("FLOW_PLUGIN") or Path.home() / ".flow3" / "plugin")
 sys.path[:0] = [str(PLUGIN / "scripts"), str(PLUGIN / "board")]
 import ais  # noqa: E402
@@ -18,13 +21,7 @@ import ais_setup  # noqa: E402
 import conversation  # noqa: E402
 import tools  # noqa: E402
 
-PORT, bad, chats = 8977, 0, []
-
-
-def ok(what, good, more=""):
-    global bad
-    bad += not good
-    print("PASS" if good else "FAIL", what, "" if good else str(more)[-900:], flush=True)
+PORT, chats = 8977, []
 
 
 class Model(BaseHTTPRequestHandler):
@@ -95,8 +92,9 @@ for ai in sys.argv[1:] or ("copilot", "grok"):
     facts, raw = turn(ai, "again", sid, env)
     ok(f"{ai}: the same chat goes on", all(f["sid"] == sid for f in facts if "sid" in f) and "end" in facts[-1] and {"say": "All done."} in facts and max(chats) > before, (facts, raw))
     made.unlink(missing_ok=True)
+    before = len(chats)
     cmd = ais_models.readonly(ai, "mock").replace("{dir}", WORK.as_posix()).replace("{prompt}", "look around")
     r = subprocess.run(ais_models.shell(cmd), cwd=WORK, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     print(ai, "as a checker:", r.returncode, (r.stdout + r.stderr)[-500:].strip())
-    ok(f"{ai}: as a checker it cannot write", not made.exists())
-sys.exit(bool(bad))
+    ok(f"{ai}: as a checker it ran, and cannot write", len(chats) > before and not made.exists(), (r.returncode, len(chats) - before, made.exists()))
+tell.done()

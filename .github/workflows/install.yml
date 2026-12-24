@@ -49,9 +49,12 @@ jobs:
           cp ../pack-whole/* ../pack/
           cat install.sh | bash   # back again, with what was kept
           python3 .github/workflows/uninstall_walk.py all
-          python3 .github/workflows/from_before_walk.py pack ../pack ../pack-whole   # flow as people have it now, then this one over it
-          cat install.sh | bash
-          python3 .github/workflows/from_before_walk.py walk ../pack ../pack-whole
+          for before in "" 3.26.0-beta.7; do   # flow as everyone has it now, and one without a keeper: then this one over it
+            python3 .github/workflows/from_before_walk.py pack ../pack ../pack-whole $before
+            cat install.sh | bash
+            python3 .github/workflows/from_before_walk.py walk ../pack ../pack-whole $before
+            python3 ~/.flow3/plugin/install.py remove all
+          done
       - name: install (Windows PowerShell 5.1, no Git, no Python)
         if: runner.os == 'Windows'
         shell: powershell

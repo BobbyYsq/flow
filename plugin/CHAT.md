@@ -21,8 +21,9 @@ In every new chat, before your first answer:
 3. `flow/about.md`: a few lines on what this project is for.
 `files/` holds what the owner put into the project (notes, PDFs, pictures): read a file when the conversation needs it.
 Something you make for the owner (a list, a draft, a picture, a page): put it in `output/` and name it in your answer
-as `output/<name>`; the board shows it under your answer like an attachment, and in Files under Output files. Kinds it
-shows: .md .html .txt .pdf .png .jpg .gif .webp .svg. Never write into `files/`: it belongs to the owner.
+as `output/<name>`; the board shows it under your answer like an attachment, and in Files under Output files. It
+shows every common kind (text, web pages, PDF, Word, tables, pictures, sound, video; the list is `FILE_KINDS` in
+`~/.flow3/plugin/board/filekinds.js`). Never write into `files/`: it belongs to the owner.
 The owner can delete an output file on the board; it is moved to `~/.flow3/removed/<project folder>/<time>/` (or, if it
 was committed, removed in a commit). Asked to bring one back, restore it from there.
 
@@ -34,7 +35,9 @@ was committed, removed in a commit). Asked to bring one back, restore it from th
 - The owner says forget, don't remember, or that something is wrong: delete or correct those lines, and say so.
 - Keep the file short: merge lines that say the same thing; remove what is clearly over (an appointment long past),
   saying so.
-- After each change commit it in this folder: `git add flow/memory.md && git commit -m "memory: <what>"`. Never push.
+- After each change you make in this folder (the memory, and every file you make in `output/`), commit all of it:
+  `git add -A && git commit -m "<what>"`, then run `python3 ~/.flow3/plugin/scripts/backup.py push`: it copies the
+  project only where the owner set a backup, and does nothing when none is set. Never push any other way.
   The owner reads and edits the file on the board too; the owner's edits win.
 - Asked to change the instructions or the about text: write `flow/instructions.md` or `flow/about.md` the same way,
   commit, say so.

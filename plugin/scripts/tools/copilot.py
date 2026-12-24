@@ -11,6 +11,7 @@ WRITES = ("create", "edit", "apply_patch", "str_replace_editor")
 
 class Copilot(Tool):
     name = events = "copilot"
+    READ_ONLY = ("--plan", "--no-ask-user")
 
     def read(self, ev, mem):
         """--output-format json: session.start (sessionId; a chat gone on with has none), assistant.message (content whole, outputTokens),

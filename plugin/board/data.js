@@ -1,0 +1,29 @@
+/* the board's data on the page: reads the home page, a project and its chat from the board, and asks the page to draw itself again */
+import {api, cut, openPage, pending, S, WIDE} from "./core.js";
+
+/* what is on screen: a phone shows one screen; a computer shows the project list, the chat and one right-hand tab together */
+export const shows=x=>x==="home"?(WIDE.matches||S.view==="home"):x==="chat"?(S.view==="project"&&(WIDE.matches||S.tab==="chat")):(S.view==="project"&&S.tab===x);
+/* what only the whole page can do is put in here by the page itself (page.js: onPage), so whatever reads or changes the
+   data can ask for a redraw without knowing any page */
+const PAGE={};
+export const onPage=p=>Object.assign(PAGE,p);
+export const render=force=>PAGE.draw(force);
+/* reading: each of these says whether it got it; what went wrong is shown by cut */
+async function readHome(){try{S.home=await api("/api/home");S.online=true;return true}catch(e){cut(e);return false}}
+async function readProject(){
+  try{const p=await api(`/api/project?p=${encodeURIComponent(S.pid)}`);S.proj=p;S.running=p.running;S.online=true;return true}
+  catch(e){if(e.message==="no such project")openPage(null);else cut(e);return false}}
+export async function loadHome(){if(await readHome()&&!S.home.settings.chosen&&!S.home.projects.length)try{await PAGE.firstLanguage()}catch(e){cut(e)}if(shows("home"))render()}
+export async function loadProject(){await readProject();await loadChat(true)}
+/* the heartbeat: what is on screen read again. False: some of it did not come, so it is asked for again at the next beat */
+export async function refresh(){let all=!shows("home")||await readHome();if(S.pid)all=await readProject()&&all;render();if(S.pid)all=await loadChat()&&all;return all}
+export async function loadChat(reset){
+  if(!S.pid)return true;if(reset){S.chat=[];S.chatN=0}
+  /* two reads can be on their way at once (the heartbeat, opening a chat): an answer counted from a place another one
+     already moved past would add the same lines again, so it is dropped */
+  const since=S.chatN;let r;try{r=await api(`/api/chat?p=${encodeURIComponent(S.pid)}&since=${since}`)}catch(e){return false}
+  if(!r.reset&&since!==S.chatN)return true;
+    if(r.reset)S.chat=r.entries;else if(r.entries.length)S.chat=S.chat.concat(r.entries);S.chatN=r.next;const had=pending.get();PAGE.settle();
+    const wch=JSON.stringify(r.with)!==JSON.stringify(S.with)||JSON.stringify(r.queue||[])!==JSON.stringify(S.queue);S.with=r.with;S.queue=r.queue||[];
+    const changed=wch||r.reset||r.entries.length||S.running!==r.running||S.open!==r.open||S.handover!==r.handover||had!==null&&!pending.get();S.running=r.running;S.began=Date.now()-r.took*1000;S.open=r.open;S.handover=r.handover;
+    if(S.view==="project"&&(reset||changed))render(reset);return true}

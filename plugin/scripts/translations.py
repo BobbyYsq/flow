@@ -14,7 +14,7 @@ any format can be recorded), and says when a source changed since (the translati
   Board words:        ~/.flow3/words/<language>.json (Chinese is the source; English ships with flow).
 
   <project>: its folder, or its id on the board (projects.json); anything else is refused, never read as empty.
-  python3 translations.py todo <project> <language>      what is missing or stale, one per line
+  python3 translations.py todo <project> <language>      what is missing or stale, one per line: which, the file to translate, where it goes
   python3 translations.py words <language>               board words without a translation, as JSON
   python3 translations.py stamp <project> <doc> <language>   after writing a translation: stamp it current
   python3 translations.py render [<language>]            put flow's files an AI reads in his language (done by itself
@@ -24,34 +24,41 @@ any format can be recorded), and says when a source changed since (the translati
 import hashlib
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import documents  # noqa: E402
+import docversions  # noqa: E402
 import flowhome  # noqa: E402
+import flowtexts  # noqa: E402
+import projectlist  # noqa: E402
 import language  # noqa: E402
 import store  # noqa: E402
 import words  # noqa: E402
-from language import HOME, PLUGIN  # noqa: E402
-RULES, PRINCIPLES, CHAT_RULES, PLUGIN_DOCS = documents.RULES, documents.PRINCIPLES, documents.CHAT_RULES, documents.PLUGIN_DOCS
-SKILL = "flow-skill-"  # a skill's id: flow-skill-plan is skills/plan/SKILL.md
-ORIGINALS = "originals"  # in an installed copy of flow: the English files an AI reads, before render() put his language in their place
+from language import HOME  # noqa: E402
+from documents import PLUGIN_DOCS  # noqa: E402
+from flowtexts import PLUGIN_LANGUAGE, SKILL, ai_files, flow_file, flow_files  # noqa: E402
+
+IN_PROJECT = "flow/translations"  # where a project keeps its translations, a folder a language; flow's own are in flowhome.TRANSLATIONS
 RECORD = "_stamps.json"  # in each language's folder: {translation's path: fingerprint of the source it was made from}
-PLUGIN_LANGUAGE = "English"  # flow's own files (the rules page, skills) are written in it; a project's records are in its own language; not shown to him
 STAMP = re.compile(r"^<!-- flow translation of (.+?) from ([0-9a-f]{12}) -->\n?")  # how a translation used to be stamped (first line); adopt() moves it to RECORD
 
 
 def own_language(root):
     """The language a project is written in: kept in projects.json when it was added (his language then); the board's
     first language for a project added before that."""
-    return (flowhome.project_at(root) or {}).get("language") or language.DEFAULT_LANGUAGE
+    return written_in(projectlist.project_at(root))
+
+
+def written_in(p):
+    """own_language of a project already found on the board's list (a row of projects.json; None: not on it)."""
+    return (p or {}).get("language") or language.DEFAULT_LANGUAGE
 
 
 def own_of(root, doc):
-    """The language one document is written in: flow's own documents in flow's language, the rest in the project's."""
-    return PLUGIN_LANGUAGE if doc in PLUGIN_DOCS else own_language(root)
+    """The language one document is written in: flow's own documents and skills in flow's language, the rest in the project's."""
+    return PLUGIN_LANGUAGE if doc in PLUGIN_DOCS or doc.startswith(SKILL) else own_language(root)
 
 
 def shown(root):
@@ -61,11 +68,16 @@ def shown(root):
             for p in sorted((root / "flow" / sub).glob("*.md")) if not p.name.startswith("_")]
 
 
+def current(root, doc, lang):
+    """Whether doc is translated into lang from its source as it is now: the one answer, for what is shown, what is counted
+    as left and what an AI is told to do (any kind of file, also one whose words cannot be read here)."""
+    return not languages(root, doc).get(lang, {"stale": True})["stale"]
+
+
 def fresh(root, path, lang):
-    """The current translation of a project file (path in the project) without its stamp, or None (none, or its
-    source changed since it was translated)."""
-    st = languages(root, path).get(lang)
-    return read(root, path, lang) if st and not st["stale"] else None
+    """The current translation of a project file (path in the project), or None (none, or its source changed since it was
+    translated)."""
+    return read(root, path, lang) if current(root, path, lang) else None
 
 
 def translated(doc):
@@ -82,10 +94,7 @@ def translatable(root):
 def text_in(root, doc, lang):
     """A document's text in lang from a current translation (flow's own documents: this computer's), else None (show
     the original)."""
-    if doc in PLUGIN_DOCS:
-        st = languages(root, doc).get(lang) if lang != PLUGIN_LANGUAGE else None
-        return read(root, doc, lang) if st and not st["stale"] else None
-    return fresh(root, doc, lang) if lang != own_language(root) else None
+    return fresh(root, doc, lang) if lang != own_of(root, doc) else None
 
 
 def title(root, doc, lang):
@@ -107,13 +116,13 @@ def title(root, doc, lang):
     return m.group(1).strip()[:80] if m else ""
 
 
-def pending(root, lang, own):
+def pending(root, lang):
     """How much of a project is not (or no longer) in lang: {"docs": n, "shown": n}; nothing when lang is the language
-    the project is written in (own)."""
-    if lang == own:
+    the project is written in."""
+    if lang == own_language(root):
         return {"docs": 0, "shown": 0}
     def missing(ids):
-        return sum(1 for i in ids if not fresh(root, i, lang))
+        return sum(1 for i in ids if not current(root, i, lang))
     return {"docs": missing(d["id"] for d in translatable(root) if d["id"] not in PLUGIN_DOCS), "shown": missing(shown(root))}
 
 
@@ -123,34 +132,16 @@ def plugin_pending(root, lang):
     language)."""
     if lang == PLUGIN_LANGUAGE:
         return 0
-    return sum(1 for d in flow_files() if (languages(root, d).get(lang) or {"stale": True})["stale"])
-
-
-def flow_files():
-    """flow's own files that are translated, {id: path in the plugin}: the documents he reads and the skills."""
-    skills = PLUGIN / ORIGINALS / "skills" if (PLUGIN / ORIGINALS / "skills").is_dir() else PLUGIN / "skills"
-    return {**PLUGIN_DOCS, **{SKILL + f.parent.name: f"skills/{f.parent.name}/SKILL.md" for f in sorted(skills.glob("*/SKILL.md"))}}
-
-
-def flow_file(doc):
-    """The path in the plugin of one of flow's own files, None for a project's document (asked for every document of a
-    list: the skills folder is only looked at for an id that can be flow's)."""
-    return flow_files().get(doc) if doc in PLUGIN_DOCS or doc.startswith(SKILL) else None
-
-
-def ai_files(files):
-    """Of flow's own files, the ones an AI reads: the rules page, the chat rules, the skills (not principles.md)."""
-    return {k: v for k, v in files.items() if k in (RULES, CHAT_RULES) or k.startswith(SKILL)}
+    return sum(1 for d in flow_files() if not current(root, d, lang))
 
 
 path_of = documents.path_of
 
 
 def source(root, doc):
-    """The original a translation is made from (an installed copy keeps flow's originals apart: render())."""
-    rel = flow_file(doc)
-    if rel:
-        return PLUGIN / ORIGINALS / rel if (PLUGIN / ORIGINALS / rel).is_file() else PLUGIN / rel
+    """The original a translation is made from (flow's own: flowtexts.original)."""
+    if flow_file(doc):
+        return flowtexts.original(flow_file(doc))
     return Path(root) / path_of(doc)
 
 
@@ -163,7 +154,7 @@ def rel(doc):
 
 def base(root, doc):
     """Where the language folders of a document's translations are: this computer's for flow's own, else the project's."""
-    return HOME / "translations" if flow_file(doc) else Path(root) / "flow" / "translations"
+    return flowhome.TRANSLATIONS if flow_file(doc) else Path(root) / IN_PROJECT
 
 
 def target(root, doc, lang):
@@ -205,8 +196,13 @@ def languages(root, doc):
 
 def langs_at(root, doc, v):
     """The languages a project document had a translation in, in version v of the project."""
-    pre = "flow/translations/"
-    return sorted({p[len(pre):].split("/", 1)[0] for p in documents.paths_at(root, v, pre) if p.split("/", 3)[3:] == [rel(doc)]})
+    pre = IN_PROJECT + "/"
+    return sorted({p[len(pre):].split("/", 1)[0] for p in docversions.paths_at(root, v, pre) if p.split("/", 3)[3:] == [rel(doc)]})
+
+
+def at(root, doc, lang, v):
+    """The translation as it was in version v of the project, None when it had none."""
+    return docversions.at(root, f"{IN_PROJECT}/{lang}/{rel(doc)}", v)
 
 
 def read(root, doc, lang):
@@ -246,58 +242,30 @@ def adopt(folder):
     return n
 
 
-def delivered():
-    """Every installed copy of flow an AI reads: ~/.flow3/plugin (the board, Codex's and Antigravity's skill links,
-    paid API runs) and Claude Code's own copy of the plugin (it reads its skills and hooks there). Never this
-    project's plugin/ folder: that holds the originals."""
-    out = [language.HOME / "plugin"]
-    try:
-        reg = json.loads((Path.home() / ".claude" / "plugins" / "installed_plugins.json").read_text())
-        out += [Path(i["installPath"]) for i in (reg.get("plugins") or {}).get("flow@flow3", []) if i.get("installPath")]
-    except (OSError, ValueError, TypeError, KeyError):
-        pass
-    return [p for p in dict.fromkeys(out) if (p / "RULES.md").is_file()]
-
-
 def render(lang=None):
-    """Put flow's files an AI reads (the rules page, the chat rules, the skills) in his language into every installed
-    copy, so what surrounds an AI is his language, whichever AI it is (not a reminder to write in it). A file with no
-    current translation stays in English; the English originals are kept in the copy's originals/ (the source of the
-    translations' fingerprints). Mechanical: copying files. Returns how many files are in his language."""
+    """What an AI reads of flow, put in his language into every installed copy (flowtexts.put) from the translations that
+    are current. Returns how many files are in his language."""
     lang = lang or language.language()
-    n = 0
-    for plugin in delivered():
-        for doc, rel in ai_files(flow_files()).items():
-            dest, orig = plugin / rel, plugin / ORIGINALS / rel
-            if not orig.is_file():
-                if not dest.is_file():
-                    continue
-                orig.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(dest, orig)
-            text = None
-            f = HOME / "translations" / lang / rel
-            if lang != PLUGIN_LANGUAGE and f.is_file() and record(HOME / "translations" / lang).get(rel) == fingerprint(orig):
-                text = f.read_text(encoding="utf-8")
-            want = text if text is not None else orig.read_text(encoding="utf-8")
-            n += text is not None
-            if dest.read_text(encoding="utf-8") != want:
-                dest.write_text(want, encoding="utf-8")
-    return n
+    folder = flowhome.TRANSLATIONS / lang
+
+    def text_of(rel, original):
+        f = folder / rel
+        good = lang != PLUGIN_LANGUAGE and f.is_file() and record(folder).get(rel) == fingerprint(original)
+        return f.read_text(encoding="utf-8") if good else None
+    return flowtexts.put(text_of)
 
 
 def todo(root, lang):
+    """Each line names the very file the stamp will be of: for flow's own, the installed one (flowtexts.plugin), never a newer
+    one in flow's own project, which no AI should follow before it is released."""
     out = []
     n = 0 if lang == language.DEFAULT_LANGUAGE else len(words.missing_words(lang))
     if n:
         out.append(f"board words: {n} missing (python3 translations.py words {lang}; write ~/.flow3/words/{lang}.json)")
-    own = own_language(root)
-    flows = [i for i in flow_files() if i not in PLUGIN_DOCS] if lang != PLUGIN_LANGUAGE else []  # the skills
-    for i in [d["id"] for d in translatable(root) if own_of(root, d["id"]) != lang] + flows + (shown(root) if own != lang else []):
-        st = languages(root, i).get(lang)
-        if not st:
-            out.append(f"missing: {i} -> {target(root, i, lang)}")
-        elif st["stale"]:
-            out.append(f"stale: {i} -> {target(root, i, lang)}")
+    skills = [i for i in flow_files() if i not in PLUGIN_DOCS]
+    for i in [d["id"] for d in translatable(root)] + skills + shown(root):
+        if own_of(root, i) != lang and not current(root, i, lang):
+            out.append(f"{'stale' if lang in languages(root, i) else 'missing'}: {i}: {source(root, i)} -> {target(root, i, lang)}")
     return out
 
 
@@ -306,7 +274,7 @@ def project_root(arg):
     stops with a message: a wrong name once listed nothing and read as "nothing to translate"."""
     if (Path(arg) / "flow").is_dir():
         return str(Path(arg).resolve())
-    for p in flowhome.projects():
+    for p in projectlist.projects():
         if arg in (p.get("id"), p.get("name")):
             return p["path"]
     sys.exit(f"no such project: {arg} (give its folder, or its id on the board)")

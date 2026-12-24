@@ -15,12 +15,12 @@ import ais  # noqa: E402
 import store  # noqa: E402
 import tools  # noqa: E402
 from tools.base import Tool  # noqa: E402
-from flowhome import HOME  # noqa: E402
+import flowhome  # noqa: E402
 from msg import msg  # noqa: E402
 
 COMPACTIONS = 3   # compacted this often: the earliest of the chat survives only as a summary of a summary
 DAYS = 2          # open this long: the same, for a chat that is compacted rarely
-SEEN = HOME / "usage" / "length.json"   # can be read again from the records: lost_ok
+SEEN = flowhome.USAGE / "length.json"   # can be read again from the records: lost_ok
 
 
 def measure(tool, sid):
@@ -48,6 +48,8 @@ def measures(chats):
             got.append({"missing": True})
             continue
         was = files.get(str(f)) or {}
+        if was.get("counted", 1) != tool.LENGTH:  # counted another way than its plug counts now: from the start
+            was = {}
         try:
             m = tool.length(f, was)
         except OSError as e:
@@ -56,6 +58,7 @@ def measures(chats):
         if m is None:  # this tool's records do not say
             got.append(None)
             continue
+        m = {**m, "counted": tool.LENGTH}
         if m != was:
             new[str(f)] = m
         before = (m.get("compactions") or [[None, None]])[-1][1]
@@ -78,11 +81,12 @@ def measures(chats):
 def of_chat(chat, sess):
     """The judged length of the chat the status card names: a chat id its tool gave (Claude's hook passes it), or
     board:<entry> for the board's turn-by-turn chat with that entry (its id is in the project's session, sess)."""
-    if chat.startswith("board:"):
-        e = ais.entries().get(chat[6:])
+    ai = tools.board_ai(chat)
+    if ai:
+        e = ais.entries().get(ai)
         if not e:
             return judge({"missing": True})
-        return judge(measure(tools.of(e), sess.get(chat[6:] + "_sid")))
+        return judge(measure(tools.of(e), sess.get(ais.sid_key(ai))))
     tool = next((t for t in tools.ALL.values() if t.record(chat)), None)
     return judge(measure(tool, chat) if tool else {"missing": True})  # no tool has it (yet): never "does not say"
 

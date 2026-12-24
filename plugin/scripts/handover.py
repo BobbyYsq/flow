@@ -19,8 +19,10 @@ import ais  # noqa: E402
 import ais_models  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
-import flowhome  # noqa: E402
-from home import roles, session, session_update  # noqa: E402
+import projectlist  # noqa: E402
+import tools  # noqa: E402
+from home import roles  # noqa: E402
+from sessions import session, session_update  # noqa: E402
 
 
 def board_chat(pid):
@@ -28,7 +30,15 @@ def board_chat(pid):
     thread), and for an AI the board runs turn by turn the id its status card carries, board:<ai> (board/conversation.py
     puts that card before his words; only the board's chat gets it)."""
     ai = roles(pid)["developer"]
-    return {x for x in (session(pid).get(ai + "_sid"), "board:" + ai) if x}
+    return {x for x in (session(pid).get(ais.sid_key(ai)), tools.board_chat(ai)) if x}
+
+
+ASKED = ("handover_wanted", "handover_to", "handover_said")  # what session.json holds of a request: the chat that asked, to whom, his words
+
+
+def answered(pid):
+    """The request is over: carried out, or its chat is no longer the board's."""
+    session_update(pid, **dict.fromkeys(ASKED))
 
 
 def request(folder, chat, said, to=None, model=""):
@@ -37,7 +47,7 @@ def request(folder, chat, said, to=None, model=""):
               "working; when he agrees, run this again with --he-said and his words. He can also press Handover himself.")
         return 2
     here = Path(folder).expanduser().resolve()
-    p = flowhome.project_at(here)
+    p = projectlist.project_at(here)
     if not p:
         print(f"{here} is not on the board: there is no board chat to hand over. Tell him to open a new chat himself.")
         return 2
@@ -56,7 +66,7 @@ def request(folder, chat, said, to=None, model=""):
         if why:  # the same check as his choice in settings: an AI or model that cannot run here is never chosen
             print(f"{to}{' ' + model if model else ''} cannot be used here now: {why}. Tell him; nothing was requested.")
             return 2
-    session_update(p["id"], handover_wanted=chat, handover_said=said.strip(), handover_to={"ai": to, "model": model} if to is not None else None)
+    session_update(p["id"], **dict(zip(ASKED, (chat, {"ai": to, "model": model} if to is not None else None, said.strip()))))
     print("requested: the board hands over to a new chat when this turn is over (he sees it in the chat)"
           + (f", with {to}" + (f" ({model})" if model else "") + " as developer." if to is not None else "."))
     return 0

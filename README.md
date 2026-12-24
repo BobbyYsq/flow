@@ -6,7 +6,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 ## What it is
 
-- **At heart, a set of prompts**: one page of rules (every AI reads it when a chat opens) and 16 skills (plan, build to the plan, trial, check, hand back, fix, quick change, status… the AI opens the right one when the situation comes up).
+- **At heart, a set of prompts**: one page of rules (every AI reads it when a chat opens) and a set of skills (plan, build to the plan, test, check, hand back, fix, quick change, progress… the AI opens the right one when the situation comes up).
 - **Plus a web page, called the board**: on your phone or computer you see how far each piece of work has got, talk to the AI, and choose which AI to use.
 - **The project's memory lives in the project's `flow/` folder**: your decisions, how-we-build, lessons, and a record of every task. Switch AI, switch chat, switch computer: work continues from these files, not from chat history.
 
@@ -46,13 +46,13 @@ Your project files are then on that server. If you don't want them on someone el
 - **Choosing AIs and models**: in project settings, choose one AI for building and one for checking, and which model each uses (leave blank for that provider's default). Checking is best done by a different provider from building.
 - **Progress**: the overview page has a progress bar and every step for each task; you can also just ask "progress".
 - **Rolling back**: say "undo that last change" or "roll back to 3.6.0", and the AI reverses the changes since then, adds a line to the version history; the rollback itself can be rolled back too.
-- **Backup** (optional): "Backup" in the project's settings takes a folder (a portable drive, say) or a private repository at GitHub, GitLab or Gitee, and every save is copied there. Nothing is pushed to a public repository.
+- **Backup** (optional): "Backup" in the project's settings takes a folder (a portable drive, say) or a private repository at GitHub, GitLab or Gitee, and each time the AI finishes a part and merges it into the main line, one more copy is saved there. Nothing is pushed to a public repository.
 - **Quota**: the rings on the board show how much of each provider you've used; when one gets close to the limit, the AI stops and tells you, and you decide whether to switch.
-- **Feedback**: "Feedback" in the board's settings sends a line to flow's makers. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
+- **Feedback**: "Feedback" in the board's settings sends a line to flow's maker; you can also email flow.feedback@outlook.com. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
 
 ## For people who want to change flow
 
 - The plugin itself: `plugin/` (rules page `plugin/RULES.md`, skills `plugin/skills/`, board `plugin/board/`, AI list `plugin/ais.json`).
 - Every program and skill says at its top what it is for and why it is that way; to add an AI tool, see `plugin/scripts/tools/base.py`.
 - License: Apache-2.0 (`LICENSE`); other people's work it uses is listed in `NOTICE`.
-- Uninstall: board settings → "Uninstall flow". When the board does not open, run `python3 ~/.flow3/plugin/install.py remove all` (Windows PowerShell: `python3 "$HOME\.flow3\plugin\install.py" remove all`); without `all` your settings and keys are kept. Projects are never touched.
+- Uninstall: board settings → "Uninstall flow". When the board does not open, run `python3 ~/.flow3/plugin/install.py remove` (Windows PowerShell: `python3 "$HOME\.flow3\plugin\install.py" remove`), which keeps your settings and keys; add ` all` at the end to delete those too. Projects are never touched.

@@ -1,15 +1,18 @@
 """A read-only run of one of his paid-API entries, for the checker role (and a probe from the settings page):
-python3 apirun.py <entry id> [--model <model> | -m <model>] [--effort <e> | -c model_reasoning_effort=<e>] <dir> <prompt>;
-no model: the entry's own, else the vendor's default; no effort: the vendor's default.
+python3 apirun.py <entry id> [model words] [effort words] <dir> <prompt>, the words as the entry's program takes them
+(its model_arg and effort_arg: --model <model>, --effort <e>, …); no model: the entry's own, else the vendor's default; no effort: the vendor's default.
 python3 apirun.py --open <entry id> [model] [effort] <chat id>: that chat in his terminal (see open_chat).
 Prints the answer. The key comes from his file and is never in the command text; his subscription logins are taken
-out, so this spends only the API's money; refused before it starts when today's use reached the limit he set."""
+out, so this spends only the API's money; refused before it starts when today's use reached the limit he set. What it
+uses is counted as its output says it, and when it is stopped halfway from the program's own record."""
 import json
 import os
 import re
+import signal
 import subprocess
-import time
 import sys
+import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ais  # noqa: E402
@@ -31,23 +34,43 @@ def main(eid, root, prompt, chosen="", effort=""):
     tool = tools.of(entry)
     chosen, effort = ais_models.pick("api:" + eid, chosen, effort if effort in entry.get("efforts", []) else "")
     fill = {"{model}": ais.model_words(entry, chosen), "{effort}": ais.effort_words(entry, effort)}
-    cmd = tool.ask_cmd(ais.address(e), fill["{model}"] + fill["{effort}"], prompt)
-    r = subprocess.run(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    text, used, mem = r.stdout, 0, {}
-    for line in r.stdout.splitlines():
+    cmd = tool.ask_cmd(ais.address(e), [*tool.READ_ONLY, *fill["{model}"], *fill["{effort}"]], prompt)
+    raw, text, sid, used, told, mem, since = [], "", "", 0, False, {}, time.time()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # whoever asked gave up: what was used is still counted, below
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as notes:
+        child = subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=notes, encoding="utf-8", errors="replace")
         try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(ev, dict):
-            continue
-        for f in tool.read(ev, mem):
-            text, used = f.get("say") or f.get("failed") or text, used + f.get("used", 0)
-    ais_usage.add_usage(eid, used)
-    print(ais.redact(text).strip())  # a vendor may echo his key in an error
-    if r.returncode:
-        print(ais.redact(r.stderr)[-1500:], file=sys.stderr)
-    return r.returncode
+            for line in child.stdout:
+                raw.append(line)
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                for f in tool.read(ev, mem) if isinstance(ev, dict) else ():
+                    text, sid = f.get("say") or f.get("failed") or text, f.get("sid") or sid
+                    if f.get("used"):
+                        used += f["used"]
+                        ais_usage.add_usage(eid, f["used"])
+                    told = told or f.get("end") is not None
+            child.wait()
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+            rest = 0 if told and used else ais_usage.left_over(tool, sid, 0, used, since)
+            ais_usage.add_usage(eid, rest or 0)
+        notes.seek(0)
+        said = notes.read()
+    if ais.metered(entry) and (rest is None or told and not used and not rest):
+        print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr)
+        return 4
+    print(ais.redact(text or "".join(raw)).strip())  # a vendor may echo his key in an error
+    if child.returncode:
+        print(ais.redact(said)[-1500:], file=sys.stderr)
+    return child.returncode
 
 
 def open_chat(eid, sid, chosen="", effort=""):
@@ -74,15 +97,17 @@ def open_chat(eid, sid, chosen="", effort=""):
         return 2
     cmd = tool.open_cmd(ais.address(e), fill["{model}"] + fill["{effort}"], sid)
     since = time.time()
-    counted = tool.spent(sid, since)
+    held = {sid: tool.spent(sid, since)}  # each chat this program was in, and what it held before: he can begin another there (/clear, /new)
+    counted, over = 0, None
     child = subprocess.Popen(cmd, env=env)
-    over = None
     while True:
         try:
             code = child.wait(timeout=5)
         except subprocess.TimeoutExpired:
             code = None
-        now = tool.spent(sid, since)
+        for s in tool.opened(child.pid, os.getcwd(), since) - set(held):
+            held[s] = 0 if (tool.began(s) or since) >= since - 1 else tool.spent(s, since)
+        now = sum(tool.spent(s, since) - was for s, was in held.items())
         ais_usage.add_usage(eid, max(0, now - counted))
         counted = max(counted, now)
         if code is not None:
@@ -101,25 +126,24 @@ def open_chat(eid, sid, chosen="", effort=""):
 
 
 def options(args):
-    """<entry id> [model words] [effort words] <dir> <prompt>, as ais_models.readonly fills them from the entry's model_arg and
-    effort_arg (--model M or -m M; --effort E or -c model_reasoning_effort=E): (eid, dir, prompt, model, effort), or None."""
+    """<entry id> [model words] [effort words] <dir> <prompt>, as ais_models.readonly fills them from the entry's own
+    model_arg and effort_arg, read back here by those same words, so no vendor's option is written in this file:
+    (eid, dir, prompt, model, effort), or None."""
     if len(args) < 3:
         return None
-    eid, rest, model, effort = args[0], args[1:-2], "", ""
+    eid, rest = args[0], args[1:-2]
+    entry, got = ais.entries().get("api:" + eid, {}), {"model": "", "effort": ""}
     while rest:
-        k = rest.pop(0)
-        v = rest.pop(0) if rest else ""
-        if k in ("--model", "-m"):
-            model = v
-        elif k == "--effort":
-            effort = v
-        elif k == "-c" and v.startswith("model_reasoning_effort="):
-            effort = v.split("=", 1)[1]
+        for k, form in (("model", entry.get("model_arg", [])), ("effort", entry.get("effort_arg", []))):
+            m = re.fullmatch(re.escape("\n".join(form)).replace(re.escape("{%s}" % k), "(.*)"), "\n".join(rest[:len(form)])) if form and len(rest) >= len(form) else None
+            if m:
+                got[k], rest = m.group(1), rest[len(form):]
+                break
         else:
             return None
-    if (model and not ais.MODEL_NAME.fullmatch(model)) or (effort and not re.fullmatch(r"[a-z]+", effort)):
+    if (got["model"] and not ais.MODEL_NAME.fullmatch(got["model"])) or (got["effort"] and not re.fullmatch(r"[a-z]+", got["effort"])):
         return None
-    return eid, args[-2], args[-1], model, effort
+    return eid, args[-2], args[-1], got["model"], got["effort"]
 
 
 if __name__ == "__main__":

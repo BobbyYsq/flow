@@ -6,13 +6,19 @@ A turn's output is read into facts, so no caller knows a tool's own event names.
   {"say": text}     what the AI said
   {"do": msg}       a step it took (a msg, shown in his language)
   {"failed": text}  the turn failed, in the tool's own words
-  {"used": tokens}  used since the last such fact
+  {"used": tokens}  used since the last such fact. His daily limit counts these. They are the vendor's own numbers, and
+                    vendors differ in whether what is read again from the cache is in them: Claude's (total below) leaves
+                    it out, Codex's and Grok's have it in, Copilot's is what it says it wrote. So a limit means something
+                    else per vendor; one more tool says here what its number holds. None: the output does not say, or in
+                    words not known here (tokens_of): the caller says so for a run paid by use, never counts it as 0
   {"end": tokens}   the turn is over, having used this many in all (None: not said, as when it failed)
 mem is a dict the caller keeps for one turn, gives back each time and can write down as JSON."""
 import calendar
 import json
 import os
 import re
+import signal
+import subprocess
 import time
 from pathlib import Path
 
@@ -28,6 +34,8 @@ class Tool:
     logins = ()          # the environment names a subscription login of his is kept in
     background = False   # it can keep a chat itself, in the background (the methods below that say so); else the board runs each turn
     once = {}            # more environment for one short trial question: a refusal is said soon, not retried for minutes
+    READ_ONLY = ()       # the words that keep a run from writing (a checker), for his subscription (ais.json {read_only}) and a paid key (apirun puts them in ask_cmd's words). Every tool writes its own: without them no entry of it, on a login or a key, is read (ais.entries)
+    OPEN = ()            # the words that open a chat again in a terminal, its id after them ({open}, open_cmd)
     no_open = None       # why a chat on a paid key cannot be opened in a terminal (msg); None: it can
 
     def read(self, ev, mem):
@@ -82,7 +90,7 @@ class Tool:
         return ""
 
     def record(self, sid):
-        """The chat's record file; None when there is none."""
+        """The chat's record file (a Path); None when there is none."""
         return None
 
     def ran_with(self, sid):
@@ -93,6 +101,12 @@ class Tool:
         """One line of a chat's record as facts, as read() gives them, and his own words: {"his": text}, with "command"
         (「/plan」) when he typed a command and text is what came after it."""
         return []
+
+    def recorded_at(self, ev):
+        """When that line was written, in seconds; None when it does not say."""
+        return utc(ev.get("timestamp"))
+
+    LENGTH = 1  # which way of counting length() uses: raise it whenever length() counts differently or gives a new number, and every record is read again from its start
 
     # every chat's record:
 
@@ -109,7 +123,7 @@ class Tool:
         """How long a chat is, from its record file f, read on from where `seen` stopped (seen: what this gave last time
         for the same file, or {}): {pos, now (tokens it holds now; None: no answer yet), full (how much it holds at most:
         where Claude compacted it last, Codex's context window; None: not known yet), compactions [[time, before,
-        after]], started, model}. None: this tool's records do not say. OSError: the record cannot be read."""
+        after]], started, model}. Changed what it counts? Raise LENGTH. None: this tool's records do not say. OSError: the record cannot be read."""
         return None
 
     @staticmethod
@@ -131,8 +145,21 @@ class Tool:
         return None
 
     def spent(self, sid, since=0):
-        """Tokens a chat has used so far, its helpers' included, from the program's own records."""
-        return 0
+        """Tokens a chat has used so far, its helpers' included, from the program's own records. No default: a paid chat
+        open in a terminal is held to his daily limit by this number alone, so a tool that cannot count it must say so
+        in no_open (then none is opened); one that forgot fails here before it starts, never counts as 0. A paid run that
+        ended without saying what it used (stopped, failed) is counted by it too (ais_usage.left_over)."""
+        raise NotImplementedError(self.name)
+
+    def opened(self, pid, root, since):
+        """The ids of the chats a program in his terminal (its process pid, in this folder) has worked in since then: he can
+        begin a new one there (/clear, /new), and its use counts too. No default, as spent."""
+        raise NotImplementedError(self.name)
+
+    def began(self, sid):
+        """When a chat began, by its record, in seconds; None when there is no record or it does not say."""
+        f = self.record(sid)
+        return next((t for t in map(self.recorded_at, json_lines(f)) if t), None) if f else None
 
     def models(self, said, levels):
         """Its models_cmd's output as [{id, efforts, def}] (here: one model a line); levels: the efforts when a model
@@ -142,8 +169,10 @@ class Tool:
 
     # with a paid key instead of his subscription (url: where the requests go):
 
-    def paid_entry(self, url):
-        """The parts of an AI entry that run a chat with a paid key: chat_new, chat_resume, events, model_arg, …"""
+    def paid_entry(self, url, own):
+        """The parts of an AI entry that run a chat with a paid key: chat_new, chat_resume, events, model_arg, … own: the
+        same program's entry on his subscription (ais.json); made from its commands wherever the program is started the
+        same way, so an option changed there changes here."""
         return {}
 
     def paid_env(self, url, key, model, window=0):
@@ -151,7 +180,8 @@ class Tool:
         return {}
 
     def ask_cmd(self, url, words, prompt):
-        """The command of one read-only question; words: the chosen model's and effort's."""
+        """The command of one question; words: what keeps it from writing (READ_ONLY) and the chosen model's and effort's, put
+        in by the caller (apirun), so a tool cannot forget them."""
         return []
 
     def open_cmd(self, url, words, sid):
@@ -160,13 +190,49 @@ class Tool:
 
 
 def tokens_of(usage):
-    """Total tokens in a usage object of any of the tools."""
-    if not isinstance(usage, dict):
+    """Total tokens in a usage object of any of the tools; 0 for none given; None when it holds something but no name known
+    here: another tool's or a new version's words, which must never read as "used nothing" (his daily limit)."""
+    if not isinstance(usage, dict) or not usage:
         return 0
     if usage.get("total_tokens"):
         return int(usage["total_tokens"])
-    return sum(int(v) for k, v in usage.items() if re.fullmatch(r"(input|output|cache_creation_input|thinking)_tokens", k)
-               and isinstance(v, (int, float)))
+    known = [v for k, v in usage.items() if re.fullmatch(r"(input|output|cache_creation_input|thinking|total)_tokens", k)]
+    return sum(int(v) for v in known if isinstance(v, (int, float))) if known else None
+
+
+SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN", re.I)
+
+
+def without_keys(env, keep=()):
+    """An environment without his paid keys: no name with KEY, SECRET or TOKEN but those to keep. The one rule; ais.ai_env
+    puts it on what flow starts, a tool on its own program."""
+    return {k: v for k, v in env.items() if not SECRET_NAME.search(k) or k in keep}
+
+
+def end_group(pid, wait=10):
+    """End a process flow started in a group of its own (start_new_session) and everything it started; one that has not let
+    go after `wait` seconds is ended by force. The time is for a paid run to count what it used (apirun)."""
+    if os.name == "nt":  # no groups there: its tree
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        return
+    for how in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pid, how)
+        except OSError:
+            return
+        for _ in range(wait * 10):
+            try:
+                os.killpg(pid, 0)
+                gone = False
+            except OSError:
+                gone = True
+            try:
+                let_go = os.waitpid(pid, os.WNOHANG)[0] == pid  # until then an ended one stays listed as if it ran
+            except OSError:  # not a child of this process (a board started again), or already waited for
+                let_go = True
+            if gone and let_go:
+                return
+            time.sleep(0.1)
 
 
 def window(used, resets):

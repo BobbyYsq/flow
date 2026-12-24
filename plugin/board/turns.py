@@ -1,6 +1,6 @@
-"""A turn the board runs as its own process (Codex, Antigravity, and every paid API key: those run through Claude Code,
-Codex or Antigravity as their format says, each read by its
-tool, scripts/tools): the board started the process, so the board owns its facts —
+"""A turn the board runs as its own process: every entry without `background` in ais.json (Codex, Antigravity, Copilot,
+Grok) and every paid API key (run through Claude Code, Codex or Antigravity as its format says), each read by its
+tool, scripts/tools: the board started the process, so the board owns its facts —
 which process, how far its output was read, whether he asked it to stop. Only this module writes them (memory, plus
 chats/<project>/turn.json so a restarted board reads on from the output file). A background chat is not a turn
 here: its program keeps it and is asked about it each time (scripts/tools).
@@ -9,20 +9,20 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import threading
 import time
 
 import flowfiles  # noqa: E402  (server.py put plugin/scripts on the path)
-from chatlog import STOPPED, log_append  # noqa: E402
+from chatlog import STOPPED, log_append, log_end  # noqa: E402
 from msg import msg  # noqa: E402
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
-import flowhome  # noqa: E402
+import projectlist  # noqa: E402
 import store  # noqa: E402
 import tools  # noqa: E402
-from home import ai_env, chat_dir, session_update  # noqa: E402
+from flowhome import chat_dir  # noqa: E402
+from sessions import session, session_update  # noqa: E402
 
 LOCK = threading.Lock()
 LIVE = {}      # project id -> {"ai", "pid", "pos", "stop"}
@@ -40,37 +40,59 @@ def running(pid):
         return pid in LIVE
 
 
-def start(pid, root, ai, cmd, events, first=None):
+def no_program(cmd):
+    """Said wherever a turn cannot start because its AI's program is not on this computer."""
+    return msg("这台电脑上找不到 {cmd}。先装好它（见 flow 的技术手册），再发。", cmd=cmd[0])
+
+
+def start(pid, root, ai, cmd, events, first=None, begun=lambda: None):
     """Start the process. Its output goes to a file in the chat folder, never to this server's pipes, so restarting
     the board (an update) never cuts a running AI off: a new board reads on from the file. first: his words for an AI
     that takes them on its input (stream_input): written there, and the input kept open for interject until the
-    turn's result. The caller made sure the project is free (module conversation, under its lock)."""
+    turn's result. begun: called once the process runs, before any of its output is read. None when it runs; else why it
+    did not start (a msg; nothing was written, begun was not called). The caller made sure the project is free (module
+    conversation, under its lock)."""
     exe = shutil.which(cmd[0])
     if not exe:
-        log_append(pid, {"who": "error", **msg("这台电脑上找不到 {cmd}。", cmd=cmd[0])})
-        log_append(pid, {"who": "end"})
-        return
-    d = chat_dir(pid)
+        return no_program(cmd)
+    d, since = chat_dir(pid), time.time()
+    sid = session(pid).get(ais.sid_key(ai)) or ""
+    before = ais_usage.before(tools.reading(events), sid, since) if ai.startswith("api:") else 0
     try:
         with open(d / "out.jsonl", "w") as out, open(d / "err.txt", "w") as err:
             proc = subprocess.Popen([exe] + cmd[1:], cwd=root, stdout=out, stderr=err,
                                     stdin=subprocess.DEVNULL if first is None else subprocess.PIPE,
-                                    start_new_session=True, env=ai_env(pid, ai))
+                                    start_new_session=True, env=ais.ai_env(ai))
             if first is not None:
                 proc.stdin.write(tools.reading(events).input_line(first))
                 proc.stdin.flush()
     except OSError as e:
-        log_append(pid, {"who": "error", **msg("启动 {ai} 失败：{e}", ai=ai, e=e)})
-        log_append(pid, {"who": "end"})
-        return
+        return msg("启动 {ai} 失败：{e}", ai=ai, e=e)
     CHILDREN[proc.pid] = proc
-    t = {"ai": ai, "pid": proc.pid, "pos": 0, "stop": False, "events": events}
+    t = {"ai": ai, "pid": proc.pid, "pos": 0, "stop": False, "events": events, "sid": sid, "before": before, "used": 0, "since": since}
     with LOCK:
         LIVE[pid] = t
         if first is not None:
             INPUT[pid] = proc.stdin
         _save(pid, t)
+    try:
+        begun()
+    except BaseException:  # never an AI at work that no page shows
+        _over(pid, t)
+        raise
     threading.Thread(target=tail, args=(pid,), daemon=True).start()
+
+
+def _over(pid, t):
+    """The turn is over: its process (still there when reading it broke down) ended, its place free."""
+    close_input(pid)
+    if alive(t["pid"]):
+        tools.base.end_group(t["pid"])
+    CHILDREN.pop(t["pid"], None)
+    _settle(pid, t)  # before its place is free: the next turn writes in the same record
+    with LOCK:
+        LIVE.pop(pid, None)
+        store.remove(chat_dir(pid) / "turn.json")
 
 
 def takes_words(pid):
@@ -115,13 +137,7 @@ def stop(pid):
         t["stop"] = True
         _save(pid, t)
         ospid = t["pid"]
-    try:
-        os.killpg(ospid, signal.SIGTERM)  # its whole group; Windows has no groups (AttributeError) and stops the one
-    except (OSError, AttributeError):
-        try:
-            os.kill(ospid, signal.SIGTERM)
-        except OSError:
-            pass
+    threading.Thread(target=tools.base.end_group, args=(ospid,), daemon=True).start()  # its whole group; tail sees it end
     return True
 
 
@@ -170,7 +186,7 @@ def apply(pid, ai, facts):
         close_input(pid)  # words sent from now on wait for the next turn
     for f in facts:
         if "sid" in f:
-            session_update(pid, **{f"{ai}_sid": f["sid"]})
+            session_update(pid, **{ais.sid_key(ai): f["sid"]})
         elif "say" in f:
             log_append(pid, {"who": "ai", "text": f["say"]})
         elif "do" in f:
@@ -178,11 +194,12 @@ def apply(pid, ai, facts):
         elif "failed" in f:
             log_append(pid, {"who": "error", **explain(f["failed"], ai)})
         elif "used" in f:
-            count(ai, f["used"])  # as it goes: his limit knows the turn's use before it ends
+            if f["used"] is not None:  # not said: tail counts what is missing
+                count(ai, f["used"])  # as it goes: his limit knows the turn's use before it ends
         elif "end" in f:
             if f["end"] is not None:
                 count(ai, 0, turn=f["end"])
-            log_append(pid, {"who": "end"})
+            log_end(pid)
     return ended
 
 
@@ -195,6 +212,7 @@ def tail(pid):
     d = chat_dir(pid)
     try:
         ended, pos, buf, mem, tool = False, turn.get("pos", 0), b"", turn.get("mem") or {}, tools.reading(turn["events"])
+        turn = {"sid": "", "before": 0, "used": 0, "since": 0, "told": False, **turn}  # a turn an older board began has not all of them
         while True:
             done = not alive(turn["pid"])
             with open(d / "out.jsonl", "rb") as f:
@@ -208,16 +226,20 @@ def tail(pid):
                     ev = json.loads(line)
                 except ValueError:
                     continue
-                ended = apply(pid, turn["ai"], tool.read(ev, mem)) or ended
+                facts = tool.read(ev, mem) if isinstance(ev, dict) else []
+                for x in facts:
+                    turn["sid"], turn["used"] = x.get("sid") or turn["sid"], turn["used"] + (x.get("used") or 0)
+                    turn["told"] = turn["told"] or x.get("end") is not None
+                ended = apply(pid, turn["ai"], facts) or ended
             with LOCK:
                 t = LIVE.get(pid)
                 if t is not None and t["pos"] != pos - len(buf):
-                    t["pos"], t["mem"] = pos - len(buf), mem  # together: a restarted board reads on and counts nothing twice
+                    t.update({k: turn[k] for k in ("sid", "used", "told")}, pos=pos - len(buf), mem=mem)  # together: a restarted board reads on and counts nothing twice
                     _save(pid, t)
             if done:
                 break
             time.sleep(0.3)
-        proc = CHILDREN.pop(turn["pid"], None)
+        proc = CHILDREN.get(turn["pid"])
         code = proc.returncode if proc is not None else None
         if not ended:
             err = flowfiles.read(d / "err.txt").strip()
@@ -225,23 +247,32 @@ def tail(pid):
                 stopped = (LIVE.get(pid) or {}).get("stop")
             if stopped:
                 log_append(pid, dict(STOPPED))
-            else:
-                log_append(pid, {"who": "error", **explain(err, turn["ai"], code)})
-            log_append(pid, {"who": "end"})
-    except Exception as e:  # whatever goes wrong reading it, the turn ends visibly, never silently (decision 30)
-        log_append(pid, {"who": "error", **msg("看板没读懂 {ai} 这一轮的输出：{e}", ai=turn.get("ai"), e=repr(e)[:500])})
-        log_append(pid, {"who": "end"})
+            log_end(pid, None if stopped else explain(err, turn["ai"], code))
+    except Exception as e:  # whatever goes wrong reading it, the turn ends visibly, never silently (decision 30), and so does the AI: two would change one folder
+        if alive(turn["pid"]):
+            tools.base.end_group(turn["pid"])
+        log_end(pid, msg("看板没读懂 {ai} 这一轮的输出：{e}", ai=turn.get("ai"), e=repr(e)[:500]))
     finally:
-        close_input(pid)
-        with LOCK:
-            LIVE.pop(pid, None)
-            store.remove(chat_dir(pid) / "turn.json")
+        _over(pid, turn)
+
+
+def _settle(pid, turn):
+    """A turn on a paid key that ended without saying what it used (stopped, failed, unread): counted from the program's own
+    record, or he is told it could not be."""
+    if not turn["ai"].startswith("api:") or turn.get("told") and turn.get("used"):
+        return
+    rest = ais_usage.left_over(tools.reading(turn["events"]), turn.get("sid"), turn.get("before", 0), turn.get("used", 0), turn.get("since", 0))
+    entry = ais.entries().get(turn["ai"])
+    if rest:
+        count(turn["ai"], rest)
+    elif ais.metered(entry) and (rest is None or turn.get("told")):
+        log_append(pid, {"who": "error", **ais_usage.uncounted(entry["name"])})
 
 
 def resume_all():
     """At board start: read on the turns that were running when the board last stopped. A turn file it cannot read
     (not as start() writes it) is dropped, never guessed at."""
-    for pid in flowhome.ids():
+    for pid in projectlist.ids():
         f = chat_dir(pid) / "turn.json"
         t = store.load(f, lost_ok=True)
         if not t:

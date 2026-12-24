@@ -1,13 +1,13 @@
 """What the chat page shows: the board's own notes (chats/<project>/log.jsonl) and a background chat's record file
 (read by its tool, scripts/tools) turned into page lines. Reads and converts only: which chat, and from where in
 it, are given by the caller (module conversation); the only thing written is a line appended to the notes."""
-import calendar
 import json
 import threading
 import time
 from pathlib import Path
 
-from home import background_chat, chat_dir  # noqa: E402  (server.py put plugin/scripts on the path)
+from flowhome import chat_dir  # noqa: E402  (server.py put plugin/scripts on the path)
+from sessions import background_chat  # noqa: E402  (server.py put plugin/scripts on the path)
 from msg import msg
 
 LOCK = threading.Lock()  # appending to a chat log
@@ -47,6 +47,14 @@ def log_len(pid):
         return sum(1 for _ in f)
 
 
+def log_end(pid, why=None):
+    """A turn is over: the line every turn ends with, so the page folds its steps; why: what went wrong (a msg), before
+    it. Whatever ends a turn, or keeps one from starting, comes here."""
+    if why:
+        log_append(pid, {"who": "error", **why})
+    log_append(pid, {"who": "end"})
+
+
 def log_unsent(pid, why):
     """Why his words did not go (a msg). What waits in the queue is tried every minute: the same reason right after itself
     is not written again."""
@@ -61,6 +69,9 @@ HANDOVER = ("（这个项目交接给了你：上一个对话结束了，或负�
             "flow/decisions.md 和 flow/tasks 里没做完的任务文件，按技能 next 接手，告诉负责人接着做什么；没有没做完的任务就说一句。）\n\n")
 
 
+HANDOVERS = ("（这个项目交接给了你：", "（他把这个项目换给你接着做")  # not shown to him: how HANDOVER began in every version so far
+
+
 BOARD_MARK = "(sent by the board)"  # not shown to him
 ATTACHED = "[attached file] "  # not shown to him: one line per file he attached, after his words (module conversation)
 
@@ -73,16 +84,24 @@ def split_files(text):
     return "\n".join(lines).strip(), files
 
 
+def his_words(text):
+    """A message as he said it: (his words, the stored names of what he attached); None when the board sent it itself (a
+    handover's /next, 「换并全部翻译」's /language: they end with its mark). Without the HANDOVER before it (records keep
+    the wording of their day: when HANDOVER's first words change, the old ones stay in HANDOVERS). The one answer to which
+    words are his: the page and the chat list's names."""
+    text = (text.split("\n\n", 1)[-1] if text.startswith(HANDOVERS) else text).strip()
+    return None if text.endswith(BOARD_MARK) else split_files(text)
+
+
 def record_entries(facts):
-    """What one line of a background chat's record says (Tool.recorded) → what the page shows. The board's own commands
-    (a handover's /next, 「换并全部翻译」's /language) end with the board's own exact mark and are not his."""
+    """What one line of a background chat's record says (Tool.recorded) → what the page shows. What the board sent itself is not his (his_words)."""
     out = []
     for f in facts:
         if "his" in f:
-            text = f["his"].removeprefix(HANDOVER).strip()
-            if "command" in f and text.endswith(BOARD_MARK):
+            said = his_words(f["his"])
+            if not said:
                 continue
-            words, files = split_files(text)
+            words, files = said
             text = f"{f.get('command', '')} {words}".strip()
             if text or files:
                 out.append({"who": "him", "text": text, "files": files})
@@ -113,8 +132,8 @@ def read_lines(path, pos):
 def chat_entries(pid, cursor, conv):
     """What the page shows since cursor "<log lines>.<record bytes>.<chat id>.<conversation>": the board's own notes
     (log.jsonl) and, for a background chat, its record file read and converted now (no copy is kept).
-    conv: the project's conversation (home.session): "conversation" (its number), its
-    background chat (home.background_chat) and where in that chat's record the board starts showing (<entry>_from). A new conversation starts an empty screen: a cursor from the old one gets
+    conv: the project's conversation (sessions.session): "conversation" (its number), its
+    background chat (sessions.background_chat) and where in that chat's record the board starts showing (<entry>_from). A new conversation starts an empty screen: a cursor from the old one gets
     everything anew, reset=True."""
     try:
         n, pos, who, old = (cursor.split(".") + ["", "", "", ""])[:4]
@@ -135,9 +154,8 @@ def chat_entries(pid, cursor, conv):
             pos = start
         lines, pos = read_lines(f, max(pos, start))
         for ev in lines:
-            t = ev.get("timestamp")
             for e in record_entries(tool.recorded(ev)):
-                e["t"] = calendar.timegm(time.strptime(t[:19], "%Y-%m-%dT%H:%M:%S")) if t else time.time()
+                e["t"] = tool.recorded_at(ev) or time.time()
                 entries.append(e)
         entries.sort(key=lambda e: e.get("t", 0))
     return entries, f"{n}.{pos}.{sid[:8] if f else ''}.{cur}", reset

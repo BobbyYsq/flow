@@ -1,5 +1,5 @@
 """The chats of one project, for every AI alike: read from each program's own records (the facts: a list of its own misses chats, the records do not), never
-from a list the board keeps of "its" chats. What the records cannot say the board notes in chat-notes.json (home):
+from a list the board keeps of "its" chats. What the records cannot say the board notes in chat-notes.json (sessions.py):
 which entry ran a chat (subscription or which paid key), his name for it, hidden or not, the tasks it worked on.
 
 A chat's name says what it did, as in any chat app's history: his name for it, else the task it worked on (a task
@@ -8,9 +8,8 @@ thread name), else his first words. The board's own label for the chats it opens
 the role, the same for all of them, so it is never a name.
 
 Records: Claude ~/.claude/projects/<folder>/<id>.jsonl (its background chats, his terminal chats and the board's
-paid turns alike), Codex ~/.codex/sessions/**/rollout-*.jsonl, Antigravity ~/.gemini/antigravity-cli/conversations
-(not read yet: its records are seen only after he logs in; until then its chats are not listed, and the capability
-table says so). A checker's or helper's chat is left out by its record's own mark: Claude's permission mode "plan",
+paid turns alike), Codex ~/.codex/sessions/**/rollout-*.jsonl, Antigravity, Copilot and Grok:
+not read yet, their chats are not listed (the capability table says so). A checker's or helper's chat is left out by its record's own mark: Claude's permission mode "plan",
 Codex's read-only sandbox (rules: a checker only reads)."""
 import os
 import re
@@ -18,11 +17,14 @@ from pathlib import Path
 
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
 import ais_models  # noqa: E402
+import cardtext  # noqa: E402
 import chatlength  # noqa: E402
+import flowfiles  # noqa: E402
 import tools  # noqa: E402
 import words  # noqa: E402
-from chatlog import HANDOVER  # noqa: E402
-from home import chat_notes, efforts, models, note_chat, project, roles, session  # noqa: E402
+from chatlog import his_words  # noqa: E402
+from home import efforts, models, project, roles  # noqa: E402
+from sessions import chat_notes, note_chat, session  # noqa: E402
 
 READ = 300  # the newest record files read per program; a summary is kept while its file is unchanged
 SEEN = {}  # record file -> (mtime, size, summary)
@@ -30,18 +32,13 @@ SEEN = {}  # record file -> (mtime, size, summary)
 
 def _words(text):
     """His words from a turn's first message: the board's turns carry the status card first, then his words."""
-    if text.startswith("[flow status card]"):
-        text = text.split("\n\n", 1)[-1]
-    text = text.removeprefix(HANDOVER)
-    text = text.strip()
+    text = (his_words(cardtext.split(text)[1]) or ("", []))[0]
     return "" if text.startswith(("#", "<")) else " ".join(text.split())[:40]
 
 
 def _board(text):
-    """The entry a board turn ran with, as the board itself wrote it in the status card before his words ("This chat:
-    board:<entry>": the card the board puts first for an AI it runs turn by turn, every paid key among them); "" if not."""
-    m = re.search(r"^This chat: board:(\S+)", text, re.M) if text.startswith("[flow status card]") else None
-    return m.group(1) if m else ""
+    """The entry a board turn ran with, from the status card the board put before his words; "" if not."""
+    return tools.board_ai(cardtext.chat(cardtext.split(text)[0]))
 
 
 def _summary(f, read):
@@ -63,28 +60,21 @@ def _summary(f, read):
     return s
 
 
-def task_chats(here):
-    """chat id -> the titles of the tasks whose header names it now (`chat: <id> ...`), the task file changed last
-    at the end: read from the project's task files, an exact id, nothing guessed."""
+def task_chats(here, sess):
+    """chat id -> the titles of the tasks whose header names it now (`chat: <id> ...`; board:<entry> is the board's chat
+    with that entry, whose id the project's session has), the task file changed last at the end: nothing guessed."""
     out = {}
-    files = []
-    for f in Path(here, "flow", "tasks").glob("*.md"):
-        try:
-            files.append((f.stat().st_mtime, f.read_text(encoding="utf-8", errors="replace")[:3000]))
-        except OSError:  # removed while being read
-            continue
-    for _, head in sorted(files, key=lambda x: x[0]):
-        title = re.search(r"^# (.+)$", head, re.M)
-        chat = re.search(r"^chat:\s*([0-9a-f][0-9a-f-]{7,})", head, re.M)
-        if title and chat:
-            out.setdefault(chat.group(1), []).append(title.group(1).strip())
+    for t in sorted(flowfiles.tasks(here), key=lambda t: t["mtime"]):
+        sid = ais.chat_of(t["chat"], sess)
+        if sid:
+            out.setdefault(sid, []).append(t["title"])
     return out
 
 
-def worked_on(pid, here, notes):
+def worked_on(pid, here, notes, sess):
     """Note on each chat the tasks it worked on (the one changed last at the end, at most 3), so a chat keeps its name
     after its task moves to another chat; notes updated in place, written only when one changes."""
-    for sid, now in task_chats(here).items():
+    for sid, now in task_chats(here, sess).items():
         had = (notes.get(sid) or {}).get("tasks") or []
         tasks = ([t for t in had if t not in now] + now)[-3:]
         if tasks != had:
@@ -119,6 +109,12 @@ def tool_chats(tool, here):
     return [s for s in (_summary(f, read) for f in tool.chats(here)[:READ]) if s and _here(s["cwd"]) == here]
 
 
+def last_used(p):
+    """When any chat in this project's folder was last used (0: never), from the same records as chats()."""
+    here = _here(p["path"])
+    return max((c["last"] for t in tools.ALL.values() for c in tool_chats(t, here)), default=0)
+
+
 def attach(pid, entry_id, sid, rows=None):
     """The command that opens this chat in his terminal, the same place for every AI: a Claude background chat by its
     short id (claude attach), else the entry's resume_cmd with the chat's id, folder, model and effort."""
@@ -143,8 +139,8 @@ def known(sess):
     out = {}
     for d in [sess, *(sess.get("parked") or {}).values()]:
         for k, v in d.items():
-            if k.endswith("_sid") and isinstance(v, str) and v:
-                out[v] = k[:-4]
+            if k.endswith(ais.SID) and isinstance(v, str) and v:
+                out[v] = k.removesuffix(ais.SID)
     return out
 
 
@@ -191,11 +187,11 @@ def chats(pid, hidden=False, limit=20):
         return []
     here, sess = _here(p["path"]), session(pid)
     notes, was = chat_notes(pid), known(sess)
-    worked_on(pid, here, notes)
+    worked_on(pid, here, notes, sess)
     labels = re.compile("|".join(re.escape(f).replace(re.escape("{project}"), ".*") for f in words.every_form("flow·看板·{project}")))  # not shown to him
     rows = tools.running()
-    parked = {v for d in (sess.get("parked") or {}).values() for k, v in d.items() if k.endswith("_sid")}
-    now = {v for k, v in sess.items() if k.endswith("_sid") and k[:-4] == sess["ai"]}
+    parked = {v for d in (sess.get("parked") or {}).values() for k, v in d.items() if k.endswith(ais.SID)}
+    now = {sess.get(ais.sid_key(sess["ai"]))} - {None}
     out = []
     for c in [c for t in tools.ALL.values() for c in tool_chats(t, here)]:
         n = notes.get(c["id"]) or {}
@@ -223,7 +219,7 @@ def running(pid):
     ai = roles(pid)["developer"]
     entry = ais.entries().get(ai) or {}
     if entry.get("background"):
-        rec = tools.of(entry).ran_with(session(pid).get(f"{ai}_sid"))
+        rec = tools.of(entry).ran_with(session(pid).get(ais.sid_key(ai)))
         if rec[0]:
             return rec
     return ais_models.pick(ai, models(pid)["developer"], efforts(pid)["developer"])
@@ -232,7 +228,7 @@ def running(pid):
 def chat_key(pid):
     """Which of the project's chats is the developer's now: one chat per AI, and for an AI whose chat keeps the options
     it was started with (Claude: model and effort are fixed when it starts) one per model and effort too. Switching
-    the developer parks the chat of the old key and takes up the chat of the new one (module conversation). The one place the key is made: a parked chat is found under it as written."""
+    the developer parks the chat of the old key and takes up the chat of the new one (module board-switch). The one place the key is made: a parked chat is found under it as written."""
     ai = roles(pid)["developer"]
     if not ais.entries().get(ai, {}).get("background"):
         return ai

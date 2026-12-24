@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import threading
 import urllib.error
 import urllib.parse
@@ -11,15 +12,11 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-HOME = Path.home() / ".flow3"
+import tell
+from tell import HOME, ok
+
 os.environ["SSL_CERT_FILE"] = str(Path.home() / ".local/share/caddy/pki/authorities/local/root.crt")
-AT, bad, SEEN = "https://localhost", 0, {}
-
-
-def ok(what, good, more=""):
-    global bad
-    bad += not good
-    print("PASS" if good else "FAIL", what, "" if good else str(more)[:600], flush=True)
+AT, SEEN = "https://localhost", {}
 
 
 class Stay(urllib.request.HTTPRedirectHandler):
@@ -41,6 +38,20 @@ def ask(url, data=None, cookie="", origin=None, json=False):
     except urllib.error.HTTPError as e:
         r = e
     return r.status, r.headers.get("Location") or "", r.headers.get("Set-Cookie") or "", r.read().decode(errors="replace")
+
+
+def answers_again():
+    """The sign-in page is there at his address, within 20 seconds: a board just started again takes a moment. How long is printed."""
+    began = time.time()
+    while time.time() - began < 20:
+        try:
+            if ask(AT + "/")[:2] == (302, AT + "/login"):
+                print(f"answers again after {time.time() - began:.1f}s", flush=True)
+                return True
+        except OSError:
+            pass
+        time.sleep(0.2)
+    return False
 
 
 def sign_in(password, next_="", origin=AT):
@@ -68,6 +79,13 @@ if not m:  # what the web program itself said
     print(subprocess.run(["journalctl", "--user", "-u", "flow3-door.service", "-n", "60", "--no-pager"], capture_output=True, text=True).stdout)
     sys.exit(1)
 password, token = m[1], (HOME / "token").read_text().strip()
+subprocess.run(["sudo", "sh", "-c", "echo 127.0.0.1 door.flow-test.invalid >> /etc/hosts"], check=True)  # it points here, and no certificate can be had for it
+was = [(HOME / f).read_bytes() for f in ("login.json", "caddy/Caddyfile")]
+r = subprocess.run([*install, "public", "door.flow-test.invalid"], capture_output=True, text=True, encoding="utf-8")
+ok("another address that does not come up leaves this one and its password", r.returncode == 1 and was == [(HOME / f).read_bytes() for f in ("login.json", "caddy/Caddyfile")] and answers_again(), r.stdout + r.stderr)
+(HOME / "caddy" / "Caddyfile").write_text("# address: localhost\nlocalhost {\n\treverse_proxy 127.0.0.1:8872\n}\n# as an older flow wrote it\n")
+r = subprocess.run([*install], capture_output=True, text=True, encoding="utf-8")
+ok("an update writes the door's rules anew and it still answers", "as an older flow" not in (HOME / "caddy" / "Caddyfile").read_text() and answers_again(), r.stdout + r.stderr)
 ok("the password is kept only as a hash", password not in (HOME / "login.json").read_text())
 ok("without signing in: the sign-in page", ask(AT + "/")[:2] == (302, AT + "/login"), ask(AT + "/"))
 ok("the token does not open this door", ask(f"{AT}/?token={token}", cookie=f"flow3={token}")[0] == 302)
@@ -101,4 +119,4 @@ try:
     ok("closed again", False)
 except OSError:
     ok("closed again", True)
-sys.exit(bool(bad))
+tell.done()

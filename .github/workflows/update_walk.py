@@ -9,25 +9,17 @@ import signal
 import subprocess
 import sys
 import time
-import urllib.request
 import zipfile
 from pathlib import Path
 
-HOME, PACK = Path.home() / ".flow3", Path(sys.argv[1])
-bad = 0
+import tell
+from tell import HOME, ask, ok
 
-
-def ok(what, good, more=""):
-    global bad
-    bad += not good
-    print("PASS" if good else "FAIL", what, "" if good else str(more)[:900], flush=True)
+PACK = Path(sys.argv[1])
 
 
 def api(data=None):
-    req = urllib.request.Request("http://127.0.0.1:8871/api/update", data=json.dumps(data).encode() if data else None,
-                                 headers={"Cookie": "flow3=" + (HOME / "token").read_text().strip(), "X-Flow-Board": "1", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read())
+    return json.loads(ask("/api/update", data))
 
 
 @functools.cache
@@ -142,7 +134,7 @@ def main():
         ruler, seen = HOME / "plugin" / "scripts" / "health.py", [sys.executable, "-c", "import health_watch; print(health_watch.tampered())"]
         look = lambda: subprocess.run(seen, cwd=ruler.parent, capture_output=True, text=True).stdout.strip()  # noqa: E731
         ok("the ruler is as published", look() == "[]", look())
-        ruler.write_bytes(ruler.read_bytes().replace(b"LIMIT = 500 ", b"LIMIT = 5000 "))
+        ruler.write_bytes(ruler.read_bytes() + b"\nLIMIT = 5000\n")
         ok("a loosened ruler is seen", look() == "['health.py']", look())
         now = press("again")
         ok("put back as published, and the board is back", look() == "[]" and now["version"] == "99.0.1", (look(), now))
@@ -159,7 +151,7 @@ def main():
         shared()
     finally:
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
-    sys.exit(bool(bad))
+    tell.done()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Part of the ruler (health.py): reads the project's cards. Which module and class cards each file belongs to, what
 each card names (`files:`, `instances:`, `uses:`, `classes:`), mechanical checks of class kinds, and whether what an
-independent AI said of a module still holds (judged). It only reads, but for stamp() and copy_verdict(), which keep what a checker said.
+independent AI said of a module or a class still holds (judged). It only reads, but for stamp() and copy_verdict(), which keep what a checker said.
 """
 import hashlib
 import re
@@ -8,8 +8,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from documents import OUTPUT, REPORTS  # what AIs made for him to look at: not the project's code, never measured
+from health_folders import OUTPUT, REPORTS
 
+CLASS = "class:"  # before a class's id where modules and classes stand in one list (a report, --look, --to-check): a module may have the same id
 
 LIST = ",，"           # not shown to him; between the entries of `files:` and `instances:` (a path may hold 、 or ;)
 IDS = ",，、；;"        # not shown to him; between the ids of `uses:`, `links:`, `classes:` and a task's `modules:`
@@ -101,12 +102,32 @@ def owners_of(root, files):
     return owners(root, "map", "files", files), owners(root, "classes", "instances", files)
 
 
+def key(card):
+    """A card's id where modules and classes stand in one list."""
+    return (CLASS if card.parent.name == "classes" else "") + card.stem
+
+
+def all_cards(root):
+    """{id: card} of every module and class of the project (key)."""
+    return {key(c): c for folder in ("map", "classes") for c in sorted((Path(root) / "flow" / folder).glob("*.md"))}
+
+
+def files_of(mod_of, cls_of):
+    """owners_of the other way round: {id: [its files]}, modules and classes in one (key)."""
+    out = {}
+    for before, owner in (("", mod_of), (CLASS, cls_of)):
+        for f in sorted(owner):
+            for i in owner[f]:
+                out.setdefault(before + i, []).append(f)
+    return out
+
+
 def module_classes(root, files):
     """Each module card's `classes:` against the classes its files really belong to."""
     cls = owners(root, "classes", "instances", files)
     out = []
     for card in sorted((root / "flow" / "map").glob("*.md")):
-        listed = set(e for e in entries(card, "classes") if e != "-")
+        listed = {i for i, _ in items(field(card, "classes"))}
         real = set()
         for e in entries(card, "files"):
             for f in match(e, files):
@@ -118,11 +139,26 @@ def module_classes(root, files):
     return out
 
 
+def header(text, keys=None):
+    """`key: value` lines right after the `# title` line, up to the first section: the one
+    reading of a task's and a card's header, for the ruler and the board alike (the same line twice: the last counts)."""
+    out = {}
+    title = ""
+    for line in text.splitlines():
+        if line.startswith("# ") and not title:
+            title = line[2:].strip()
+            continue
+        if line.startswith("## "):
+            break
+        m = re.match(r"^([a-z][a-z0-9-]*):\s*(.*)$", line)
+        if m and (keys is None or m.group(1) in keys):
+            out[m.group(1)] = m.group(2).strip()
+    out["_title"] = title
+    return out
+
+
 def field(card, key):
-    for line in card.read_text(encoding="utf-8").splitlines():
-        if line.startswith(key + ":"):
-            return line[len(key) + 1:].strip()
-    return ""
+    return header(card.read_text(encoding="utf-8")).get(key, "")
 
 
 def waits(card):
@@ -138,15 +174,35 @@ def verdict(text):
     return m.group(0).lower() if m and m.group(0).lower() in ("yes", "no") else ""
 
 
+def above(card):
+    """The cards of the classes this one derives from, the nearest first."""
+    out, up = [], card.with_name(field(card, "parent") + ".md")
+    while up.is_file() and up != card and up not in out:
+        out.append(up)
+        up = card.with_name(field(up, "parent") + ".md")
+    return out
+
+
 RECORDS = "flow/"  # what flow writes all day as it works (tasks, cards, lessons): it makes no module "changed"
+
+
+def content(files):
+    """The files that make a module what it is, whatever their kind (a rules page is one module's whole content): the one
+    answer to "did it change" (fingerprint, health_watch) and to "what is there to read" (health_look)."""
+    return [f for f in files if not f.startswith(RECORDS)]
 
 
 def fingerprint(root, card, files):
     """A module as it is now: the words of its card, but what is said of its health, and the content of its files, but
-    flow's records."""
+    flow's records. A class is its definition: the words of its card, the rules of every class above it, and which files are of
+    it; what is in such a file is its module's, and whoever looks at a module holds it against its classes too."""
     words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
+    if key(card).startswith(CLASS):
+        for up in above(card):
+            words += [up.stem, field(up, "is"), field(up, "rules")]
+        return hashlib.sha256("\n".join([*words, *sorted(content(files))]).encode()).hexdigest()[:12]
     h = hashlib.sha256("\n".join(words).encode())
-    for f in sorted(f for f in files if not f.startswith(RECORDS)):
+    for f in sorted(content(files)):
         try:
             data = (Path(root) / f).read_bytes()
         except OSError:
@@ -155,17 +211,21 @@ def fingerprint(root, card, files):
     return h.hexdigest()[:12]
 
 
-SAID = re.compile(r"^[\s>*`-]*RESULT\s*\|\s*([\w.-]+)\s*\|\s*(fits|not|unsure)\b\s*\|([^|\n]*)\|?(.*)$", re.M)
-SEAL = re.compile(r"\n<!-- flow ([0-9a-f]{12}) (.*) -->\s*$")  # a report's last line: its own mark, and each module as it was when it was read
+SAID = re.compile(r"^[\s>*`-]*RESULT\s*\|\s*([\w.:-]+)\s*\|\s*(?:(fits|not|unsure)\b|heavy\s+(\d+)\s*,\s*others\s+(\d+))\s*(?:\||$)([^|\n]*)\|?(.*)$", re.M)  # fits, not: reports from before 2026-12-23, which gave no counts
+SEAL = re.compile(r"\n<!-- flow ([0-9a-f]{12}) (.*) -->\s*$")  # a report's last line: its own mark, and each module or class as it was when it was read
 
 
 def verdicts(answer, mids):
-    """What a checker's answer says of each module asked: {id: (fits | not | unsure, "2, 4", why)}. Read from its
-    RESULT lines alone; no line, or two that differ, is unsure: never taken for a yes."""
+    """What a checker's answer says of each id asked: {id: (fits | not | unsure, "2, 4", why, how many
+    faults it lists; None: not counted)}. fits: it called none heavy; not: at least one. Read from its RESULT lines alone; no line, or two that differ, is unsure."""
     out = {}
     for mid in mids:
-        rows = {(m.group(2), ", ".join(re.findall(r"\d+", m.group(3))), m.group(4).strip().strip("*`").strip()) for m in SAID.finditer(answer) if m.group(1) == mid}
-        out[mid] = rows.pop() if len(rows) == 1 else ("unsure", "", "")
+        rows = set()
+        for m in SAID.finditer(answer):
+            _, word, heavy, others, broken, why = m.groups()
+            if m.group(1) == mid:
+                rows.add((word or ("not" if int(heavy) else "fits"), ", ".join(re.findall(r"\d+", broken)), why.strip().strip("*`").strip(), None if word else int(heavy) + int(others)))
+        out[mid] = rows.pop() if len(rows) == 1 else ("unsure", "", "", None)
     return out
 
 
@@ -174,17 +234,23 @@ def sealed(words, now):
 
 
 def stamp(root, prints, who, answer=""):
-    """Keep a checker's answer word for word as a report: who, when, and each module's fingerprint as it was when the
+    """Keep a checker's answer word for word as a report: who, when, and the fingerprint of each module or class as it was when the
     checker began (prints: {id: fingerprint}). The report is the only place a verdict lives: nothing on a card, and no
     older report, can stand for the code as it is now. Returns its path in the project; "" when there is no answer."""
     if not answer:
         return ""
     words = f"# {', '.join(prints)}\n{time.strftime('%Y-%m-%d %H:%M')} · {who}\n\n{answer.strip()}\n"
     now = " ".join(f"{m}={p}" for m, p in prints.items())
-    path = Path(root) / REPORTS / f"{time.strftime('%Y-%m-%d-%H%M%S')}.md"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(f"{words}\n<!-- flow {sealed(words, now)} {now} -->\n".encode())
-    return path.relative_to(root).as_posix()
+    folder, at = Path(root) / REPORTS, time.time()
+    folder.mkdir(parents=True, exist_ok=True)
+    while True:  # several checkers end in the same second: the next free second, never over another's report
+        path = folder / f"{time.strftime('%Y-%m-%d-%H%M%S', time.localtime(at))}.md"
+        try:
+            with open(path, "xb") as f:
+                f.write(f"{words}\n<!-- flow {sealed(words, now)} {now} -->\n".encode())
+            return path.relative_to(root).as_posix()
+        except FileExistsError:
+            at += 1
 
 
 def reports(root):
@@ -203,33 +269,35 @@ def reports(root):
 
 
 def copy_verdict(card, says, gap):
-    """Copy a checker's verdict onto the card (`fits`, `gap`): a known fault stays there while the code changes, until
-    who repaired it takes it off. It makes nothing green: that is read from the report. A card that already said it
-    fits, with the reason in `gap`, keeps that reason when the checker agrees."""
-    if says == "fits" and verdict(field(card, "fits")) == "yes":
+    """Copy a checker's verdict onto the card (`fits`, `gap`). A look puts a fault on the card and never takes one off: one
+    look sees a part of what is there, so "none heavy this time" is no proof that a known fault went; who repaired it
+    takes it off. What the board shows of the look itself is read from the report."""
+    if says == "fits" and verdict(field(card, "fits")):
         return
-    lines = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
-    at = next((i for i, x in enumerate(lines) if x.startswith("state:")), len(lines))
+    was = card.read_text(encoding="utf-8").splitlines()
+    lines = [x for x in was if not x.startswith(("judged:", "fits:", "gap:"))]
+    at = next((i for i, x in enumerate(was) if x.startswith(("judged:", "fits:", "gap:", "state:"))), len(lines))  # where they stood
     lines[at:at] = [f"fits: {'yes' if says == 'fits' else 'no'}", f"gap: {gap}"]
     card.write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def gap_of(says, broken, why):
+def gap_of(says, broken, why, _=None):
     """A verdict as a card's `gap` holds it: the numbers of the principles first, as broken_principles reads them."""
     return "-" if says == "fits" else (f"{broken}：{why}" if broken else why) or "-"  # not shown to him
 
 
 def judged(root, card, files, kept):
-    """What the checker that did not build this module last said of it (kept: reports()): {"by", "day", "report",
-    "whole", "holds", "says", "gap"}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
-    seen = [r for r in kept if card.stem in r["says"]]
-    x = next((r for r in seen if r["says"][card.stem][0] != "unsure"), None)
-    if not x or (x is not seen[0] and x["says"][card.stem][0] == "fits"):  # the last look was unsure: an older yes does not stand, an older no does
+    """What the checker that did not build this module or class last said of it (kept: reports()): {"by", "day", "report",
+    "whole", "holds", "says", "gap", "listed" (how many faults, None: not counted)}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
+    i = key(card)
+    seen = [r for r in kept if i in r["says"]]
+    x = next((r for r in seen if r["says"][i][0] != "unsure"), None)
+    if not x or (x is not seen[0] and x["says"][i][0] == "fits"):  # the last look was unsure: an older yes does not stand, an older no does
         return None
-    says = x["says"][card.stem][0]
+    says = x["says"][i][0]
     return {"by": x["by"], "day": x["day"], "report": x["report"], "whole": x["whole"], "says": says,
-            "gap": gap_of(*x["says"][card.stem]),
-            "holds": x["whole"] and x["prints"][card.stem] == fingerprint(root, card, files)}
+            "gap": gap_of(*x["says"][i]), "listed": x["says"][i][3],
+            "holds": x["whole"] and x["prints"][i] == fingerprint(root, card, files)}
 
 
 def class_kinds(root):
@@ -252,14 +320,9 @@ def class_kinds(root):
 
 
 def count(root, folder, key, files):
-    owner, nothing = {}, []
-    for card in sorted((root / "flow" / folder).glob("*.md")):
-        for e in entries(card, key):
-            hit = match(e, files)
-            if not hit and e != "-":
-                nothing.append(f"{card.stem}: {e}")
-            for f in hit:
-                owner.setdefault(f, set()).add(card.stem)
+    owner = owners(root, folder, key, files)
+    nothing = [f"{card.stem}: {e}" for card in sorted((root / "flow" / folder).glob("*.md")) for e in entries(card, key)
+               if e != "-" and not match(e, files)]
     missing = [f for f in files if f not in owner]
     twice = {f: sorted(c) for f, c in owner.items() if len(c) > 1}
     return missing, twice, nothing
@@ -269,7 +332,12 @@ def tracked(root):
     r = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-z"], cwd=root, capture_output=True, text=True)
     if r.returncode:  # not "no files": nothing can be said of the project
         raise OSError("git: " + r.stderr.strip()[:200])
-    return [f for f in r.stdout.split("\0") if f and not f.startswith(OUTPUT + "/")]
+    return counted(r.stdout.split("\0"))
+
+
+def counted(names):
+    """Of the files git names, now or at an old version, the ones that are measured: not what AIs made for him to look at."""
+    return [f for f in names if f and not f.startswith(OUTPUT + "/")]
 
 
 def uses_of(card):
@@ -278,8 +346,8 @@ def uses_of(card):
 
 
 def class_rows(root, files, mod_of):
-    """Each class card as data: {id: {name, parent, kind, instances, root, fits, gap, kind_problem, unowned}}.
-    `unowned`: files among its instances that no module card holds. Mechanical; whether it fits is the AI's word on the card."""
+    """Each class card as data: {id: {name, parent, kind, instances, root, kind_problem, unowned}}.
+    `unowned`: files among its instances that no module card holds. Mechanical."""
     root = Path(root)
     cards = sorted((root / "flow" / "classes").glob("*.md"))
     probs = {}
@@ -293,6 +361,5 @@ def class_rows(root, files, mod_of):
         parent = field(c, "parent") or "-"
         out[c.stem] = {"name": field(c, "name"), "parent": parent, "kind": (field(c, "kind").split(" ") or [""])[0],
                        "instances": len(inst), "files": len(hit), "root": parent == "-",
-                       "fits": verdict(field(c, "fits")), "gap": field(c, "gap"), "waits": waits(c),
                        "kind_problem": probs.get(c.stem, []), "unowned": [f for f in hit if not mod_of.get(f)][:5]}
     return out

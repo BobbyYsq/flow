@@ -3,9 +3,11 @@
 import time
 
 import ais  # scripts folder, beside it
+import flowhome
 import store
+from msg import msg
 
-USAGE = ais.HOME / "usage" / "paid.json"
+USAGE = flowhome.USAGE / "paid.json"
 
 
 def today():
@@ -46,6 +48,29 @@ def add_usage(eid, tokens, turn_tokens=None):
         u[today()] = day
         return u
     store.change(USAGE, count, {})
+
+
+def left_over(tool, sid, before, used, since):
+    """What a run on a paid key used beyond what its output said (used), when it ended without saying it (stopped, failed,
+    cut off): from the program's own record of the chat, which held `before` when the run began. None: it cannot be told,
+    which the caller says to him (UNCOUNTED), never counts as nothing."""
+    try:
+        return max(0, tool.spent(sid, since) - before - used) if sid else 0
+    except NotImplementedError:
+        return None
+
+
+def before(tool, sid, since):
+    """What the chat a run goes on with held already (left_over); 0 for a new one or a tool that cannot say."""
+    try:
+        return tool.spent(sid, since) if sid else 0
+    except NotImplementedError:
+        return 0
+
+
+def uncounted(name):
+    """Said wherever a run that costs money by use ended and nobody can tell what it used."""
+    return msg("{name} 这一次用了多少，数不出来，所以没有算进你的每天上限。到它的网站上看一下实际花了多少；一直这样，就先换一个 AI。", name=name)
 
 
 def turns_estimate(eid):

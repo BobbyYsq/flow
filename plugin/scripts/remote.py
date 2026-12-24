@@ -4,7 +4,7 @@ outside it. Everything else of flow asks here for an address and never names the
 There are two doors. On a rented server where he set one up, a web address of his own with a sign-in page (publicdoor.py);
 it is then the only one used. Everywhere else Tailscale, in his own account: a private network of his own devices. Its own `serve` hands a local web page
 on to those devices with a certificate (never Funnel: nothing is opened to the internet). status() says which step he is
-at; the steps it can do for him are install(), login(), allow_https() and open_board(). Signing in, allowing the VPN on
+at; the steps it can do for him are install(), login(), allow_https(), and handing the board on (status with make). Signing in, allowing the VPN on
 the phone and agreeing to https are his alone: no program may click those. Tailscale he already has is used as it is,
 none of its settings changed."""
 import json
@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import flowhome
 import publicdoor
 from msg import msg
 
@@ -87,6 +88,7 @@ def addresses():
     return ["127.0.0.1"] + ips[:1]
 
 
+@flowhome.outside((False, msg("这是测试用的第二份 flow。网址只归你正在用的那一份。")))
 def serve(port, on=True, target=None):
     """Hand http://127.0.0.1:<target or port> on at https://<name>:<port>/ (on), or stop it: (True, address or "") or
     (False, why: a msg, the door's own words in it only where it said something). port 443 means the address without a number."""
@@ -94,15 +96,29 @@ def serve(port, on=True, target=None):
         done, why = publicdoor.set_products([p for p in publicdoor.products() if p != port] + ([port] if on else []))
         return (True, web(port) if on else "") if done else (False, _refused("Caddy", why))
     if not on:
+        if (_handed_on() or {port: target or port}).get(port) != (target or port):
+            return True, ""  # not ours, or not there: nothing to stop
         r = tailscale("serve", f"--https={port}", "off")
         return (True, "") if r and r[0] == 0 else (False, _refused("Tailscale", r and r[1]))
-    name = https_name(fresh=True)
-    if not name:
-        return False, msg("这台电脑还没有手机能打开的网址：先在看板设置 →「在手机上用」里连好手机，再回来打开。")
-    r = tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{target or port}")
-    if not r or r[0] != 0:
-        return False, _refused("Tailscale", r and r[1])
-    return True, f"https://{name}/" if port == 443 else f"https://{name}:{port}/"
+    at = _handed_on()
+    if at is None:
+        return False, _refused("Tailscale", "")
+    if at.get(port, target or port) != (target or port):
+        return False, msg("{p} 这个位置已经被你别的网页占着，flow 不会顶掉它。给产品换一个端口，或者先在电脑终端里关掉那一个。", p=port)
+    done, why = _hand_on(port, target or port)
+    if done == "done":
+        return True, f"https://{https_name()}/" if port == 443 else f"https://{https_name()}:{port}/"
+    return False, msg("这台电脑还没有手机能打开的网址：先在看板设置 →「在手机上用」里连好手机，再回来打开。") if done == "unnamed" else _refused("Tailscale", why)
+
+
+@flowhome.outside(("unnamed", ""))
+def _hand_on(port, target):
+    """Ask Tailscale to hand it on: ("done", ""), ("unnamed", "": this computer has no https name yet), ("silent", "": it
+    said nothing, waiting for him to agree on its page) or ("refused", its own words)."""
+    if not https_name(fresh=True):
+        return "unnamed", ""
+    r = tailscale("serve", "--bg", f"--https={port}", f"http://127.0.0.1:{target}")
+    return ("done", "") if r and r[0] == 0 else ("refused", r[1]) if r and r[1] else ("silent", "")
 
 
 def _refused(door, words):
@@ -125,6 +141,14 @@ def _handed_on():
     return out
 
 
+BOARD_AT = (443, 8443)  # where the board is handed on: the first of these nothing else of his is at
+
+
+def boards(web, port):
+    """Is this https port the board's: the first of its places always (the address without a number), the other while it is there."""
+    return web == BOARD_AT[0] or web in BOARD_AT and (_handed_on() or {}).get(web) == port
+
+
 def _place(port):
     """The https port the board is handed on at, or could be: (port, is it there already, None) or (None, False, why not).
     The address without a number when that is free; what something else of his is served at is never taken over."""
@@ -134,7 +158,7 @@ def _place(port):
     at = next((p for p, behind in now.items() if behind == port), None)
     if at is not None:
         return at, True, None
-    at = next((p for p in (443, 8443) if p not in now), None)  # not the board's own port: it answers there itself, without https
+    at = next((p for p in BOARD_AT if p not in now), None)  # not the board's own port: it answers there itself, without https
     return at, False, None if at else msg("这台电脑给手机用的两个位置（443 和 8443）都被你别的网页占着，flow 不会顶掉它们。在电脑终端里运行 tailscale serve status 看是哪两个，关掉一个，这一页就会往下走。")
 
 
@@ -149,9 +173,9 @@ def _open(port, make):
     if why or not there and not make:
         return "", why
     if not there:
-        done, why = serve(at, target=port)
-        if not done:
-            return "", why if why["vars"].get("w") else None  # no words: it waits for him to agree on its page
+        done, why = _hand_on(at, port)
+        if done != "done":
+            return "", _refused("Tailscale", why) if done == "refused" else None
     return f"https://{name}/" if at == 443 else f"https://{name}:{at}/", None
 
 
@@ -165,11 +189,11 @@ def close_board(port):
     if public():
         publicdoor.close_door()
         return True
-    return any([serve(p, on=False)[0] for p, behind in (_handed_on() or {}).items() if behind == port])
+    return any([serve(p, on=False, target=port)[0] for p, behind in (_handed_on() or {}).items() if behind == port])
 
 
-def status(port):
-    """The step he is at, for the page: "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
+def status(port, make=False):
+    """The step he is at. make: also hand the board on when that is all that is left to do (the page he opened for it). "install" (no Tailscale here), "login" (not signed in), "stopped" (switched
     off), "silent" (it does not answer: not opened, or hung), "https" (he has not agreed to https yet), "refused" (agreed, but
     it could not be handed on: said), "phone" (ready, no phone in his network yet), "ready".
     link: the page he has to open for this step; phones: how many of his phones are in the network; command: on Linux the
@@ -190,7 +214,7 @@ def status(port):
     if state not in ("Running", "Starting"):
         return {**out, "step": "login", "link": net.get("AuthURL") or _link("login"), "command": LINUX_UP if linux else ""}
     out["phones"] = sum((p.get("OS") or "").lower() in ("ios", "android") for p in (net.get("Peer") or {}).values())
-    at, why = _open(port, make=True)
+    at, why = _open(port, make)
     if why:
         return {**out, "step": "refused", "said": why}
     if not at:
@@ -203,7 +227,7 @@ def try_it(url):
     wrong (msg). The first time, Tailscale fetches the certificate meanwhile, which takes a while."""
     try:
         with urllib.request.urlopen(url, timeout=60) as r:
-            if public() and "/login" in r.url:  # the board's sign-in page stands before it, as it should
+            if public() and publicdoor.SIGN_IN in r.url:  # the board's sign-in page stands before it, as it should
                 port = next((p for p in publicdoor.products() if url == web(p)), 0)
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=20).close()
         return None
@@ -235,6 +259,7 @@ def _link(what):
     return found.group(0) if found else ""
 
 
+@flowhome.outside(False)
 def login():
     """Ask Tailscale for its sign-in page (status() then carries the address), or switch it on again."""
     if not program():
@@ -243,6 +268,7 @@ def login():
     return True
 
 
+@flowhome.outside(False)
 def allow_https(port):
     """Ask Tailscale to hand the board on; where he never agreed to https, it prints the page to agree on and waits."""
     if not program():
@@ -253,6 +279,7 @@ def allow_https(port):
     return bool(at)
 
 
+@flowhome.outside(None)
 def wake():
     """Open Tailscale's own program, where it is one with a window."""
     if sys.platform == "darwin":
@@ -268,6 +295,7 @@ LINUX_START = "sudo systemctl enable --now tailscaled"
 LINUX_INSTALL = f"curl -fsSL https://tailscale.com/install.sh | sh && {LINUX_UP}"
 
 
+@flowhome.outside(msg("这是测试用的第二份 flow。网址只归你正在用的那一份。"))
 def install():
     """Tailscale's own package from Tailscale's own site, its signature checked, then the system's own question for his
     password. None when it is in, else the sentence to show him. On Linux he runs LINUX_INSTALL in a terminal himself."""

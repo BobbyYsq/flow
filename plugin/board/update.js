@@ -1,6 +1,9 @@
 /* flow's own version: what runs here, whether there is a newer one, the switch for updating by itself (module update). */
-import {$, ago, api, ask, esc, S, toast, tr} from "./core.js";
-import {sheet} from "./sheets.js";
+import {$, api, esc, S} from "./core.js";
+import {ago, tr} from "./words.js";
+import {ask, toast} from "./bits.js";
+import {sheet, whenRead} from "./sheet.js";
+
 const KEY="flow3-seen-version",wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* after an update, once, on the home page */
 export function updatedCard(){const d=S.home?.update?.done;if(!d||localStorage.getItem(KEY)===d.version)return "";
@@ -11,9 +14,9 @@ async function done(){for(let i=0;i<150;i++){await wait(2000);try{const d=await 
 /* the health page: the ruler was changed here, so this version is put in once more as published */
 export async function rulerBack(){if(!await ask(tr("把 flow 重装一遍，换回发布的原样？AI 正在做的事会停下。"),tr("换回原样")))return;
   try{const d=await api("/api/update",{do:"again"});if(d.folder)return toast(tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。"));toast(tr("请稍等…"));await done();location.reload()}catch(e){toast(e.message)}}
-export async function openUpdate(){
-  let d;try{d=await api("/api/update")}catch(e){return toast(e.message)}
-  const draw=first=>sheet(tr("flow 的版本"),body(d),bind,first?{}:{replace:true});
+export const openUpdate=()=>whenRead(()=>api("/api/update"),open);
+function open(d){
+  let page;const draw=()=>page=sheet(tr("flow 的版本"),body(d),el=>bind(el),{over:page});
   const bind=el=>{
     const on=(id,f)=>{const b=$(id,el);if(b)b.onclick=()=>f(b)},busy=b=>{b.disabled=true;b.textContent=tr("请稍等…")};
     on("#upcheck",async b=>{busy(b);try{d=await api("/api/update",{do:"check"});draw();if(!d.answered)toast(tr("没连上发布的地方，过一会儿再试"));else if(!d.latest)toast(tr("已经是最新的"))}catch(e){toast(e.message);draw()}});
@@ -22,10 +25,10 @@ export async function openUpdate(){
       draw();toast(d.version!==was?tr("已更新到 {v}",{v:d.version}):d.failed?tr("{v} 装上后打不开，已换回原来的版本，并记下来了",{v:d.failed}):tr("没装成，过一会儿再试"))});
     const a=$("#upauto",el);if(a)a.onchange=async e=>{try{d=await api("/api/update",{do:"auto",on:e.target.checked})}catch(x){toast(x.message)}draw()};
     const t=$("#uptest",el);if(t)t.onchange=async e=>{t.disabled=true;try{d=await api("/api/update",{do:"testers",on:e.target.checked});if(!d.answered)toast(tr("记下了。没连上发布的地方：过一会儿点「现在查一下」"))}catch(x){toast(x.message)}draw()}};
-  draw(true)}
+  draw()}
 function body(d){
   return `<div class="group"><div class="row"><div class="main"><div class="t">flow ${esc(d.version)}</div><div class="s">${d.back?tr("这一版有毛病，收回了。会换回 {v}",{v:esc(d.latest)}):d.latest?tr("有新版 {v}",{v:esc(d.latest)}):d.checked?tr("已经是最新的")+" · "+tr("查过：{t}",{t:esc(ago(d.checked))}):tr("还没查过新版")}</div></div></div>`+
-    (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("自动更新")}</div><div class="s">${tr("每 6 小时查一次，AI 都停着的时候装，大约一分钟")}</div></div><input type="checkbox" class="sw" id="upauto"${d.auto?" checked":""}></label>`)+
+    (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("自动更新")}</div><div class="s">${tr("每 {n} 小时查一次，AI 都停着的时候装，大约一分钟",{n:d.hours})}</div></div><input type="checkbox" class="sw" id="upauto"${d.auto?" checked":""}></label>`)+
     (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("愿意试测试版")}</div><div class="s" style="-webkit-line-clamp:none">${tr("新东西先到，但可能有毛病。关掉后只收正式版，不会退回旧版")}</div></div><input type="checkbox" class="sw" id="uptest"${d.testers?" checked":""}></label>`)+
     `<a class="row" href="${esc(d.page)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${tr("每一版改了什么")}</div></div><span class="chev">›</span></a></div>`+
     (d.startup?"":`<div class="explain">${tr("这台电脑不让 flow 设置开机自动打开，可能是安全软件拦的。开机后点桌面上的 flow 图标就能打开。")}</div>`)+

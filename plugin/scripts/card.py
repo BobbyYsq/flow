@@ -15,11 +15,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
+import ais  # noqa: E402
 import ais_models  # noqa: E402
+import cardtext  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
-import flowhome  # noqa: E402
+import projectlist  # noqa: E402
 import home  # noqa: E402
+import sessions  # noqa: E402
 import steps  # noqa: E402
 import store  # noqa: E402
 from language import chosen_language  # noqa: E402
@@ -48,25 +51,25 @@ def project_root():
 
 def is_chat(root):
     """A chat project (his decision 38): its AI follows the chat rules, not flow's process."""
-    return flowhome.kind(flowhome.project_at(root)) == "chat"
+    return projectlist.kind(projectlist.project_at(root)) == "chat"
 
 
-CHAT_READ = tuple(flowhome.CHAT_DOCS[k] for k in ("instructions", "memory", "about"))  # what a chat project's AI reads first (plugin/CHAT.md)
+CHAT_READ = tuple(projectlist.CHAT_DOCS[k] for k in ("instructions", "memory", "about"))  # what a chat project's AI reads first (plugin/CHAT.md)
 
 
 def chat_card(root, chat=""):
     """A chat project's card: his language, this chat, who answers, and what to read. No skills line, no tasks: none
     of flow's process runs here."""
-    r, m, e = home.roles_at(root)
-    model, effort = ais_models.pick(r["developer"], m["developer"], e["developer"], listed=False)
-    lines = ["[flow status card]", word("你作为 {ai} 回答", ai=", ".join(x for x in (r["developer"], model, effort) if x))]
+    dev = home.choice_at(root, "developer")
+    model, effort = ais_models.pick(dev["ai"], dev["model"], dev["effort"], listed=False)
+    lines = [word("你作为 {ai} 回答", ai=", ".join(x for x in (dev["ai"], model, effort) if x))]
     if chat:
         lines.append(word("这个对话：{chat}", chat=chat))
         lines.append(length_line(root, chat))
     lines.append(language_line())
     lines.append(word("这是聊天项目：照聊天规矩（{rules}）做，不照 flow 的规则页；没有技能、任务、方案和交接。每个对话第一次回答前，先读这个文件夹里的 {files}；负责人在那里写的指令优先。",
                       rules=PLUGIN / "CHAT.md", files=", ".join(CHAT_READ)))
-    return "\n".join(lines)
+    return cardtext.write(lines)
 
 
 def chat_start(root):
@@ -96,10 +99,9 @@ def step_line(root, chat, event=None):
     """The step this chat is on and the skill it belongs to: to be opened, or (its text is in the chat) only named; ""
     when no task of this chat is being built. event: what the AI's tool told the hook just now (steps.given)."""
     try:
-        p = flowhome.project_at(root)
-        sess = home.session(p["id"]) if p else {}
-        if chat.startswith("board:"):
-            chat = sess.get(chat[6:] + "_sid") or chat
+        p = projectlist.project_at(root)
+        sess = sessions.session(p["id"]) if p else {}
+        chat = ais.chat_of(chat, sess) or chat
         has = steps.opened(chat, steps.given(event or {}))
         s = steps.now(root, chat, sess)
     except store.Broken as e:
@@ -116,9 +118,9 @@ def step_line(root, chat, event=None):
 def length_line(root, chat):
     """This chat's length and the advice (module chat-length). A stored file that cannot be read is said on the line,
     and the rest of the card still prints."""
-    p = flowhome.project_at(root)
+    p = projectlist.project_at(root)
     try:
-        return chatlength.card_line(chatlength.of_chat(chat, home.session(p["id"]) if p else {}), word)
+        return chatlength.card_line(chatlength.of_chat(chat, sessions.session(p["id"]) if p else {}), word)
     except store.Broken as e:
         return word("这个对话的长度：读不出来（{file} 坏了）", file=e.path)
 
@@ -130,19 +132,20 @@ def status_card(root, chat="", event=None):
     before an AI's turn) goes through here."""
     if is_chat(root):
         return chat_card(root, chat)
-    lines = ["[flow status card]"]
-    r, m, e = home.roles_at(root)
+    lines = []
+    checker = home.choice_at(root, "checker")
     try:
-        ro = ais_models.readonly(r["checker"], m["checker"], e["checker"], listed=False)  # every turn: no AI's command is run for it
+        ro = ais_models.readonly(checker["ai"], checker["model"], checker["effort"], listed=False)  # every turn: no AI's command is run for it
+        ro = ro and ais_models.without_keys(checker["ai"]) + ro
     except (OSError, ValueError):
         ro = ""
 
-    def named(k):  # what runs, his choice or the AI's default (ais_models.pick: the same names the board shows him)
-        model, effort = ais_models.pick(r[k], m[k], e[k], listed=False)
+    def named(c):  # what runs, his choice or the AI's default (ais_models.pick: the same names the board shows him)
+        model, effort = ais_models.pick(c["ai"], c["model"], c["effort"], listed=False)
         how = ", ".join(x for x in ((word("模型 {m}", m=model) if model else word("它默认的模型")), (word("强度 {e}", e=effort) if effort else ""),
-                                   ("" if m[k] or not model else word("它的默认"))) if x)
-        return f"{r[k]} ({how})"
-    lines.append(word("负责人选的角色：开发 = {dev}；检查 = {chk}", dev=named("developer"), chk=named("checker"))
+                                   ("" if c["model"] or not model else word("它的默认"))) if x)
+        return f"{c['ai']} ({how})"
+    lines.append(word("负责人选的角色：开发 = {dev}；检查 = {chk}", dev=named(home.choice_at(root, "developer")), chk=named(checker))
                  + (word("（只读运行：{cmd}）", cmd=ro) if ro else ""))
     if chat:
         lines.append(word("这个对话：{chat}（接任务时把它写进任务表头的 `chat:`）", chat=chat))
@@ -151,20 +154,20 @@ def status_card(root, chat="", event=None):
     skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
     lines.append(word("负责人的话对上规则表里的某种情况（{skills}）→ 先打开那个技能；自己接着做 → 先打开「现在」那一步的技能。做到一半、压缩之后也一样；第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # these lines before the task list: a long list must never push them past what a cut-short output shows
     lines += [x for x in (step_line(root, chat, event),) if x]
-    open_tasks = [t for t in flowfiles.tasks(root) if t["state"] not in ("done", "stopped")]
+    open_tasks = [t for t in flowfiles.tasks(root) if t["open"]]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
     for t in open_tasks:  # in the order they are worked on: the one being built, then those queued in his order
         bar = f" {t['done']}/{t['total']}" if t["total"] else ""
         turn = word("（排第 {n}）", n=t["turn"]) if t["state"] == "queued" else ""
-        checked = word(" | 已查 {n} 次（做好的东西每件任务最多查一次：规则表「Fresh eyes」那一行）", n=t["checks"]) if t["checks"] else ""
+        checked = word(" | 已查 {n} 次（还能不能查：规则表里技能 check 那一行）", n=t["checks"]) if t["checks"] else ""
         needs = word(" | 要负责人做：{x}", x=t["needs"]) if t["needs"] not in ("", "-") else ""
         hold = word(" | 负责人暂停了它：负责人明说接着做之前，这件任务什么都不改（规则表：负责人说停）") if t["state"] == "paused" else ""
         lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{needs}{hold}")
         if t["problem"]:  # every turn: a long conversation stays on the problem the task exists to solve
             p = t["problem"]
             lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))
-    return "\n".join(lines)
+    return cardtext.write(lines)
 
 
 def main(mode):

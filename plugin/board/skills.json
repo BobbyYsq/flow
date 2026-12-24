@@ -1,5 +1,5 @@
 {
- "_doc": "What the board's 「/」 list shows him for each of flow's skills (plugin/skills/<id>): a short name and a short line, in Chinese (the board's words: other languages translate them), and the group, in this order. A skill not here shows its id, in the last group.",
+ "_doc": "What the board's 「/」 list shows him for each of flow's skills (plugin/skills/<id>): a short name and a short line, in Chinese (the board's words: other languages translate them), and the group, in this order. A skill not here shows its id, in the last group. Adding a skill: its folder with SKILL.md, an entry here, a row in the skill table of plugin/RULES.md, its name and line in words/English.json; no document says how many there are.",
  "groups": [
   {
    "name": "常用",
@@ -42,7 +42,7 @@
     {
      "id": "test",
      "name": "测试",
-     "desc": "证明一个东西有没有用：先证明测试是准的，再信它"
+     "desc": "先看要不要测（多数不用）；要测，就让测试对准你的问题"
     },
     {
      "id": "check",
@@ -67,7 +67,7 @@
     {
      "id": "chats",
      "name": "管对话",
-     "desc": "列出、改名、藏起对话"
+     "desc": "列出、改名、藏起对话，换新对话"
     },
     {
      "id": "setup",

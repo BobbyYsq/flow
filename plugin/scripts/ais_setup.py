@@ -21,8 +21,11 @@ import ais
 import ais_keys
 import ais_models
 import flowhome
+import intoais
+import projectlist
 import language
 import store
+import translations
 import words
 from msg import msg
 
@@ -48,25 +51,22 @@ def program(ai):
 def find_programs():
     """Let this program find what the vendors' installers put in his own folders, without waiting for a new sign-in."""
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home())
-    own = [Path.home() / ".local" / "bin"] + ([local / "Programs/OpenAI/Codex/bin", local / "agy/bin", local / "Microsoft/WinGet/Links", Path.home() / ".grok" / "bin"] if WINDOWS else [])
+    own = [Path.home() / ".local" / "bin"] + ([Path(d.replace("{local}", str(local)).replace("{home}", str(Path.home()))) for e in ais.entries().values() for d in e.get("windows_bin", [])] if WINDOWS else [])
     now = os.environ.get("PATH", "").split(os.pathsep)
     os.environ["PATH"] = os.pathsep.join(now + [str(d) for d in own if str(d) not in now])
 
 
 def state(ai):
-    """Where he is with this AI: "install", "login" or "ready" (asked of its own program now, nothing kept)."""
-    e = ais.entries().get(ai) or {}
+    """Where he is with this AI: "install", "login" or "in", signed in (asked of its own program now, nothing kept)."""
     if not shutil.which(program(ai)):
         return "install"
-    if e.get("paid") or not e.get("login_check"):
-        return "ready"
-    return "ready" if ais_models.signed_in(e) else "login"
+    return "in" if ais_models.signed_in_here(ai) else "login"
 
 
 def accounts():
     """Everything 「AI 账号」 shows: the AIs he signs in to, the ones he pastes a key for (a monthly plan, or paid by use),
-    where he is with each, and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
-    known, ready = ais.entries(), store.load(READY, [])
+    where he is with each (state), whether it ever answered him a real question here (answered: ready.json), and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
+    known, answered = ais.entries(), store.load(READY, [])
     saved = {e.get("vendor"): e for e in sorted(ais.paid(), key=lambda e: e["id"] == e.get("vendor"))}  # a vendor's own entry before one he named
     asked = {}
     threads = [threading.Thread(target=lambda k=k: asked.update({k: state(k)})) for k, e in known.items() if not e.get("paid")]
@@ -75,29 +75,51 @@ def accounts():
     for t in threads:
         t.join(40)
     chinese = language.language() == "中文"  # not shown to him
-    logins = [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "ready": k in ready, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", ""),
-               "ask": {"name": msg(known[k]["ask"]), "why": msg("要有它的账号，多数要付月费。它不对中国大陆提供服务。")} if known[k].get("ask") else None} for k in known if k in asked]
+    logins = [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "answered": k in answered, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", ""), "account": known[k].get("account", ""), "in_china": bool(known[k].get("in_china")),
+               "ask": {"name": msg(known[k]["known_as"]), "why": msg("要有它的账号，多数要付月费。") if known[k].get("in_china") else msg("要有它的账号，多数要付月费。它不对中国大陆提供服务。")} if known[k].get("known_as") else None} for k in known if k in asked]
     keyed = [{"vendor": v, "name": p["name"], "ask": p.get("ask"), "plan": "plan" in p, "price": msg("用多少付多少"), **(p.get("plan") or p["start"]), "untried": not (p.get("plan") or p["start"]).get("tried"),
-              "id": "api:" + saved[v]["id"] if v in saved else "", "ready": v in saved and "api:" + saved[v]["id"] in ready,
+              "id": "api:" + saved[v]["id"] if v in saved else "", "answered": v in saved and "api:" + saved[v]["id"] in answered,
               "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p or "start" in p]
-    return {"guide": guide(), "logins": logins, "keyed": keyed, "near": "key" if chinese else "login",
+    return {"guide": guide(), "logins": logins, "keyed": keyed, "left_out": ais.LEFT_OUT, "near": "key" if chinese else "login",
             "pick": {"id": "deepseek", "why": msg("推荐 DeepSeek：不用按月买，充一点钱就能开始，在国内能直接用。")} if chinese
             else {"id": "claude", "why": msg("推荐 Claude：写程序很强，flow 用得最多的就是它。要付月费。")}}
 
 
-def with_key(vendor, key):
-    """He pasted a key for a vendor: save it and ask it one real question. What act says, and "ai", the entry. A key that
-    did not work never takes the place of one he had; one the vendor refused is not kept at all."""
-    eid = ais_keys.entry_id(vendor, "")
-    had = next((e for e in ais.paid() if e["id"] == eid), None)
-    e, why = ais_keys.from_page({"vendor": vendor, "key": key, "model": (had or {}).get("model") or ""})
+def _had(body):
+    """The entry he already has that this save is about, or None."""
+    eid = ais_keys.entry_id(str(body.get("vendor") or "other"), str(body.get("name") or "").strip())
+    return next((e for e in ais.paid() if e["id"] == eid), None)
+
+
+def save_key(body):
+    """What he filled in under 「加一个 API 密钥」, saved: (the entry, None), or (None, why not, for him). Another key where
+    he already has one is tried first (with_key): many vendors show a key only once, so the old one could not be got back."""
+    had, key = _had(body), str(body.get("key") or "").strip()
+    if not (had and had.get("key") and key and key != had["key"]):
+        return ais_keys.from_page(body)
+    out = with_key(body)
+    if out["said"]:
+        return None, msg("新贴的这把没试通，所以还在用原来那把。{why}", why=words.word(out["said"]["key"], **out["said"]["vars"]))
+    return _had(body), None
+
+
+def with_key(body):
+    """He pasted a key for a vendor (body as ais_keys.from_page takes it): save it and ask it one real question. What act
+    says, and "ai", the entry. A key that did not work never takes the place of one he had; one the vendor refused is not
+    kept at all."""
+    had = _had(body)
+    e, why = ais_keys.from_page({**body, "model": body.get("model") or (had or {}).get("model") or ""})
     if why:
         return {"said": why, "state": "login", "line": "", "ai": ""}
-    ai = "api:" + e["id"]
-    out = {**act(ai, "try"), "ai": ai}
-    if out["said"] and had:
-        ais_keys.save_entry(had)
-    elif out["said"] and REFUSED.search(ais_models.probes(ai).get("|", {}).get("why", "")):
+    ai, out = "api:" + e["id"], None
+    try:
+        out = {**act(ai, "try"), "ai": ai}
+    finally:
+        if had and (out is None or out["said"]):
+            ais_keys.save_entry(had)
+    if had:
+        return out
+    if out["said"] and REFUSED.search(ais_models.last_probe(ai).get("why", "")):
         ais_keys.delete_entry(e["id"])
         out["ai"] = ""
     return out
@@ -108,7 +130,7 @@ def pressed(body):
     if body.get("do") == "guide":
         return {"guide": guide(body.get("guide"))}
     if body.get("do") == "key":
-        return with_key(str(body.get("vendor") or ""), str(body.get("key") or ""))
+        return with_key({"vendor": str(body.get("vendor") or ""), "key": str(body.get("key") or "")})
     return act(str(body.get("ai") or ""), str(body.get("do") or ""))
 
 
@@ -195,9 +217,11 @@ def try_it(ai):
     ais_models.forget(ai)
     r = ais_models.probe(ai, "")
     if r["s"] == "ok":
-        # the first one tried here; projects he already has keep the AI they run on (the first is the default)
-        first = [] if READY.exists() or not flowhome.projects() else [ais.with_defaults({})["developer"]]
-        store.change(READY, lambda rows: list(dict.fromkeys([*(rows or first), ai])), [])
+        projectlist.keep(ais.with_defaults)  # the projects he has stay with the AIs they run on: another one may cost him money
+        # the first one tried here
+        first = [] if READY.exists() or not projectlist.projects() else [ais.with_defaults({})["developer"]]
+        ais.answered(ai, True, first)
+        print(*intoais.put_in(), translations.render(), sep="\n", flush=True)  # it may be new here: flow goes into it, in his language
         return None
     name = (ais.entries().get(ai) or {}).get("name", ai)
     if ai.startswith("api:") and re.search(r"\b402\b|insufficient.{0,12}(balance|fund)|balance.{0,20}(low|insufficient)|arrear|overdue|余额不足|欠费", r["why"], re.I):  # not shown to him

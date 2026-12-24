@@ -1,23 +1,99 @@
-"""Where flow keeps its things on this computer, the port its board answers on, which projects are on the board, and the
-note the board leaves for the keeper (keeper.py): the one home of these facts.
-HOME is ~/.flow3, or FLOW3_HOME when set (test boards); the installed plugin, the board's access token and the project
-list live in it. What a project's entry says is the board's home's (board/home.py)."""
+"""Where flow is on this computer: its folder, what lies in it that more than one module uses, the port its board answers
+on, and the note the board leaves there for the keeper (keeper.py). Module flow-home: a file only one module uses is
+named in that module, not here. HOME is ~/.flow3, or FLOW3_HOME when set (test boards)."""
+import functools
 import os
+import secrets
+import shlex
 from pathlib import Path
 
 import store
 
-HOME = Path(os.environ.get("FLOW3_HOME", Path.home() / ".flow3"))
+USUAL = Path.home() / ".flow3"
+HOME = Path(os.environ.get("FLOW3_HOME", USUAL))
 PLUGIN = HOME / "plugin"  # where install.py puts the plugin; commands flow writes for AIs run it from here
-PROJECTS = HOME / "projects.json"
 TOKEN = HOME / "token"
 ASKED = HOME / "asked"
-STARTUP = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "flow3-board.cmd"  # Windows: what opens flow at sign-in
+BEFORE = HOME / "before"  # his things (HIS) as they were before the version that is here now
+OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
+# every folder of flow's own program directly in HOME; the rest of HOME is his (settings, keys, attachments). Whoever makes a
+# new one adds it here, or taking flow off leaves it behind (uninstall.py)
+PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", "python", "bin", ".claude-plugin")
+HIS = {}
+
+
+def _his(name, kept, said):
+    HIS[HOME / name] = (kept, said)
+    return HOME / name
+
+
+# What is his in HOME, beside every *.json in it (his settings and keys), each with its place, whether it is kept aside, and
+# what it is to him ("": nothing he knows by a name). The one list, and no folder of his has a place without being in it: a new
+# one is a line here, and the module that fills it takes its place from here. Kept aside: a new version may rewrite it, so there
+# is a copy from before an update, given back with a version taken back (keeper.py); the others no version changes. usage/ would
+# be wrong to give back: the money he spent since would no longer be counted. The page that takes flow off shows the names in his
+# language (uninstall.about; words.board_keys finds them here), and skill `move` reads the list.
+_his(TOKEN.name, True, "")
+CHATS = _his("chats", True, "看板上的对话记录")
+WORDS = _his("words", True, "看板上别的语言的字")
+TRANSLATIONS = _his("translations", True, "flow 规则和技能的译文")
+ISSUES = _his("plugin-issues.md", True, "AI 记下的 flow 的毛病")
+UPLOADS = _his("uploads", False, "聊天里发过的附件")
+REMOVED = _his("removed", False, "在看板上删掉的文档留的备份")
+FEEDBACK = _his("feedback", False, "写过的反馈")
+USAGE = _his("usage", False, "用量记录")
+KEYS = _his("keys", False, "给项目程序用的密钥")
+HEALTH = _his("health", False, "")  # measured again when it is gone
+WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
+THEIRS = _his("*" + store.ORIGINALS, False, "改别的程序的设置之前留的备份")  # one folder for each such file (store._keep_theirs)
+LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
+NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
 
 
+# flow as a plugin of Claude Code: its name there, and the file where Claude says which copy it reads (into-ais puts it in,
+# flow-texts writes his language into that copy)
+MARKET = "flow3"
+IN_CLAUDE = "flow@" + MARKET
+CLAUDE_HAS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+
+
+def second():
+    """This is a second flow on this computer (FLOW3_HOME: a test folder), beside the one he uses. There is one login item, one icon,
+    one set of skills in each AI, and they are his flow's."""
+    return HOME.resolve() != USUAL.resolve() and (USUAL / "plugin" / "install.py").exists()
+
+
+def outside(left):
+    """Marks a function that puts in, changes or takes away something this computer has only one of, outside flow's own folder:
+    a second flow's call does nothing and answers left. The mark is on the function itself, so it holds whoever calls it."""
+    def mark(fn):
+        @functools.wraps(fn)
+        def run(*a, **k):
+            return left if second() else fn(*a, **k)
+        return run
+    return mark
+
+
+def where():
+    """What a flow in a folder of its own must be told again by whoever starts it (the system at sign-in, a line he types)."""
+    return {k: os.environ[k] for k in ("FLOW3_HOME", "FLOW3_PORT") if os.environ.get(k)}
+
+
+def line(does):
+    """What he types in a terminal for this flow's own install.py to do something (url, remove, remove all). PowerShell gives a
+    program `~` as it is written."""
+    at = tilde(PLUGIN / "install.py")
+    if os.name == "nt":
+        start = "".join(f"$env:{k} = '{v}'; " for k, v in where().items())
+        return start + 'python3 "' + at.replace("~/", "$HOME/", 1).replace("/", "\\") + '" ' + does
+    start = "".join(f"{k}={shlex.quote(v)} " for k, v in where().items())
+    return start + "python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does
+
+
 def ask(what):
-    """The board's note for the keeper: "update", "again", "remove" or "remove all". The last one counts."""
+    """The board's note for the keeper, one of NOTES. The last one counts."""
+    assert what in NOTES, what
     store.write(ASKED, what)
 
 
@@ -31,45 +107,7 @@ def asked():
     return what
 
 
-def projects():
-    """The projects on the board ({id, name, path, language, roles, …}); [] when there is no list yet; a
-    damaged one is store.Broken, never an empty one."""
-    return _whole(store.load(PROJECTS, []))
-
-
-def _whole(plist):
-    return [p for p in plist if isinstance(p, dict) and p.get("id")]
-
-
-def change_projects(fn):
-    """The one way the list is changed (by the board's home): fn(the projects) → the projects from now on, or None."""
-    store.change(PROJECTS, lambda plist: fn(_whole(plist)), [])
-
-
-def ids():
-    """The projects' ids for a loop that runs by itself: none while the list is damaged (the page says so), so the loop
-    goes on when it is whole again."""
-    try:
-        return [p["id"] for p in projects()]
-    except store.Broken:
-        return []
-
-
-CLAUDE_QUOTA = HOME / "usage" / "claude.json"  # what Claude's status line was last told (statusline.py writes it, tools/claude.py reads it)
-CHAT_DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}  # a chat project's own texts
-
-
-def kind(p):
-    """A project's kind: "chat" (a chat project: only chatting, many chats, no flow process; his decision 38) or ""
-    (a software project, flow's process). Written only by the board's home when the project is added; an entry without
-    it is a software project."""
-    return "chat" if (p or {}).get("kind") == "chat" else ""
-
-
-def project_at(folder):
-    """The board's project whose folder is this one (paths compared resolved), or None."""
-    here = Path(folder).expanduser().resolve()
-    return next((p for p in projects() if p.get("path") and Path(p["path"]).expanduser().resolve() == here), None)
+CLAUDE_QUOTA = USAGE / "claude.json"  # what Claude's status line was last told (statusline.py writes it, tools/claude.py reads it)
 
 
 def tilde(path):
@@ -77,3 +115,15 @@ def tilde(path):
     command already written, e.g. Claude's status line, is still recognized)."""
     path, home = Path(path), Path.home()
     return "~/" + path.relative_to(home).as_posix() if path.is_relative_to(home) else path.as_posix()
+
+
+def token():
+    """What a page must show to be let in, made the first time it is asked for."""
+    if not TOKEN.exists():
+        store.write(TOKEN, secrets.token_urlsafe(24))
+    return TOKEN.read_text().strip()
+
+
+def chat_dir(pid):
+    """Where the board keeps what belongs to a project's chats."""
+    return CHATS / pid

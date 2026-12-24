@@ -5,7 +5,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -23,7 +25,7 @@ LISTS = ais.HOME / "model-lists.json"  # each AI's model list as last asked: eve
 # What each AI can do on the board (the settings page's 「功能对照表」), counted from its entry: mechanical, decision 30.
 # yes: built and run here; part: built but never run here (a subscription AI marked untested in ais.json, a paid entry
 # with no passed probe); no: the vendor offers none; todo: not built yet.
-FEATURES = ("chat", "keep", "quota", "model", "effort", "list", "open", "interject")
+FEATURES = ("chat", "keep", "quota", "model", "effort", "list", "open", "interject")  # a new one gets its name for him in canTable (plugin/board/roles.js)
 
 
 def why_not(entry):
@@ -96,7 +98,7 @@ def defaults(ai, model="", listed=True):
     own = {} if entry.get("paid") else _own_settings(entry, model)
     if entry.get("paid"):
         e = next((x for x in ais.paid() if x["id"] == entry["paid"]), {})
-        m = model or e.get("model") or ais.PRESETS.get(e.get("vendor") or "", {}).get("model") or ""
+        m = model or ais.model_of(e)
     else:
         m = model or own.get("model") or entry.get("default_model") or ""
     rows = model_list(ai, ask=listed) if not m or not (own.get("effort") or entry.get("default_effort")) else []
@@ -119,7 +121,7 @@ def _run(cmd, timeout=20, lines=()):
         return None, "", "not installed"
     try:
         given = "".join(x.replace("{tmp}", json.dumps(tempfile.gettempdir())[1:-1]) + "\n" for x in lines)
-        r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, input=given)
+        r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, input=given, env=ais.ai_env(""))  # as his chats run: "signed in" must not be said because of a paid key
         return r.returncode, r.stdout or "", r.stderr or ""
     except (OSError, subprocess.SubprocessError) as e:
         return None, "", str(e)[:160]
@@ -154,6 +156,12 @@ def _cached(key, seconds, make):
 VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 
+def can_talk(entry, signed):
+    """Whether its chats run, signed being signed_in's answer: also when that could not be asked, or on a login made from a
+    remote session (tool.afar). The one rule, for what he can choose and for sending his words."""
+    return signed is not False or tools.of(entry).afar()
+
+
 def available(ai):
     """Can this AI be used on this computer now: {installed, logged_in (True/False/None = cannot tell), version, latest,
     why; afar: not signed in here, but its chats run on a login made from a remote session; ready: he can choose it and
@@ -181,10 +189,18 @@ def available(ai):
             out["logged_in"] = signed_in(entry)
             if out["logged_in"] is False:
                 out["why"] = "not logged in"
-                out["afar"] = tools.of(entry).afar()
-        out["ready"] = out["logged_in"] is not False or out["afar"]
+                out["afar"] = can_talk(entry, False)
+        out["ready"] = can_talk(entry, out["logged_in"])
         return out
     return _cached(("available", ai), 60, make)
+
+
+def signed_in_here(ai):
+    """Whether 「AI 账号」 can leave out the sign-in button: only when the program surely says he is signed in on this
+    computer. Stricter than available's ready on purpose: "cannot tell", or a login that only its chats have, is
+    enough to choose it, but there he is offered to sign in. Asked now, never the kept answer: he may just have."""
+    e = ais.entries().get(ai) or {}
+    return bool(e.get("paid") or not e.get("login_check") or signed_in(e))
 
 
 def older(have, latest):
@@ -266,6 +282,13 @@ def efforts_of(ai, model):
     return m["efforts"] if m else ais.entries().get(ai, {}).get("efforts", [])
 
 
+def takes(ai, model, effort):
+    """His choice as this AI can run it: (model, effort), each "" when the AI takes none (a paid entry of one model) or
+    not this one (an effort the AI he had before knew). Every way of choosing goes through here."""
+    model = model if ais.entries()[ai].get("model_arg") else ""
+    return model, effort if effort in efforts_of(ai, model) else ""
+
+
 def usable(ai, model=""):
     """"" when this AI (and model, if one) can be chosen now, else why not: not installed, not logged in, model not
     offered (its own list does not have it)."""
@@ -296,6 +319,20 @@ def shell(line):
     return [next((str(b) for d in git.parents if (b := d / "bin" / "bash.exe").is_file()), "bash"), "-c", line]
 
 
+def ask(line, cwd, env, timeout):
+    """Run a read-only command line (readonly) and wait for its answer. Given up (too long, or this program is told to end):
+    everything it started ends with it, and a paid run counts what it used first (apirun); then TimeoutExpired goes on."""
+    p = subprocess.Popen(shell(line), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", env=env, start_new_session=True)
+    if threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except BaseException:
+        tools.base.end_group(p.pid)
+        raise
+    return subprocess.CompletedProcess(line, p.returncode, out, err)
+
+
 def probe(ai, model, effort=""):
     """Say one short line to this AI with this model and effort, read-only, in an empty folder: {s: ok | busy | bad,
     why, ms, at}, kept in ~/.flow3/models.json so the board shows it next time. A subscription AI: its quota (one short
@@ -305,7 +342,7 @@ def probe(ai, model, effort=""):
         cmd = readonly(ai, model, effort).replace("{dir}", d).replace("{prompt}", "Reply with OK.")
         t0 = time.time()
         try:
-            r = subprocess.run(shell(cmd), cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, env={**os.environ, **tools.of(ais.entries()[ai]).once})
+            r = ask(cmd, d, check_env(ai, once=True), 120)
             code, said = r.returncode, r.stdout.strip() or r.stderr or ""  # its answer first: beside it go the program's own notes
         except subprocess.TimeoutExpired:
             code, said = None, "no answer in 120 s"
@@ -315,8 +352,18 @@ def probe(ai, model, effort=""):
     s = "ok" if code == 0 else "busy" if BUSY.search(said) else "bad"
     lines = [x for x in said.strip().splitlines() if x.strip()]
     out = {"s": s, "why": "" if s == "ok" else (lines[-1] if lines else "")[:160], "ms": int((time.time() - t0) * 1000), "at": time.time()}
-    store.change(PROBES, lambda kept: {**kept, ai: {**kept.get(ai, {}), f"{model}|{effort}": out}}, {}, lost_ok=True)
+    store.change(PROBES, lambda kept: {**kept, ai: {**kept.get(ai, {}), _probed(model, effort): out}}, {}, lost_ok=True)
     return out
+
+
+def _probed(model="", effort=""):
+    """The name one probe is kept under; the page builds the same for its rows (plugin/board/roles.js, probeOf)."""
+    return f"{model}|{effort}"
+
+
+def last_probe(ai, model="", effort=""):
+    """What the last probe of this AI with these said ({} when there was none)."""
+    return probes(ai).get(_probed(model, effort), {})
 
 
 def probes(ai):
@@ -324,9 +371,22 @@ def probes(ai):
     return store.load(PROBES, {}, lost_ok=True).get(ai, {})
 
 
+def check_env(ai, once=False):
+    """The environment every run of readonly's command gets, whoever starts it: what an AI may see (ais.ai_env: no paid
+    key, so a subscription check never turns into one paid by use). once: a trial question, a refusal said soon."""
+    return {**ais.ai_env(ai), **(tools.of(ais.entries()[ai]).once if once else {})}
+
+
+def without_keys(ai):
+    """What a subscription AI's check begins with when it is typed into a terminal: the paid keys that terminal has are left
+    out there too, as check_env does for what flow starts. "" where there are none, or for a paid entry (apirun does it)."""
+    names = [] if ai.startswith("api:") else sorted(k for k in set(os.environ) - set(ais.ai_env(ai)) if re.fullmatch(r"[A-Za-z_]\w*", k))
+    return f"unset {' '.join(names)}; " if names else ""
+
+
 def readonly(ai, model, effort="", listed=True):
     """The entry's read-only check command with the checker's model and effort filled in, defaults included (pick;
-    the AI fills {prompt} and {dir})."""
+    the AI fills {prompt} and {dir}). A program that runs it itself uses shell and check_env with it."""
     entry = ais.entries().get(ai, {})
     model, effort = pick(ai, model, effort, listed)
     return (entry.get("readonly", "").replace("{model}", "".join(" " + w for w in ais.model_words(entry, model)))

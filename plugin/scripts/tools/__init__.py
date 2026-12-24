@@ -11,6 +11,19 @@ from tools.grok import Grok
 ALL = {t.name: t for t in (Codex(), Claude(), Antigravity(), Copilot(), Grok())}  # the order the board's quota rings show them in
 
 
+BOARD = "board:"  # before an entry's id: how a chat the board runs turn by turn is named, on its status card and as a task's `chat:`
+
+
+def board_chat(ai):
+    """The name of the board's own chat with this entry (such a chat gets none from its program before its first turn)."""
+    return BOARD + ai
+
+
+def board_ai(chat):
+    """The entry a name made by board_chat stands for; "" for any other chat."""
+    return chat[len(BOARD):] if chat.startswith(BOARD) else ""
+
+
 def get(name):
     """The tool of this name (runs_with); None for an unknown one."""
     return ALL.get(name)

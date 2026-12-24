@@ -1,20 +1,21 @@
 /* the board's one list of files (search, order, fold), used by both kinds of project (how-we-build: kinds both), and
    what an AI made for him (output/) as tiles under the answer that names it. Every file opens in the one viewer
    (viewer.js). */
-import {S, ago, api, ask, docName, esc, toast, tr} from "./core.js";
-import {docUrl, kindOf} from "./viewer.js";
-import {openFile} from "./docview.js";
-import {loadProject, render} from "./page.js";
+import {api, esc, S} from "./core.js";
+import {ago, docName, tr} from "./words.js";
+import {ask, toast} from "./bits.js";
+import {loadProject, render} from "./data.js";
+import {kindName, kindOf} from "./kinds.js";
+import {docUrl} from "./viewer.js";
 
 const base=f=>(f||"").split("/").pop();
 export const outputs=()=>S.proj?.outputs||[];
 const outName=d=>d.title||base(d.id);
 /* every row of a document looks the same: its name; under it what kind it is, when it changed, the languages it has
    when it has more than one, and how many pictures it carries */
-const KIND_WORD={image:()=>tr("图片"),pdf:()=>"PDF",table:()=>tr("表格"),word:()=>"Word",page:()=>tr("网页"),md:()=>tr("文档"),plain:()=>tr("文字"),audio:()=>tr("录音"),video:()=>tr("视频"),other:()=>tr("文件")};
-export function docSub(d){const langs=d.text?[d.own,...Object.keys(d.langs||{}).filter(x=>x!==d.own)]:[];
+function docSub(d){const langs=d.text?[d.own,...Object.keys(d.langs||{}).filter(x=>x!==d.own)]:[];
   const lang=langs.length>1?langs.join("、"):"";  /* the languages it has; nothing about the ones it lacks */
-  return [KIND_WORD[kindOf(d.path||d.id)](),d.t?ago(d.t):"",lang,d.pics?.length?tr("{n} 张图",{n:d.pics.length}):""].filter(Boolean).join(" · ")}
+  return [kindName(d.path||d.id),d.t?ago(d.t):"",lang,d.pics?.length?tr("{n} 张图",{n:d.pics.length}):""].filter(Boolean).join(" · ")}
 /* ---------- the one list ----------
    Every drawer of documents is drawn here, in both kinds of project, and behaves the same: a tap on its name folds it;
    open it shows the FOLD newest, the rest behind 「再看 N 个」; above all drawers one search box and one order for all.
@@ -50,7 +51,7 @@ function drawer(d){const items=L().q?d.items.filter(hit):d.items;if(!items.lengt
 const drawers=page=>{const h=lists[page]().map(drawer).join("");return h||`<div class="empty">${L().q&&page==="docs"&&!S.files?.ready?tr("正在读文件清单…"):L().q?tr("没有找到。换个词试试：找的是名字和所在文件夹，不找正文。"):tr("还没有文件。")}</div>`};
 export function listPage(page,what){lists[page]=what;const on=L().sort;
   return `<div class="ltools"><input class="lq" type="search" data-lq="${page}" value="${esc(L().q)}" placeholder="${tr("找文件：名字或文件夹")}" autocomplete="off" aria-label="${tr("找文件：名字或文件夹")}"><div class="filters"><button class="fchip${on==="new"?" on":""}" data-lsort="new">${tr("最新的在上")}</button><button class="fchip${on==="name"?" on":""}" data-lsort="name">${tr("按名字")}</button></div></div><div data-lists="${page}">${drawers(page)}</div>`}
-export const listsAgain=()=>document.querySelectorAll("[data-lists]").forEach(el=>{el.innerHTML=drawers(el.dataset.lists)});
+const listsAgain=()=>document.querySelectorAll("[data-lists]").forEach(el=>{el.innerHTML=drawers(el.dataset.lists)});
 
 /* ---------- every other document of the project ----------
    A big project has over a thousand, so they do not come with every refresh: asked for when he opens 「文档」, and again
@@ -93,5 +94,5 @@ document.addEventListener("click",e=>{const rm=e.target.closest("[data-outrm]");
     else if(d.lless)delete L().more[d.lless];
     else L().fold[d.lfold]=at.getAttribute("aria-expanded")==="true";
     return listsAgain()}
-  const el=e.target.closest("[data-file]");if(!el)return;if(el._swiped||el.parentNode.classList.contains("open")){e.preventDefault();e.stopPropagation();return shut()}openFile(el.dataset.file)},true);
+  const el=e.target.closest("[data-file]");if(el&&(el._swiped||el.parentNode.classList.contains("open"))){e.preventDefault();e.stopPropagation();shut()}},true);  /* a tap that only ends a swipe; any other opens the file (events.js) */
 document.addEventListener("input",e=>{const q=e.target.closest("[data-lq]");if(q){L().q=q.value.trim();L().more={};listsAgain()}});

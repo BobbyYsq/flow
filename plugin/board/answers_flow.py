@@ -1,0 +1,179 @@
+"""What the page asks about flow itself on this computer: the AIs, accounts, keys and their use, the board on his phone, the
+language, updates, feedback, taking flow off (module answers-flow). Each answer is one function, (h, pid, q) for what the
+page reads and (h, pid, body) for what he does: h is the open request (server.Handler), h.send and h.send_file answer it.
+LOOK and DO at the end say which address each one is; the page calls them by it (plugin/board/*.js)."""
+import threading
+import time
+
+import ais  # (server.py put plugin/scripts on the path)
+import ais_keys
+import ais_models
+import ais_setup
+import chatjobs
+import switching
+import conversation
+import feedback
+import language
+import login
+import quota
+import remote
+import signin
+import translations
+import uninstall
+import update
+from boarddata import ai_states, board_words
+from flowhome import PORT
+from flowhome import token
+from home import project_key
+from msg import refusal, refused
+
+USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()
+
+
+def usage(h, pid, q):
+    """Every AI's quota for the rings; read at most once a minute (agy usage runs a program), and at once after any
+    change of his keys file (a key added or gone, a limit), whoever made it."""
+    with USAGE_LOCK:
+        keys = ais.KEYS.stat().st_mtime_ns if ais.KEYS.exists() else 0
+        if time.time() - USAGE_CACHE.get("t", 0) > 60 or USAGE_CACHE["keys"] != keys:
+            USAGE_CACHE.update(t=time.time(), keys=keys, rows=quota.usage())
+        return h.send(200, {"rows": USAGE_CACHE["rows"], "line": quota.LINE})
+
+
+def ais_now(h, pid, q):
+    """Each AI: can it be used here now, its version, its models for his account, last probes."""
+    return h.send(200, {"ais": ai_states()})
+
+
+def remote_step(h, pid, q):
+    """「在手机上用」: the step he is at (module remote)."""
+    return h.send(200, {**remote.status(PORT, make=True), "devices": login.devices() if remote.public() else 0})
+
+
+def language_would(h, pid, q):
+    """What changing the language would translate."""
+    return h.send(200, chatjobs.language_preview(q.get("lang", [""])[0][:40] or language.language()))
+
+
+def page_words(h, pid, q):
+    """The page's words in a language."""
+    return h.send(200, board_words(q.get("lang", [""])[0] or language.language()))
+
+
+def probe(h, pid, body):
+    """His 「检测」: one short read-only line to that AI with that model and effort."""
+    ai, model, effort = body.get("ai"), str(body.get("model") or ""), str(body.get("effort") or "")
+    if ai not in ais.entries() or (model and not ais.MODEL_NAME.fullmatch(model)) or (effort and effort not in ais_models.efforts_of(ai, model)):
+        return h.send(400, {"error": "bad ai"})
+    why = quota.refuse(ai)  # the same gate as a chat turn, asked here so its reason reaches him in his language
+    if why:
+        return h.send(200, {"s": "refused", "said": why})
+    return h.send(200, ais_models.probe(ai, model, effort))
+
+
+def apikey(h, pid, body):
+    """One of his paid-API entries: saved (another key for one he has: only once it has answered), or deleted (his yes, decision 11)."""
+    if body.get("delete"):
+        switching.delete_key(str(body["delete"]))
+        return h.send(200, {"result": "ok"})
+    e, why = ais_setup.save_key(body)
+    return h.send(400, {"error": why["text"], "said": why}) if why else h.send(200, {"result": "ok", "entry": ais.shown(e)})
+
+
+def cap(h, pid, body):
+    """His daily limit for one paid entry, changed on its own (decision 11: he sets it)."""
+    cap, why = ais_keys.cap_of(body.get("daily_tokens"))
+    if why:
+        return h.send(400, refused(why))
+    if not ais_keys.set_cap(str(body.get("id") or ""), cap):
+        return h.send(400, refusal("这条 API 密钥已经不在了"))
+    return h.send(200, {"result": "ok"})
+
+
+def projectkey(h, pid, body):
+    """A paid key he switches on or off for this project's own program (his yes, decision 11)."""
+    eid = str(body.get("id") or "")
+    if not any(e["id"] == eid for e in ais.metered_keys()):  # (a plan's key is for coding tools only)
+        return h.send(400, refusal("这条 API 密钥已经不在了"))
+    project_key(pid, eid, bool(body.get("on")))
+    return h.send(200, {"result": "ok"})
+
+
+def account(h, pid, body):
+    """「AI 账号」: install, sign in, or one real question (module ais-setup)."""
+    return h.send(200, ais_setup.pressed(body))
+
+
+def remote_do(h, pid, body):
+    """One step of 「在手机上用」 done for him, or the address his phone scans."""
+    do = body.get("do")
+    if do == "address":
+        at = remote.address(PORT)
+        if not at:
+            return h.send(400, refusal("还没有手机能用的地址"))
+        return h.send(200, {"url": at if remote.public() else f"{at}?token={token()}"})  # a public address asks for the password instead
+    if do == "signout":
+        login.sign_out_all()
+        return h.send(200, {"said": None})
+    if do == "install":
+        return h.send(200, {"said": remote.install()})
+    if do in ("login", "https", "wake"):
+        {"login": remote.login, "https": lambda: remote.allow_https(PORT), "wake": remote.wake}[do]()
+        return h.send(200, {"said": None})
+    return h.send(400, {"error": "unknown"})
+
+
+def language_set(h, pid, body):
+    """The language he reads from now on."""
+    lang = str(body.get("language") or language.DEFAULT_LANGUAGE)[:40]
+    if "/" in lang or lang.startswith("."):
+        return h.send(400, refusal("这个语言名字不能用"))
+    language.set_language(lang)
+    translations.render(lang)  # the rules page and skills every AI reads, in the language he now reads
+    ticked = body["projects"] if isinstance(body.get("projects"), list) else None
+    return h.send(200, {"result": "ok", "sent": chatjobs.translate_all(lang, ticked)
+                                       if body.get("translate") else {}})
+
+
+def feedback_do(h, pid, body):
+    """「反馈」: his yes or no, his own words, one taken back (module feedback)."""
+    return h.send(200, feedback.act(body))
+
+
+def version(about):
+    """What the page of flow's version shows: the version (module update), and whether flow opens at sign-in (module signin)."""
+    return {**about, "startup": signin.works()}
+
+
+def update_do(h, pid, body):
+    """One thing he pressed about flow's version."""
+    return h.send(200, version(update.act(body.get("do"), body.get("on"))))
+
+
+def uninstall_do(h, pid, body):
+    """「卸载 flow」, after his yes."""
+    return h.send(200, uninstall.start(body.get("all") is True, conversation.quiet()))
+
+
+def says(about):
+    """A page whose module says it all."""
+    return lambda h, pid, q: h.send(200, about())
+
+
+LOOK = {"/api/usage": usage,
+        "/api/ais": ais_now,
+        "/api/remote": remote_step,
+        "/api/language/preview": language_would,
+        "/api/words": page_words,
+        "/api/accounts": says(ais_setup.accounts), "/api/feedback": says(feedback.page), "/api/update": says(lambda: version(update.about())),
+        "/api/uninstall": says(uninstall.about)}
+DO = {"/api/probe": probe,
+      "/api/apikey": apikey,
+      "/api/cap": cap,
+      "/api/projectkey": projectkey,
+      "/api/account": account,
+      "/api/remote": remote_do,
+      "/api/language": language_set,
+      "/api/feedback": feedback_do,
+      "/api/update": update_do,
+      "/api/uninstall": uninstall_do}

@@ -4,7 +4,7 @@ flow helps people who do not write code develop and maintain a software project 
 
 The greatest risk in such a project is rarely one large mistake. It is the steady build-up of small problems that nobody notices: an AI takes a shortcut to finish sooner, or a fix adds a patch next to a problem instead of removing its cause. After a few months the project becomes too complex for any AI to read in full. From then on, every change risks breaking something elsewhere, and the project can no longer move forward. This is why flow 2.x was retired.
 
-The software industry faced the same problem long before AIs and developed practices that keep a project healthy. flow adopts 12 of them as its principles. What each principle requires, where it comes from and how it is checked are listed in the principles table on the rules page. This page explains only why each principle is needed.
+The software industry faced the same problem long before AIs and developed practices that keep a project healthy. flow adopts some of them as its principles. What each principle requires, where it comes from and how it is checked are listed in the principles table on the rules page. This page explains only why each principle is needed.
 
 flow chose these principles with one property of AIs in mind: an AI does not remember earlier conversations and knows only what it has read in the current one. The project itself must therefore stay clear and readable at all times, and every rule must actually be checked, not merely written down.
 

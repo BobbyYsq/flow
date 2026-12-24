@@ -6,19 +6,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import tell
+from tell import ok
+
 PLUGIN = Path.home() / ".flow3" / "plugin"
 sys.path[:0] = [str(PLUGIN / "scripts"), str(PLUGIN / "board")]
 import ais_keys  # noqa: E402
 import ais_setup  # noqa: E402
-
-bad = 0
-
-
-def ok(what, good, more=""):
-    global bad
-    bad += not good
-    print("PASS" if good else "FAIL", what, "" if good else str(more)[:600], flush=True)
-
 
 ais_setup.find_programs()
 for ai in ("claude", "codex", "antigravity"):
@@ -47,4 +41,6 @@ if where and Path(where).resolve().is_relative_to(Path.home()):
     os.rename(where, where + ".away")  # Windows does not delete a program while it runs
     ais_setup._from_mirror("@anthropic-ai/claude-code", "claude")
     ok("claude from the mirror runs", ais_setup.state("claude") == "login", shutil.which("claude"))
-sys.exit(bool(bad))
+else:
+    tell.skip("claude from the mirror", f"the one here is not flow's to move: {where}")
+tell.done()
