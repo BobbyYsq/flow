@@ -68,7 +68,8 @@ def clean(everything, left, desktop):
                 # a program still running on flow's own Python keeps its files in use: it ends with flow
                 f"Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith({q(str(home) + os.sep)}, 'OrdinalIgnoreCase') }} | "
                 f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; foreach ($p in {', '.join(map(q, gone)) or '@()'}) {{ "
-                "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p); $i++) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 1 } }; "
+                # waits only when it is still there: looked at again a second after it went, a flow just installed anew would be deleted
+                "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p); $i++) { if ($i) { Start-Sleep 1 }; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue } }; "
                 f"if (-not (Get-ChildItem -LiteralPath {q(home)} -Force)) {{ Remove-Item -LiteralPath {q(home)} -Force -ErrorAction SilentlyContinue }}; "
                 f"$left = @({', '.join(map(q, left))}) + @(@({', '.join(map(q, ([] if flowhome.second() else [signin.STARTUP]) + gone))}) | Where-Object {{ Test-Path -LiteralPath $_ }}); "
                 f"if ($left) {{ (@({q(head)}) + $left) | Out-File -LiteralPath {q((desktop or Path.home()) / note)} -Encoding utf8 }}")
