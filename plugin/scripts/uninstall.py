@@ -26,18 +26,18 @@ def used():
     return {"git": "Git", **ais.programs()}
 
 
-def _projects_inside():
-    """Projects he keeps inside flow's own folder: then that folder is never deleted whole."""
-    home = HOME.resolve()
-    return [p for p in projectlist.projects() if p.get("path") and Path(p["path"]).expanduser().resolve().is_relative_to(home)]
+def _goes():
+    """What flow put into its folder and may be deleted whole: never a folder one of his projects lies in, whatever its name."""
+    his = [Path(p["path"]).expanduser().resolve() for p in projectlist.projects() if p.get("path")]
+    return [p for p in flowhome.ours() if not any(at.is_relative_to(p.resolve()) or p.exists() and any(up.samefile(p) for up in (at, *at.parents) if up.exists()) for at in his)]
 
 
 def about():
-    """What the page says before he decides. commands: the same from a terminal, [his settings kept, all gone], for when the
+    """What the page says before he decides. own: what he put into flow's folder himself, which stays. commands: the same from a terminal, [his settings kept, all gone], for when the
     board does not do it (README.md and tools/public/install-page.js give the first)."""
     ais_setup.find_programs()
     return {"his": [msg(said) for _, said in flowhome.HIS.values() if said], "projects": [flowhome.tilde(p["path"]) for p in projectlist.projects() if p.get("path")], "home": flowhome.tilde(HOME),
-            "programs": [name for cmd, name in used().items() if shutil.which(cmd)] + (["Tailscale"] if remote.program() else []), "commands": [flowhome.line("remove"), flowhome.line("remove all")], "whole": not _projects_inside(), "stuck": signin.stuck()}
+            "programs": [name for cmd, name in used().items() if shutil.which(cmd)] + (["Tailscale"] if remote.program() else []), "commands": [flowhome.line("remove"), flowhome.line("remove all")], "own": [flowhome.tilde(p) for p in flowhome.not_ours()], "stuck": signin.stuck()}
 
 
 def start(everything, quiet):
@@ -49,15 +49,15 @@ def start(everything, quiet):
 
 
 def clean(everything, left, desktop):
-    """The last step: flow's own folder, whole, or only the program in it. Windows cannot delete the Python running
+    """The last step: what flow itself put into its folder, or only the program in it; the folder goes
+    when nothing of his own is left in it. Windows cannot delete the Python running
     this, so there the system's own shell does it once this program has ended. What is still there afterwards, and
     left (what the steps before could not take away), is named in a file on his desktop: the board is gone and can no
     longer say it."""
     home = HOME.resolve()
     if home == Path.home().resolve() or home in Path.home().resolve().parents:
         return "flow's folder: left alone, it is the home folder"
-    everything = everything and not _projects_inside()
-    gone = [home] if everything else [home / n for n in flowhome.PROGRAM if (home / n).exists()]
+    gone = [p for p in _goes() if everything or p.name in flowhome.PROGRAM]
     note = words.word("flow 没删干净") + ".txt"
     head = words.word("flow 已经停了。下面这些没能删掉，请你自己删：")
     if os.name == "nt":
@@ -69,13 +69,20 @@ def clean(everything, left, desktop):
                 f"Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith({q(str(home) + os.sep)}, 'OrdinalIgnoreCase') }} | "
                 f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; foreach ($p in {', '.join(map(q, gone)) or '@()'}) {{ "
                 "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p); $i++) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 1 } }; "
+                f"if (-not (Get-ChildItem -LiteralPath {q(home)} -Force)) {{ Remove-Item -LiteralPath {q(home)} -Force -ErrorAction SilentlyContinue }}; "
                 f"$left = @({', '.join(map(q, left))}) + @(@({', '.join(map(q, ([] if flowhome.second() else [signin.STARTUP]) + gone))}) | Where-Object {{ Test-Path -LiteralPath $_ }}); "
                 f"if ($left) {{ (@({q(head)}) + $left) | Out-File -LiteralPath {q((desktop or Path.home()) / note)} -Encoding utf8 }}")
         subprocess.Popen(["powershell", "-NoProfile", "-Command", line], cwd=Path.home(), creationflags=subprocess.CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return "flow's folder: being removed; anything left is named on the desktop"
     for p in gone:
-        shutil.rmtree(p, ignore_errors=True)
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                p.unlink()
+    with contextlib.suppress(OSError):  # something of his own is in it: it stays
+        home.rmdir()
     left = [*map(str, left), *(str(p) for p in gone if os.path.lexists(p))]
     if left:
         for folder in (desktop, Path.home()):  # a Mac may not let a program write to the desktop
@@ -83,4 +90,6 @@ def clean(everything, left, desktop):
                 (folder / note).write_text("\n".join([head, *left]) + "\n", encoding="utf-8")
                 break
         return "not everything could be removed: " + ", ".join(left)
-    return "flow's folder: " + ("removed" if everything else "the program removed, his settings kept")
+    if not everything:
+        return "flow's folder: the program removed, his settings kept"
+    return "flow's folder: " + ("what flow put there removed; his own kept: " + ", ".join(sorted(p.name for p in home.iterdir())) if home.exists() else "removed")

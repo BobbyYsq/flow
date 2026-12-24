@@ -25,22 +25,29 @@ def cap_of(typed):
     return (n, None) if CAPS[0] <= n <= CAPS[1] else (None, msg("每天上限要大于 0"))
 
 
-def save_entry(e):
-    """Add or replace one entry by id; an empty key keeps the one already saved, but only when the entry still goes to
+def merged(rows, e):
+    """This entry as it would be saved beside these rows; an empty key keeps the one already saved, but only when the entry still goes to
     the same place (a key belongs to the site it was saved for). daily_tokens None (he did not type one): a saved entry
-    keeps its own limit, a new one gets NEW_CAP. Returns the saved entry,
-    or None (nothing saved) when it would have no key."""
+    keeps its own limit, a new one gets NEW_CAP. None when it would have no key."""
+    old = next((r for r in rows if r["id"] == e["id"]), {})
+    if not e.get("key") and (not old.get("key") or destination(old) != destination({**old, **e})):
+        return None
+    new = {**old, **{k: v for k, v in e.items() if (v not in (None, "") or k != "key") and not (k == "daily_tokens" and v is None)}}
+    new.setdefault("daily_tokens", NEW_CAP)
+    return new
+
+
+def save_entry(e, tried=False, had=False):
+    """Add or replace one entry by id (merged, with what is saved now). tried: it was tried just before, so what the trial
+    found stays. had: only while he still has it. Returns the saved entry, or None (nothing saved)."""
     def change(rows):
-        old = next((r for r in rows if r["id"] == e["id"]), {})
-        if not e.get("key") and (not old.get("key") or destination(old) != destination({**old, **e})):
-            return None, None
-        new = {**old, **{k: v for k, v in e.items() if (v not in (None, "") or k != "key") and not (k == "daily_tokens" and v is None)}}
-        new.setdefault("daily_tokens", NEW_CAP)
-        return [r for r in rows if r["id"] != e["id"]] + [new], new
+        new = merged(rows, e) if not had or any(r["id"] == e["id"] for r in rows) else None
+        return ([r for r in rows if r["id"] != e["id"]] + [new], new) if new else (None, None)
     e = change_keys(change)
     if e is None:
         return None
-    ais_models.forget("api:" + e["id"])
+    if not tried:
+        ais_models.forget("api:" + e["id"])
     return e
 
 
@@ -103,8 +110,11 @@ def entry_id(vendor, name):
     return eid
 
 
-def from_page(body):
-    """Save what he filled in on the board: (the entry, None) or (None, why not, for him). Only a limit he typed is sent:
+NO_KEY = msg("要贴上密钥（换了地址也要重新贴）")  # a new entry or a new address: a key saved for another site is never carried over
+
+
+def read_page(body):
+    """What he filled in on the board, not saved: (the entry, None) or (None, why not, for him). Only a limit he typed is sent:
     left as shown, a saved entry keeps its own, a new one gets NEW_CAP."""
     vendor, pre = str(body.get("vendor") or "other"), ais.PRESETS.get(str(body.get("vendor") or "other"))
     fmt, name = str(body.get("format") or (pre or {}).get("format") or ""), str(body.get("name") or "").strip()
@@ -117,7 +127,13 @@ def from_page(body):
     cap, why = cap_of(body["daily_tokens"]) if "daily_tokens" in body else (None, None)
     if why:
         return None, why
-    e = save_entry({"id": entry_id(vendor, name), "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
+    return {"id": entry_id(vendor, name), "vendor": vendor, "format": fmt, "name": name,  # a vendor's own name is shown from the table, in his language
                     "url": str(body.get("url") or "")[:200], "model": str(body.get("model") or "")[:80],
-                    "key": str(body.get("key") or "").strip(), "daily_tokens": cap})
-    return (e, None) if e else (None, msg("要贴上密钥（换了地址也要重新贴）"))  # a new entry or a new address: a key saved for another site is never carried over
+                    "key": str(body.get("key") or "").strip(), "daily_tokens": cap}, None
+
+
+def from_page(body):
+    """The same, saved."""
+    e, why = read_page(body)
+    e = None if why else save_entry(e)
+    return (e, None) if e else (None, why or NO_KEY)

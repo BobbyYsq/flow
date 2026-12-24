@@ -20,6 +20,7 @@ import ais_models  # noqa: E402
 import cardtext  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
+import health_verdict  # noqa: E402
 import projectlist  # noqa: E402
 import home  # noqa: E402
 import sessions  # noqa: E402
@@ -154,6 +155,10 @@ def status_card(root, chat="", event=None):
     skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
     lines.append(word("负责人的话对上规则表里的某种情况（{skills}）→ 先打开那个技能；自己接着做 → 先打开「现在」那一步的技能。做到一半、压缩之后也一样；第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # these lines before the task list: a long list must never push them past what a cut-short output shows
     lines += [x for x in (step_line(root, chat, event),) if x]
+    v = health_verdict.verdict(root)  # the same first sentence as on the health page
+    lines.append(word("健康：{say}；{record}", say=word(v["say"]["key"], **v["say"]["vars"]), record=word(v["record"]["key"], **v["record"]["vars"]))
+                 + (word("；") + word(v["unsure"]["key"], **v["unsure"]["vars"]) if v["unsure"] else "")
+                 + (word("（用技能 plan 写一个，任务头写 `repairs: health`；同时只有一个）") if v["faults"] and not v["repair"] else ""))
     open_tasks = [t for t in flowfiles.tasks(root) if t["open"]]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
@@ -197,7 +202,12 @@ def main(mode):
     if mode == "compacted":
         return 0
     if root:
-        print(status_card(root, chat, given))
+        try:
+            print(status_card(root, chat, given))
+        except store.Broken:
+            raise
+        except Exception as e:  # what comes after it (the rules page) must come all the same, and that it is missing is said
+            print("[flow] " + word("状态卡没出来：{why}。先告诉负责人；动手前先看 flow/tasks/ 里每件任务的头，写着 paused 的什么都不改。", why=f"{type(e).__name__}: {e}"))
     elif mode == "start":
         print("[flow] " + word("这个文件夹还不是 flow 项目。负责人要用 flow 管它，就用 setup 技能。"))
     if mode == "start" and root and is_chat(root):

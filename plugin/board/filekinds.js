@@ -1,5 +1,6 @@
 /* Every kind of file flow knows, by the ending of its name: the one table, for the page (kinds.js) and for the programs
-   (scripts/documents.py). A new ending: here, nowhere else. A new "draw" also needs its drawing in viewer.js (DRAW; what it draws passes clean.js) and
+   (scripts/documents.py). A new ending: here, nowhere else. A new "draw" also needs its drawing in viewer.js (DRAW: it only hands over what it drew, its pages one by one as {cls, names, drawOne} when they are
+   shown one at a time, as table does; draw() there puts them on the board, cleaned, and nothing else may; html found in the file becomes an element only by el() there) and
    its name for him in kinds.js (KIND_NAME); a new "attach" its name in kinds.js (KINDS) and in ais.json (reads).
      draw    how the viewer shows it; "": it cannot, he can only keep it
      attach  what it is when he sends it to an AI (ais.json, reads: which AI takes which); "": it cannot be sent

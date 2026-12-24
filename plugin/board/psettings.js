@@ -47,7 +47,11 @@ function psettings(page){const P=S.proj,again=()=>withAIs(tr("项目设置"),pse
   <div class="group">${(P.keys||[]).map(e=>`<label class="row"><div class="main"><div class="t">${esc(e.name)}</div><div class="s">${tr("程序用这个名字读它：{n}",{n:esc(e.env)})}</div></div><input type="checkbox" class="sw" data-pk="${esc(e.id)}"${(P.project_keys||[]).includes(e.id)?" checked":""}></label>`).join("")}<button class="row" id="pkadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div></details>`,sh=>{
     bindRoles(sh,again);
     sh.querySelectorAll("[data-pk]").forEach(c=>c.onchange=async()=>{const on=c.checked,e=(P.keys||[]).find(x=>x.id===c.dataset.pk)||{};
-      try{await api("/api/projectkey",{p:S.pid,id:c.dataset.pk,on});await loadProject();toast(on?tr("这个项目的程序能用 {n} 了",{n:e.name}):tr("这个项目的程序不再拿到 {n}",{n:e.name}))}catch(err){c.checked=!on;toast(err.message)}});
+      try{const set=instead=>api("/api/projectkey",{p:S.pid,id:c.dataset.pk,on,instead}),r=await set(false);
+        if(r.result==="same"){  /* the program reads both by one name: it can only have one */
+          if(!await ask(tr("{a}（…{k}）已经打开了，程序用同一个名字 {n} 读它们，一次只能用一把。\n要换成 {b} 吗？换了以后，{a} 会关掉。",{a:r.name,k:r.end,n:r.env,b:e.name}),tr("换成这把"))){c.checked=false;return}
+          await set(true)}
+        await loadProject();sh.querySelectorAll("[data-pk]").forEach(x=>x.checked=S.proj.project_keys.includes(x.dataset.pk));toast(on?tr("这个项目的程序能用 {n} 了",{n:e.name}):tr("这个项目的程序不再拿到 {n}",{n:e.name}))}catch(err){c.checked=!on;toast(err.message)}});
     $("#websave",sh).onclick=async()=>{const b=$("#websave",sh),was=b.textContent;b.disabled=true;b.textContent=tr("打开，再从手机的地址试一次…");
       try{const r=await api("/api/web",{p:S.pid,port:Number($("#webport",sh).value||0)});await loadProject();
         if(r.said){  /* handed on, but his phone would not see the page: said now, with the way out, not when he stands there with the phone */

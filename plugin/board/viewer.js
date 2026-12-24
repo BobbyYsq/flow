@@ -72,7 +72,8 @@ async function canvas(sh,o){const view=sh.querySelector(".vview"),inner=view.fir
 const loaded={};
 export const script=src=>loaded[src]??=new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>no(new Error(tr("看这种文件的部件没载入")));document.head.append(s)});
 export const bytes=url=>fetch(url).then(r=>r.ok?r.arrayBuffer():Promise.reject(new Error(r.status===404?tr("那个文件已经不在了"):"HTTP "+r.status)));
-const el=(html,cls)=>{const d=document.createElement("div");d.className="vpage "+(cls||"");d.innerHTML=html;return d};
+/* written html as an element: read where nothing runs and cleaned before it is any page's, so a kind may wait (for a picture) before it hands it over */
+const el=(html,cls)=>{const d=document.createElement("div");d.className="vpage "+(cls||"");d.append(...clean(new DOMParser().parseFromString(html,"text/html").body).childNodes);return d};
 const textOf=async o=>o.text??new TextDecoder().decode(await bytes(o.url));  /* a document's text came with it; an attachment's is fetched */
 const READ=()=>Math.min(760,Math.max(320,(SH.root?.clientWidth||400)-24));  /* a page in words: as wide as the sheet, at most a reading width */
 /* one sheet as a table: only the table, its words and its links to web pages come out of it */
@@ -84,8 +85,15 @@ export function sheetHtml(ws){const d=new DOMParser().parseFromString(XLSX.utils
 /* a spreadsheet read, to be drawn or kept; file: its name (a CSV holds words, not a workbook), never told from the address */
 export async function workbook(url,file){await script(lib("xlsx.js"));const buf=await bytes(url);
   return /\.(csv|tsv)$/i.test(file)?XLSX.read(new TextDecoder().decode(buf),{type:"string"}):XLSX.read(buf,{type:"array"})}
-/* a file as one page: every kind passes the one gate (clean.js), a new one too */
-export async function draw(o,sh){const page=await DRAW[o.kind]?.(o,sh);return page&&clean(page)}
+/* a file as one page, the only place where what a file holds is put on the board: every kind, and every page turned to later,
+   passes the one gate here (clean.js). A kind gives its page whole; or, shown one part at a time (sheets, slides), {cls, names, drawOne:
+   n=>an element not on the page}: the tabs above the canvas and the turning are made here, never by the kind itself */
+export async function draw(o,sh){const got=await DRAW[o.kind]?.(o,sh);if(!got?.drawOne)return got&&clean(got);
+  const d=el("",got.cls),tabs=sh.querySelector(".vtabs");let now=0;
+  const turn=async n=>{now=n;const p=clean(await got.drawOne(n));if(now===n){d.replaceChildren(...p.childNodes);d.dispatchEvent(new Event("vsize"))}};
+  if(got.names.length>1){tabs.innerHTML=got.names.map((n,i)=>`<button class="${i?"":"on"}" data-vt="${i}">${esc(n)}</button>`).join("");
+    tabs.querySelectorAll("[data-vt]").forEach(b=>b.onclick=()=>{tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));turn(+b.dataset.vt).catch(e=>toast(tr("打不开：")+e.message))})}
+  await turn(0);return d}
 const DRAW={
   image:o=>new Promise((ok,no)=>{const img=new Image();img.draggable=false;img.alt="";img.onload=()=>{img.style.width=img.naturalWidth+"px";img.style.height=img.naturalHeight+"px";const d=el("","vimg");d.append(img);ok(d)};img.onerror=()=>no(new Error(tr("图片打不开")));img.src=o.url}),
   /* every page one under the other, each as sharp as the screen; only the pages near the window are drawn (a phone has
@@ -99,12 +107,8 @@ const DRAW={
       else if(!e.isIntersecting&&c._task){c._task.cancel();c._task=null;c.width=c.height=1}}},{root:sh.querySelector(".vview"),rootMargin:"150% 150%"});
     d.querySelectorAll("canvas").forEach(c=>io.observe(c));
     if(pdf.numPages>n)d.append(el(tr("只显示前 {n} 页；整份存下来看。",{n}),"vnote"));return d},
-  /* a spreadsheet or CSV as a table; more than one sheet: their names above the canvas, tap one to see it */
-  table:async(o,sh)=>{const wb=await workbook(o.url,o.file);
-    const d=el("","vtable");const one=n=>{d.innerHTML=sheetHtml(wb.Sheets[n]);d.dispatchEvent(new Event("vsize"))};
-    const tabs=sh.querySelector(".vtabs");if(wb.SheetNames.length>1){tabs.innerHTML=wb.SheetNames.map((n,i)=>`<button class="${i?"":"on"}" data-vt="${esc(n)}">${esc(n)}</button>`).join("");
-      tabs.querySelectorAll("[data-vt]").forEach(b=>b.onclick=()=>{tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));one(b.dataset.vt)})}
-    d.innerHTML=sheetHtml(wb.Sheets[wb.SheetNames[0]]);return d},
+  /* a spreadsheet or CSV as a table, one sheet at a time */
+  table:async o=>{const wb=await workbook(o.url,o.file);return {cls:"vtable",names:wb.SheetNames,drawOne:n=>el(sheetHtml(wb.Sheets[wb.SheetNames[n]]))}},
   word:async o=>{await script(lib("jszip.js"));await script(lib("docx.js"));const d=el("","vword");
     await docx.renderAsync(await bytes(o.url),d,null,{inWrapper:true,ignoreLastRenderedPageBreak:false,experimental:true,useBase64URL:true});return d},
   /* a web page in a sealed frame (no scripts run in it), as tall as its content; the canvas moves it as a whole */

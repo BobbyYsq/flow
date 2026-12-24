@@ -1,11 +1,11 @@
 /* the health page (one of the files index.html links in this order: a later one wins) */
-/* health page: the verdict card, the bars, the principle tiles, a module's five cells (colour and word, never colour alone) */
+/* health page: the verdict card, the bars, the principle tiles (colour and word, never colour alone) */
 .hintro{display:block;margin:8px 20px 10px;font-size:15px;text-align:left}
 .hverdict{padding:16px}.hv-t{font-size:24px;font-weight:700;letter-spacing:-.3px;background:none!important}
 .hv-t.hc-bad{color:var(--red)}.hv-t.hc-warn{color:var(--orange)}.hv-t.hc-ok{color:var(--green)}
 .hv-do{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px}
 .hdo{display:block;width:100%;text-align:left;font-size:15px;font-weight:600;color:var(--blue);background:var(--fill);border-radius:10px;padding:10px 12px}
-.hv-l{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:14px 0 6px;font-weight:600}.hv-l span{color:var(--sub);font-weight:400;text-align:right}
+.hv-l{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:14px 0 6px;font-weight:600}.hv-l b{white-space:nowrap}.hv-l span{color:var(--sub);font-weight:400;text-align:right}
 .hbar{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;background:var(--fill)}
 .hseg{height:100%;min-width:10px;border-radius:0;padding:0;opacity:.85}.hseg.on{opacity:1;box-shadow:inset 0 0 0 2px var(--text)}
 .hseg.hc-ok{background:var(--green)}.hseg.hc-warn{background:var(--orange)}.hseg.hc-bad{background:var(--red)}
@@ -14,7 +14,7 @@
 .ptile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:var(--card);border-radius:12px;padding:12px;text-align:left;min-height:96px;transition:background-color .25s}
 .ptile:active{background:var(--press)}.pn{font-size:13px;color:var(--sub);font-weight:600}.pname{font-size:15px;font-weight:600;line-height:1.3;flex:1}
 .pfoot{display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px}.pby{font-size:12px;color:var(--sub)}
-.hcells{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 3px}
 .hc{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap}
 .hc-ok{background:rgba(52,199,89,.16);color:var(--green)}.hc-warn{background:rgba(255,149,0,.16);color:var(--orange)}
 .hc-bad{background:rgba(255,59,48,.14);color:var(--red)}.hc-none{background:var(--fill);color:var(--sub)}
+.hv-w{margin-top:12px;font-size:14px}.hv-w summary{color:var(--blue);cursor:pointer}.hv-w .s{margin-top:6px}

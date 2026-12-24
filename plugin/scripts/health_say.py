@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 
 import health_look
-from health import BROKEN, CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MISCLASSED, TOO_BIG, UNFIT, UNREAD, at, measure, who
+from health import BROKEN, CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MISCLASSED, TOO_BIG, UNREAD, at, measure, who
 from health_cards import CLASS, class_kinds, count, module_classes, tracked
 from health_code import CHECKS
 
-TOLD = {BROKEN, CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, TOO_BIG, UNFIT, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
+TOLD = {BROKEN, CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, TOO_BIG, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
 
 
 def compare(old, new):
@@ -32,7 +32,7 @@ def compare(old, new):
             better += [f"{mid}: no longer: {what}: {x}" for x in o.get(key, []) if x not in n.get(key, [])]
         if n["fits"] == "no" and o.get("fits") != "no":
             worse.append(f"{mid}: does not fit now: {n['gap']}")
-        if n["broken"] and not o.get("broken"):
+        if BROKEN in n["reasons"] and BROKEN not in o.get("reasons", ()):
             worse.append(f"{mid}: its card is marked broken now")
         for other in sorted(set(n["extra"]) - set(o["extra"])):
             worse.append(f"{mid} now uses {other}, not in its card: {', '.join(n['extra'][other][:3])}")
@@ -71,6 +71,8 @@ def compare(old, new):
     for c, x in sorted(new.get("classes", {}).items()):
         if x["root"] and oroots and c not in oroots:  # no class cards before: a first class map adds no roots
             worse.append(f"class {c} is a new root (principle 6: derive from an existing class unless nothing fits)")
+        if x["fits"] == "no" and old.get("classes", {}).get(c, {}).get("fits") != "no":
+            worse.append(f"class {c}: does not fit now: {x['gap']}")
         was = old.get("classes", {}).get(c, {}).get("reasons", [])
         worse += [f"class {c}: {why}" for why in x["reasons"] if why not in was]
         better += [f"class {c}: no longer: {why}" for why in was if why not in x["reasons"]]
@@ -87,7 +89,13 @@ def main():
     if "--look" in sys.argv:
         i = sys.argv.index("--look")
         root = Path(sys.argv[1] if i > 1 else ".").resolve()
-        health_look.look(root, sys.argv[i + 1:])
+        ids, given = sys.argv[i + 1:], {}
+        for key in ("--task", "--base"):
+            if key in ids:
+                at_ = ids.index(key)
+                given[key] = (ids[at_ + 1:] or [""])[0]
+                del ids[at_:at_ + 2]
+        health_look.look(root, ids, given.get("--task", ""), given.get("--base", ""))
         files = tracked(root)
         print(f"next: {len(health_look.to_check(root, measure(root, files), files))} modules and classes still not looked at. Tidying a whole project: change nothing until all are looked at and the owner approved one plan. "
               "Handing back a task: go through every fault listed in what it changed, repair with skill fix each true one whose harm is heavy, called so or not, and do not look again.")
@@ -107,7 +115,7 @@ def main():
             return print(f"cannot tell what is to be checked: {e}")
         print(f"not looked at by an independent AI as they are now: {len(rows)} modules and classes (skill health)")
         for mid, why, n, fault in rows:
-            print(f"  {mid}: {why}; about {n} letters" + ("; a known fault on its card: repair that first" if fault else ""))
+            print(f"  {mid}: {why}; about {n} letters" + ("; its card notes a fault: read it before you change that part" if fault else ""))
         return
     if "--base" in sys.argv:
         i = sys.argv.index("--base")
@@ -181,5 +189,7 @@ def main():
         print("modules cannot be said to match their cards — the checker reads them):")
         for f in h["unread"][:30]:
             print(f"  {f}")
+    for w in h["unproven"]:
+        print(f"\na line of flow/health/proven.md that does not count: {w}")
     for c in h["cannot"]:
         print(f"\ncould not measure: {c}")

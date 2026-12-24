@@ -24,6 +24,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import ais
+import backup
 import flowhome
 import projectlist
 import store
@@ -33,11 +35,14 @@ from flowhome import HOME
 SITES = os.environ.get("FLOW_FEEDBACK", "https://feedback.bobbyysq.com").split()  # where notes are received, the first that answers
 MAIL = "flow.feedback@outlook.com"  # the makers' mailbox: he can write there himself, from his own mail program
 NOTES, SETTINGS, ISSUES = flowhome.FEEDBACK, HOME / "feedback.json", flowhome.ISSUES
-# what a key looks like, blacked out in every note (and looked for before flow is put online, tools/release.py). The one list: a
-# new maker in ais.PRESETS or a new website in backup.HOSTS gets its own look in here, and with OUT it goes into
+# what a key surely looks like: looked for before flow is put online (tools/release.py), and blacked out in every note. No key of his
+# depends on being in here: the ones he saved are taken out by themselves (clean), any other by LONG. With OUT it goes into
 # install.sh and install.ps1. So only what sed -E, .NET and Python all read: no \b \w \d, no ( ) that is counted on, no # and no quotes.
 LOOKS = (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY"
-         r"|tskey-[A-Za-z0-9_-]+|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_]{20,}|[0-9a-f]{32}[.][A-Za-z0-9_]{8,}")
+         r"|tskey-[A-Za-z0-9_-]+|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_]{20,}|[0-9a-f]{32}[.][A-Za-z0-9_]{8,}|eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{8,}[A-Za-z0-9_.-]*|AQ[.][A-Za-z0-9_-]{16,}")
+# any other string made by chance, as a key is: letters and digits with no word in it, or a number in five parts. Only for notes: in what
+# goes online there are many that are no key (fingerprints)
+LONG = (r"[A-Za-z0-9_.-]{0,99}[A-Za-z0-9]{8,99}[0-9][A-Za-z0-9]{8,99}[A-Za-z0-9_.+/=-]{0,255}", "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 KEYS = rf"(?<![A-Za-z0-9_])(?:{LOOKS})"
 # What is taken out of every note, in this order: (what it looks like, what stands there instead). The one list: clean() uses it
 # here, and release.py writes it into install.sh (for sed -E) and install.ps1 (.NET), which tell of a failed install before any of
@@ -49,7 +54,8 @@ OUT = ((f"«start»({LOOKS}|[0-9a-f]{{32}}«end»)", "[key]"),  # 32 letters and
        (r"@([/\\])(flow3|claude|codex|local)@", r"~\1.\2"),
        (r"[«letter».+-]+@[«letter»-]+[.][«letter».-]+", "[mail]"),
        (r"(https?://[^«space»/?#]+)[^«space»)\"']*", r"\1"),
-       (r"«start»[0-9]{1,3}([.][0-9]{1,3}){3}«end»", "[address]"))
+       (r"«start»[0-9]{1,3}([.][0-9]{1,3}){3}«end»", "[address]"),
+       *((f"«start»{x}", "[key]") for x in reversed(LONG)))
 HERE = {"start": "(?<![A-Za-z0-9_])", "end": "(?![A-Za-z0-9_])", "space": r"\s", "letter": r"\w", "stop": "\u3002\uff0c\uff1a\uff1b"}  # Python and .NET
 SED = {"start": "", "end": "", "space": "[:space:]", "letter": "[:alnum:]_", "stop": ""}  # it takes out a little more
 
@@ -80,8 +86,15 @@ def settings():
 
 
 def clean(text):
-    """The text without what is his: his projects' folders, his home folder, his name and this computer's, and what OUT lists."""
-    text = str(text)
+    """The text without what is his: his projects' folders, his home folder, his name and this computer's, what OUT lists, and first every key he
+    saved, whatever it looks like."""
+    text = str(text)[:SIZE * 5]
+    for held in (ais.saved_keys, backup.saved_keys):
+        try:
+            for key in held():
+                text = text.replace(key, "[key]")
+        except store.Broken:  # what looks like a key is then still taken out by OUT
+            pass
     try:
         his = projectlist.projects()
     except store.Broken:  # his folders are then still taken out by OUT

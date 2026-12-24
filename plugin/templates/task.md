@@ -7,6 +7,8 @@ step: 0/0
 ai: -
 checks: 0
 health-checks: 0
+broke: -
+repairs: -
 chat: -
 modules: -
 classes: -

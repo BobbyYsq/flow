@@ -30,7 +30,7 @@ from msg import msg
 
 KEYS, STATE = flowhome.HOME / "backup-keys.json", flowhome.HOME / "backup.json"
 NAME = "backup"  # the remote flow makes; without it the project's own "origin" is the copy
-HOSTS = {  # all a new website needs is here, and what its key looks like in feedback.KEYS (Gitee's: 32 letters and digits): the page where he makes a key, filled in as far as the host allows; how: what he does there; api: who he is, then a new private repository
+HOSTS = {  # all a new website needs is here: the page where he makes a key, filled in as far as the host allows; how: what he does there; api: who he is, then a new private repository
     "github": {"name": "GitHub", "host": "github.com", "api": "https://api.github.com",
                "page": "https://github.com/settings/tokens/new?" + urlencode({"description": "flow backup", "scopes": "repo", "default_expires_at": "none"}),
                "how": msg("页面打开后，什么都不用改，拉到最下面点绿色的「Generate token」，复制出来的那一串。"),
@@ -188,6 +188,11 @@ def to_folder(folder, where):
     home = next(p for p in (root / f"{Path(folder).name}{n}.git" for n in ("", *(f"-{i}" for i in range(2, 100)))) if not p.exists())
     good, said = git(folder, "init", "-q", "--bare", str(home))
     return _set(folder, str(home)) if good else msg("没备份成：{why}", why=said[-300:])
+
+
+def saved_keys():
+    """Every key he saved for a website (feedback.clean takes them out of a note)."""
+    return [k for h in store.load(KEYS, {}).values() if len(k := str(h.get("key") or "")) >= 8]
 
 
 def _ask(host, key, path, data=None):

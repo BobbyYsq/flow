@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 
 import documents
+import health_folders
 import health_cards  # which module and class each file belongs to: the same for the ruler and the board
 from flowfiles import header, is_open, read
 import flowfiles
@@ -144,7 +145,7 @@ def version(root):
             for p in d.glob("*.md"):
                 newest = max(newest, p.stat().st_mtime)
                 count += 1
-    for p in [Path(root) / f for f in (*documents.AGREED.values(), "CHANGELOG.md")]:
+    for p in [Path(root) / f for f in (*documents.AGREED.values(), "CHANGELOG.md", health_folders.PROVEN)] + [*(folder / "health").glob("2*.md")]:
         if p.is_file():
             newest = max(newest, p.stat().st_mtime)
             count += 1

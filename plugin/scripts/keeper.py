@@ -6,7 +6,7 @@ install. What replaces or takes away the board cannot be done by the board itsel
   python3 keeper.py update    put in a newer version, if there is one (the keeper starts this apart, since it is restarted on the way)
   python3 keeper.py again     the same, and this version once more when nothing is newer
 
-A package that does not match its fingerprint is not used. His settings are saved first (HOME/before: those from
+A package that does not match its fingerprint is not used; nothing begins while the program before the one here cannot be deleted. His settings are saved first (HOME/before: those from
 before the version that is here now, kept when that one works). The new version's own install.py puts it in; if its board does not answer afterwards, the version before is put
 back with those settings, and this one is not tried again by itself.
 """
@@ -95,12 +95,23 @@ def _install(folder):
     return "" if r.returncode == 0 and comes(1) else (r.stdout + r.stderr)[-1200:] + "\nthe board did not answer"
 
 
+def _tell(program, what):
+    """One of install.py's own steps, done by this program. "" when done, else what it said."""
+    r = subprocess.run([sys.executable, str(program / "install.py"), what], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=HOME)
+    return (r.stdout + r.stderr)[-300:] or "failed" if r.returncode else ""
+
+
 def _back_to(folder, away):
-    """An earlier version put in; away: where the program that was here is now. It takes what it has in the other AIs out first."""
-    r = subprocess.run([sys.executable, str(away / "install.py"), "give-way"], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=HOME)
-    if r.returncode:  # one of before 3.30 does not know how, a broken one cannot: the earlier version goes in all the same
-        print(f"what it has in the other AIs stays: {(r.stdout + r.stderr)[-300:]}", flush=True)
-    return _install(folder)
+    """An earlier version put in; away: where the program that was here is now. It takes what it has in the other AIs out
+    first, and puts it in again when it is still the one here afterwards."""
+    stays = _tell(away, "give-way")
+    if stays:  # one of before 3.30 does not know how, a broken one cannot: the earlier version goes in all the same
+        print(f"what it has in the other AIs stays: {stays}", flush=True)
+    why = _install(folder)
+    if why and away == PLUGIN and not flowhome.OLD.exists():  # it was not replaced (OLD: the program was)
+        lost = _tell(PLUGIN, "stay")
+        why += f"\nflow's skills and reminders could not be put back into the other AIs: {lost}" if lost else "\nflow's skills and reminders are back in the other AIs"
+    return why
 
 
 # never given back with an earlier version, they hold as they are: what happened to flow itself; and the way in at his web
@@ -159,6 +170,12 @@ def _put_in(again, pressed):
     version, url, mark = found["version"], found["url"], found["mark"]
     was, before, now = update.installed(), flowhome.BEFORE, HOME / "before.now"
     with_settings = found["settings"] and update.settings_kept(was)
+    shutil.rmtree(flowhome.OLD, ignore_errors=True)  # there again afterwards: the program was replaced. So it must be gone before anything begins
+    kept = os.path.lexists(flowhome.OLD)
+    update.state(held=kept)
+    if kept:
+        feedback.note("install", f"update {was} → {version} not begun, the program before could not be deleted")
+        return f"not begun, it could not be deleted: {flowhome.OLD}"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         try:
@@ -175,7 +192,6 @@ def _put_in(again, pressed):
         (tmp / "flow.zip").write_bytes(data)
         zipfile.ZipFile(tmp / "flow.zip").extractall(tmp)
         new = tmp / "flow" / "plugin"
-        shutil.rmtree(flowhome.OLD, ignore_errors=True)  # there again afterwards: the program was replaced
         why = step_back(new, before, tmp / "was") if with_settings else _back_to(new, PLUGIN) if found["back"] else _install(new)
         if not why:
             if version != was and (with_settings or not found["back"]):  # what was replaced: kept, the last time only
