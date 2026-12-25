@@ -29,7 +29,7 @@ function lengthRows(L){if(!L)return "";
 export const openChatInfo=()=>whenRead(()=>api("/api/chats?p="+encodeURIComponent(S.pid)).then(r=>r.chats||[],()=>[]),open);
 function open(C){const W=S.with||{},ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   const when=t=>t?new Date(t*1000).toLocaleString([], {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
-  const stName=x=>({working:tr("在做事"),open:tr("终端里开着"),background:tr("后台还有事"),idle:tr("空闲"),off:tr("已停")})[x]||"";
+  const stName=x=>({working:tr("在做事"),open:tr("终端里开着"),background:tr("后台还有事"),asks:tr("等你回答"),idle:tr("空闲"),off:tr("已停")})[x]||"";
   const now=(C.find(c=>c.board)||{}).name||W.name,A=S.proj.ais||{},G=[];
   C.filter(c=>!c.board).forEach(c=>{let g=G.find(x=>x.ai===c.ai);if(!g)G.push(g={ai:c.ai,rows:[]});g.rows.push(c)});
   const gName=g=>!A[g.ai]?tr("那把密钥已经删掉了"):g.rows[0].paid?A[g.ai]:tr("{ai} · 订阅",{ai:A[g.ai]});

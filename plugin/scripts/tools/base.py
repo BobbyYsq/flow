@@ -6,11 +6,13 @@ A turn's output is read into facts, so no caller knows a tool's own event names.
   {"say": text}     what the AI said
   {"do": msg}       a step it took (a msg, shown in his language)
   {"failed": text}  the turn failed, in the tool's own words
-  {"used": tokens}  used since the last such fact. His daily limit counts these. They are the vendor's own numbers, and
+  {"used": tokens}  used since the last such fact, said as the turn goes by a tool that takes words while it works (what he
+                    adds is let in by this count). His daily limit counts these. They are the vendor's own numbers, and
                     vendors differ in whether what is read again from the cache is in them: Claude's (total below) leaves
                     it out, Codex's and Grok's have it in, Copilot's is what it says it wrote. So a limit means something
                     else per vendor; one more tool says here what its number holds. None: the output does not say, or in
                     words not known here (tokens_of): the caller says so for a run paid by use, never counts it as 0
+  {"unread": text}  his words that went into this turn (input_line) and were not read by it: the caller has them wait
   {"end": tokens}   the turn is over, having used this many in all (None: not said, as when it failed)
 mem is a dict the caller keeps for one turn, gives back each time and can write down as JSON."""
 import calendar
@@ -19,6 +21,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -47,6 +50,11 @@ class Tool:
         stream_input)."""
         raise NotImplementedError(self.name)
 
+    def live(self, cmd):
+        """The command that runs a turn so that it takes his words while it works (stream_input): cmd itself, unless the
+        program needs another to hold its input."""
+        return cmd
+
     def explain(self, text):
         """What only this tool says when it fails, as a sentence for him (msg); None when there is nothing to add."""
         return None
@@ -54,9 +62,9 @@ class Tool:
     # a chat the program keeps itself (background), which flow asks about each time:
 
     def running(self):
-        """His list of such chats, read now: [{sid, short (the id he types), name, started, held (a process has it),
+        """His list of such chats, read now: [{sid, short (the id he types), name, started, held (the number of the process that has it; 0: none),
         shared (a terminal can join it while it runs), state}]; None if it can't
-        be read. state: "working" (answering), "open" (not answering, held in his terminal), "background" (its answer is
+        be read. state: "working" (answering), "asks" (it waits for him to allow or choose something), "open" (not answering, held in his terminal), "background" (its answer is
         done but work it started still runs, nobody has it open), "idle" (a process holds it, nothing runs: left from
         the board's last turn), "off" (no process)."""
         return None
@@ -73,8 +81,20 @@ class Tool:
 
     def send(self, root, sid, cmd, now, signed=False):
         """His words: cmd is the entry's chat_new (no sid) or chat_resume (sid, the full id) filled in by the caller; now:
-        the chat's state as the caller just asked it (never working, open or background: the caller stops those first,
+        the chat's state as the caller just asked it (never working or one a process holds: the caller stops those first,
         with his yes); signed: he is signed in to it on this computer's desktop. Returns (the chat's full id to keep, or None; a msg for him, or None)."""
+        raise NotImplementedError(self.name)
+
+    joining = False      # whether this computer lets his words into a running chat at all (joins, into)
+
+    def joins(self, row):
+        """Whether his words can go into this chat of that list while a process holds it (into), whatever it is doing."""
+        return False
+
+    def into(self, root, sid, text):
+        """His words into a chat a process holds, whatever that is doing: read between its steps, or answered at once when
+        only work it started still runs; nothing is stopped. "in", "no" (nothing was said: try again or wait), or
+        "unsure" (said, but its record does not show it: never sent again by itself)."""
         raise NotImplementedError(self.name)
 
     def stop(self, sid):
@@ -140,9 +160,11 @@ class Tool:
         """Its account's quota as the board's rings show it: {five_hour, seven_day (or limit), at, note}."""
         return {}
 
+    past_quota: str  # what his subscription does when it is used up: "stops", or "charges" (his money: then refuse says when to stop before it). No default: a tool that does not say fails before anything of it starts (quota.refuse), never counts as free
+
     def refuse(self, line):
-        """Why a run on his subscription must not start now (it would cost money past `line` percent), as a msg; None to go."""
-        return None
+        """For one that charges: why a run on his subscription must not start now (it would cost money past `line` percent), as a msg; None to go."""
+        raise NotImplementedError(self.name)
 
     def spent(self, sid, since=0):
         """Tokens a chat has used so far, its helpers' included, from the program's own records. No default: a paid chat
@@ -207,6 +229,30 @@ def without_keys(env, keep=()):
     """An environment without his paid keys: no name with KEY, SECRET or TOKEN but those to keep. The one rule; ais.ai_env
     puts it on what flow starts, a tool on its own program."""
     return {k: v for k, v in env.items() if not SECRET_NAME.search(k) or k in keep}
+
+
+def booted():
+    """When this computer started, in seconds; 0 when it does not say. A process number noted before that is another program's now."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_uint64
+            return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000
+        if sys.platform == "darwin":
+            return int(re.search(r"sec = (\d+)", subprocess.run(["/usr/sbin/sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5).stdout)[1])
+        return int(re.search(r"(?m)^btime (\d+)", Path("/proc/stat").read_text())[1])
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return 0
+
+
+def began(pid):
+    """When this process started, as the system writes it; "" when it does not say. The same number with another start is another program."""
+    try:
+        if sys.platform.startswith("linux"):
+            return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19]
+        return "" if os.name == "nt" else subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5, env={**os.environ, "LC_ALL": "C", "TZ": "UTC"}).stdout.strip()
+    except (OSError, IndexError, subprocess.SubprocessError):
+        return ""
 
 
 def end_group(pid, wait=10):

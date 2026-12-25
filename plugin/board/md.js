@@ -3,8 +3,20 @@ import {esc} from "./core.js";
 import {tr} from "./words.js";
 
 /* ---------- markdown (small, safe) ---------- */
-/* a picture in markdown shows only when it is in the text itself (boarddata.with_pictures put it there) or on https */
-function inline(s){return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<i>$2</i>").replace(/!\[([^\]]*)\]\((data:image\/[\w.+-]+;base64,[\w+/=]+|https:[^)\s]+)\)/g,'<img src="$2" alt="$1" style="max-width:100%">').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')}
+/* No rule here reads html another rule made (an address inside a picture's name once became an onerror that ran as him). First
+   what is shown as it is, `…` and pictures, is taken out whole and written, one mark (ATOM) left in its place; then bold, italic
+   and links are read from left to right, every piece escaped as it is written out.
+   A picture shows only when it is in the text itself (boarddata.with_pictures put it there) or on https */
+const ATOM="\uE000",WHOLE=/`([^`]+)`|!\[([^\[\]]*)\]\((data:image\/[\w.+-]+;base64,[\w+/=]+|https:[^)\s]+)\)|\uE000/g;
+const PIECE=/\uE000|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:[^)\s\uE000]+)\)|\*(?=[^*\n]|\*\*[^*])((?:[^*\n]*\*\*[^*]+\*\*)*[^*\n]*)\*(?!\*)|\*{2,}/g;
+function inline(line){
+  const atoms=[];let next=0;
+  const text=line.replace(WHOLE,(all,code,name,at)=>{atoms.push(code?`<code>${esc(code)}</code>`:at?`<img src="${esc(at)}" alt="${esc(name)}" style="max-width:100%">`:"");return ATOM});
+  const read=s=>{let h="",at=0;
+    for(const m of s.matchAll(PIECE)){const [all,bold,name,to,it]=m;h+=esc(s.slice(at,m.index));at=m.index+all.length;
+      h+=all===ATOM?atoms[next++]:bold?`<b>${read(bold)}</b>`:to?`<a href="${esc(to)}" target="_blank" rel="noopener">${read(name)}</a>`:it?`<i>${read(it)}</i>`:esc(all)}
+    return h+esc(s.slice(at))};
+  return read(text)}
 /* text between two lines of ``` (or ~~~): wrapped, never wider than the screen, with a copy button that gives exactly
    what stands between them. plain: without the button, where a tap cannot reach it (the viewer's canvas, a kept file) */
 const boxed=(lines,plain)=>{const pre=`<pre><code>${esc(lines.join("\n"))}</code></pre>`;return plain?pre:`<div class="cbox"><button class="cbcopy" data-cbcopy>${tr("复制")}</button>${pre}</div>`};
@@ -22,5 +34,5 @@ export function md(src,plain){
     if(/^\s*\d+[.)]\s+/.test(l)){h+="<ol>";while(i<L.length&&/^\s*\d+[.)]\s+/.test(L[i]))h+=`<li>${inline(L[i++].replace(/^\s*\d+[.)]\s+/,""))}</li>`;h+="</ol>";continue}
     if(!l.trim()){i++;continue}
     let p=[];while(i<L.length&&L[i].trim()&&!/^(#|\s*(```|~~~)|\s*[-*]\s|\s*\d+[.)]\s|\s*\||\s*(-{3,}|\*{3,}|_{3,})\s*$)/.test(L[i]))p.push(L[i++]);
-    if(!p.length)p.push(L[i++]);h+=`<p>${p.map(inline).join("<br>")}</p>`}
+    if(!p.length)p.push(L[i++]);h+=`<p>${p.map(l=>inline(l)).join("<br>")}</p>`}
   return h}

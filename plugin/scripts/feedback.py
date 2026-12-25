@@ -38,7 +38,7 @@ NOTES, SETTINGS, ISSUES = flowhome.FEEDBACK, HOME / "feedback.json", flowhome.IS
 # what a key surely looks like: looked for before flow is put online (tools/release.py), and blacked out in every note. No key of his
 # depends on being in here: the ones he saved are taken out by themselves (clean), any other by LONG. With OUT it goes into
 # install.sh and install.ps1. So only what sed -E, .NET and Python all read: no \b \w \d, no ( ) that is counted on, no # and no quotes.
-LOOKS = (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY"
+LOOKS = (r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9_-]{20,}|nvapi-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY"
          r"|tskey-[A-Za-z0-9_-]+|glpat-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_]{20,}|[0-9a-f]{32}[.][A-Za-z0-9_]{8,}|eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{8,}[A-Za-z0-9_.-]*|AQ[.][A-Za-z0-9_-]{16,}")
 # any other string made by chance, as a key is: letters and digits with no word in it, or a number in five parts. Only for notes: in what
 # goes online there are many that are no key (fingerprints)

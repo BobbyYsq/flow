@@ -15,6 +15,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -47,9 +48,19 @@ from flowhome import token  # noqa: E402
 from uploads import UPLOAD_MAX, cleaner, shown_name  # noqa: E402
 from msg import refusal  # noqa: E402
 
-LOOK = {**answers_project.LOOK, **answers_chat.LOOK, **answers_flow.LOOK}  # what the page reads: address → who answers
-DO = {**answers_project.DO, **answers_chat.DO, **answers_flow.DO}  # what he does there
-TAKE = {**answers_project.TAKE, **answers_chat.TAKE}  # where he sends a file (raw bytes): address → (who answers, what he is told when it is too big)
+
+
+def _together(*parts):
+    """The addresses of every answers module in one table; the same one twice would silently hide the first: the board does not start."""
+    twice = [a for i, one in enumerate(parts) for a in one if any(a in other for other in parts[:i])]
+    if twice:
+        raise ValueError(f"two answers for the same address: {', '.join(twice)}")
+    return {a: does for one in parts for a, does in one.items()}
+
+
+LOOK = _together(answers_project.LOOK, answers_chat.LOOK, answers_flow.LOOK)  # what the page reads: address → who answers
+DO = _together(answers_project.DO, answers_chat.DO, answers_flow.DO)  # what he does there
+TAKE = _together(answers_project.TAKE, answers_chat.TAKE)  # where he sends a file (raw bytes): address → (who answers, what he is told when it is too big)
 STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/icon-180.png": ("icon-180.png", "image/png"), "/logo.svg": ("logo.svg", "image/svg+xml"), "/wordmark.svg": ("wordmark.svg", "image/svg+xml"), "/favicon.png": ("favicon.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
           "/elk.js": ("vendor/elk.bundled.js", "text/javascript"),
@@ -191,10 +202,36 @@ class Handler(BaseHTTPRequestHandler):
         return take(self, pid, name, self.rfile.read(n))
 
 
+class Door(ThreadingHTTPServer):
+    request_queue_size = 128  # a page asks for dozens of files at once; Python lets 5 wait and the system turns the rest away
+
+
+class OwnDoor(Door):
+    """At a file in flow's own folder that only he can open (publicdoor.ENTRANCE)."""
+    address_family = getattr(socket, "AF_UNIX", None)  # Windows has none, and no public door
+
+    def server_bind(self):
+        at = Path(self.server_address)
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.unlink(missing_ok=True)  # left by the board before this one
+        self.socket.bind(str(at))
+        at.chmod(0o600)
+        self.server_name, self.server_port = "flow", 0
+
+
+def entrance():
+    try:
+        s = OwnDoor(str(publicdoor.ENTRANCE), login.entrance(Handler))
+    except OSError as e:  # the address then leads nowhere: shut, not open
+        return print(f"the public door cannot be served: {e}", file=sys.stderr, flush=True)
+    s.handle_error = lambda *_: (traceback.print_exc(), feedback.error())
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+
+
 def listen(addr, port=PORT, handler=Handler):
     """One more address the board answers on."""
     try:
-        s = ThreadingHTTPServer((addr, port), handler)
+        s = Door((addr, port), handler)
         s.handle_error = lambda *_: (traceback.print_exc(), feedback.error())
     except OSError as e:
         print(f"cannot listen on {addr}:{port}: {e}", file=sys.stderr, flush=True)
@@ -216,8 +253,8 @@ def serve():
     on, awake = set(), False
     if not listen("127.0.0.1"):
         return 1
-    if login.address():  # nobody gets in there before a password is made
-        listen("127.0.0.1", publicdoor.ENTRANCE, login.entrance(Handler))
+    if login.address() and not flowhome.second():  # nobody gets in there before a password is made
+        entrance()
     try:
         while True:  # his network may come later than the board (he sets up his phone, the computer just started)
             on |= {a for a in remote.addresses()[1:] if a not in on and listen(a)}

@@ -8,19 +8,31 @@ uses is counted as its output says it, and when it is stopped halfway from the p
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ending  # noqa: E402
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
 import ais_models  # noqa: E402
 import quota  # noqa: E402
 import tools  # noqa: E402
 from msg import msg  # noqa: E402
+
+
+def _end(child):
+    """The paid program ended, and nothing that comes now stops the counting after it."""
+    ending.undisturbed()
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
 
 
 def main(eid, root, prompt, chosen="", effort=""):
@@ -36,7 +48,7 @@ def main(eid, root, prompt, chosen="", effort=""):
     fill = {"{model}": ais.model_words(entry, chosen), "{effort}": ais.effort_words(entry, effort)}
     cmd = tool.ask_cmd(ais.address(e), [*tool.READ_ONLY, *fill["{model}"], *fill["{effort}"]], prompt)
     raw, text, sid, used, told, mem, since = [], "", "", 0, False, {}, time.time()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # whoever asked gave up: what was used is still counted, below
+    ending.by_own_steps(143)  # what was used is counted
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as notes:
         child = subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=notes, encoding="utf-8", errors="replace")
         try:
@@ -54,18 +66,15 @@ def main(eid, root, prompt, chosen="", effort=""):
                     told = told or f.get("end") is not None
             child.wait()
         finally:
-            if child.poll() is None:
-                child.terminate()
-                try:
-                    child.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    child.kill()
+            _end(child)
             rest = 0 if told and used else ais_usage.left_over(tool, sid, 0, used, since)
             ais_usage.add_usage(eid, rest or 0)
+            lost = ais.metered(entry) and (rest is None or told and not used and not rest)
+            if lost:
+                print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr, flush=True)
         notes.seek(0)
         said = notes.read()
-    if ais.metered(entry) and (rest is None or told and not used and not rest):
-        print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr)
+    if lost:
         return 4
     print(ais.redact(text or "".join(raw)).strip())  # a vendor may echo his key in an error
     if child.returncode:
@@ -97,32 +106,44 @@ def open_chat(eid, sid, chosen="", effort=""):
         return 2
     cmd = tool.open_cmd(ais.address(e), fill["{model}"] + fill["{effort}"], sid)
     since = time.time()
-    held = {sid: tool.spent(sid, since)}  # each chat this program was in, and what it held before: he can begin another there (/clear, /new)
-    counted, over = 0, None
+    counted, over, lost = 0, None, None
+    try:
+        held = {sid: tool.spent(sid, since)}  # each chat this program was in, and what it held before: he can begin another there (/clear, /new)
+    except NotImplementedError:  # its record cannot be read: he could spend past his limit unseen
+        print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr)
+        return 4
+    ending.by_own_steps(143)  # what was used is counted
     child = subprocess.Popen(cmd, env=env)
-    while True:
+
+    def count():
+        nonlocal counted, lost
         try:
-            code = child.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            code = None
-        for s in tool.opened(child.pid, os.getcwd(), since) - set(held):
-            held[s] = 0 if (tool.began(s) or since) >= since - 1 else tool.spent(s, since)
-        now = sum(tool.spent(s, since) - was for s, was in held.items())
+            for s in tool.opened(child.pid, os.getcwd(), since) - set(held):
+                held[s] = 0 if (tool.began(s) or since) >= since - 1 else tool.spent(s, since)
+            now = sum(tool.spent(s, since) - was for s, was in held.items())
+        except NotImplementedError:
+            lost = ais_usage.uncounted(entry["name"])
+            return
         ais_usage.add_usage(eid, max(0, now - counted))
         counted = max(counted, now)
-        if code is not None:
-            break
-        over = over or quota.refuse("api:" + eid)
-        if over:
-            child.terminate()
+
+    try:
+        while child.poll() is None and not over and not lost:
             try:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                child.kill()
+                count()
+                over = quota.refuse("api:" + eid)
+    finally:
+        _end(child)
+        count()
+    if lost:
+        print("\n" + lost["text"], file=sys.stderr)
+        return 4
     if over:
         print("\n" + msg("今天用到了你设的每天上限，终端里的这个对话已经关掉（内容都在）。明天恢复；或在看板设置 → AI 账号里点「改上限」调高。")["text"], file=sys.stderr)
         return 3
-    return code
+    return child.returncode
 
 
 def options(args):

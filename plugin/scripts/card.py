@@ -20,7 +20,7 @@ import ais_models  # noqa: E402
 import cardtext  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
-import health_verdict  # noqa: E402
+import health_board  # noqa: E402
 import projectlist  # noqa: E402
 import home  # noqa: E402
 import sessions  # noqa: E402
@@ -155,10 +155,9 @@ def status_card(root, chat="", event=None):
     skills = word("、").join(sorted(d.name for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()))  # the skills folder is the list: a copy typed here once went two days without `health`
     lines.append(word("负责人的话对上规则表里的某种情况（{skills}）→ 先打开那个技能；自己接着做 → 先打开「现在」那一步的技能。做到一半、压缩之后也一样；第一句写「我用 <技能> 来 <做什么>」，让负责人看到用的是哪个。", skills=skills))  # these lines before the task list: a long list must never push them past what a cut-short output shows
     lines += [x for x in (step_line(root, chat, event),) if x]
-    v = health_verdict.verdict(root)  # the same first sentence as on the health page
-    lines.append(word("健康：{say}；{record}", say=word(v["say"]["key"], **v["say"]["vars"]), record=word(v["record"]["key"], **v["record"]["vars"]))
-                 + (word("；") + word(v["unsure"]["key"], **v["unsure"]["vars"]) if v["unsure"] else "")
-                 + (word("（用技能 plan 写一个，任务头写 `repairs: health`；同时只有一个）") if v["faults"] and not v["repair"] else ""))
+    v = health_board.first(root)  # the same first sentence as on the health page
+    lines.append(word("健康：") + word("；").join(word(m["key"], **m["vars"]) for m in v["line"])
+                 + (word("（用技能 plan 写一个，任务头写 `repairs: health`；同时只有一个）") if v["todo"] and not v["repair"] else ""))
     open_tasks = [t for t in flowfiles.tasks(root) if t["open"]]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))

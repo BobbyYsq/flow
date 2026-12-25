@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 
 import health_look
-from health import BROKEN, CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MISCLASSED, TOO_BIG, UNREAD, at, measure, who
+from health import BROKEN, CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MENDED, MISCLASSED, NOTED, SHOWN_TRUE, TOO_BIG, UNREAD, at, measure, who
 from health_cards import CLASS, class_kinds, count, module_classes, tracked
 from health_code import CHECKS
 
-TOLD = {BROKEN, CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, TOO_BIG, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
+TOLD = {BROKEN, CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, NOTED, TOO_BIG, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
 
 
 def compare(old, new):
@@ -32,6 +32,8 @@ def compare(old, new):
             better += [f"{mid}: no longer: {what}: {x}" for x in o.get(key, []) if x not in n.get(key, [])]
         if n["fits"] == "no" and o.get("fits") != "no":
             worse.append(f"{mid}: does not fit now: {n['gap']}")
+        if n["fits"] != "no" and o.get("fits") == "no":
+            better.append(f"{mid}: no longer: does not fit: {o['gap']}")
         if BROKEN in n["reasons"] and BROKEN not in o.get("reasons", ()):
             worse.append(f"{mid}: its card is marked broken now")
         for other in sorted(set(n["extra"]) - set(o["extra"])):
@@ -74,31 +76,33 @@ def compare(old, new):
         if x["fits"] == "no" and old.get("classes", {}).get(c, {}).get("fits") != "no":
             worse.append(f"class {c}: does not fit now: {x['gap']}")
         was = old.get("classes", {}).get(c, {}).get("reasons", [])
-        worse += [f"class {c}: {why}" for why in x["reasons"] if why not in was]
+        worse += [f"class {c}: {why}" for why in added(x["reasons"], was) if why != NOTED]  # said above, with what does not fit
         better += [f"class {c}: no longer: {why}" for why in was if why not in x["reasons"]]
     for key, what in (("unmapped", "in no module"), ("noclass", "in no class"), ("twice", "in two modules")):
         o, n = set(old.get(key, [])), set(new.get(key, []))
         worse += [f"{what} now: {', '.join(sorted(n - o)[:10])}"] if n - o else []
         better += [f"no longer {what}: {', '.join(sorted(o - n)[:10])}"] if o - n else []
     for mid, m in new.get("modules", {}).items():
-        worse += [f"{mid}: {why}" for why in m["reasons"] if why not in TOLD and why not in old.get("modules", {}).get(mid, {}).get("reasons", [])]
+        worse += [f"{mid}: {why}" for why in added(m["reasons"], old.get("modules", {}).get(mid, {}).get("reasons", [])) if why not in TOLD]
     return worse, better, sizes
 
 
+def added(now, was):
+    """The reasons that are new; a proven fault that is repaired and waits to be confirmed is no new one."""
+    return [w for w in now if w not in was and not (w == MENDED and SHOWN_TRUE in was)]
+
+
 def main():
+    if "--broke" in sys.argv:
+        i = sys.argv.index("--broke")
+        return health_look.broke(Path(sys.argv[1] if i > 1 else ".").resolve(), (sys.argv[i + 1:] or [""])[0])
     if "--look" in sys.argv:
         i = sys.argv.index("--look")
         root = Path(sys.argv[1] if i > 1 else ".").resolve()
-        ids, given = sys.argv[i + 1:], {}
-        for key in ("--task", "--base"):
-            if key in ids:
-                at_ = ids.index(key)
-                given[key] = (ids[at_ + 1:] or [""])[0]
-                del ids[at_:at_ + 2]
-        health_look.look(root, ids, given.get("--task", ""), given.get("--base", ""))
+        health_look.look(root, sys.argv[i + 1:])
         files = tracked(root)
         print(f"next: {len(health_look.to_check(root, measure(root, files), files))} modules and classes still not looked at. Tidying a whole project: change nothing until all are looked at and the owner approved one plan. "
-              "Handing back a task: go through every fault listed in what it changed, repair with skill fix each true one whose harm is heavy, called so or not, and do not look again.")
+              "Go through every fault listed; a heavy one, called so or not, is brought about first, then repaired with skill fix if the plan covers it; do not look again.")
         return None
     args = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--base"]
     root = Path(args[0] if args else ".").resolve()
@@ -167,8 +171,8 @@ def main():
     roots = sorted(c for c, x in h["classes"].items() if x["root"])
     print(f"\nroot classes (principle 6): {len(roots)}: {', '.join(roots)}")
     bad = {k: v for k, v in [*h["modules"].items(), *h["classes"].items()] if v.get("label") != "ok"}
-    unseen = [k for k, m in [*h["modules"].items(), *((CLASS + c, x) for c, x in h["classes"].items())] if m.get("shown") == "unjudged"]
-    print(f"\nno fault found, but not looked at by an independent AI as they are now: {len(unseen)} modules and classes: {', '.join(unseen)}")
+    unseen = [k for k, m in [*h["modules"].items(), *((CLASS + c, x) for c, x in h["classes"].items())] if m.get("unjudged")]  # as --to-check counts them, whatever colour they have
+    print(f"\nnot looked at by an independent AI as they are now: {len(unseen)} modules and classes: {', '.join(unseen)}")
     print(f"\nlabels: {len(bad)} modules or classes not ok")
     for k, v in bad.items():
         print(f"  {k}: {v['label']}: {', '.join(v['reasons'])}" + {"": "", "ai": "; yours to repair", "owner": f"; waits for the owner: {v['waits']}"}[who(v)])

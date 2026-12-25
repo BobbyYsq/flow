@@ -4,6 +4,7 @@ lacks, and Chinese written into a program instead of going through msg. Part of 
 import ast
 import json
 import re
+import string
 
 import language
 import store
@@ -102,13 +103,22 @@ def files_for(lang):
     return list(dict.fromkeys([*words_files(lang), *(words_files("English") if lang != language.DEFAULT_LANGUAGE else [])]))
 
 
+def fits(key, said):
+    """A translation that can stand for the sentence: filled in with what the sentence leaves open, it comes out. One that does not
+    counts as not translated (a program would end on it: the sign-in page did not open)."""
+    try:
+        return bool(said.format(**{name: "x" for _, name, _, _ in string.Formatter().parse(key) if name}))
+    except (ValueError, LookupError, AttributeError, TypeError):
+        return False
+
+
 def word(key, _in=None, **values):
     """One of the board's sentences in his language now, for what a program writes itself rather than through the page
     (the board's 401 page, the name of a chat it opens, the status card every AI reads). Not translated yet: files_for.
     _in: say it in this language instead of his (the status card for someone who has not picked one: English)."""
     for f in files_for(_in or language.language()):
         said = store.load(f, {}, lost_ok=True).get(key)
-        if said:
+        if fits(key, said):
             return said.format(**values)
     return key.format(**values)
 
@@ -127,5 +137,5 @@ def every_form(key):
 
 def missing_words(lang, shipped=False):
     """The board's sentences this language has nowhere. shipped: that flow itself does not bring (tools/release.py)."""
-    have = {k for f in words_files(lang) if not shipped or f.is_relative_to(PLUGIN) for k, v in store.load(f, {}).items() if v}
+    have = {k for f in words_files(lang) if not shipped or f.is_relative_to(PLUGIN) for k, v in store.load(f, {}).items() if fits(k, v)}
     return [k for k in board_keys() if k not in have]

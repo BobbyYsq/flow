@@ -268,12 +268,12 @@ def reports(root):
     return out
 
 
-OPEN, IF_CHANGED, FIXED, NOT_SEEN = "open", "if-changed", "fixed", "not-seen"  # what doing its steps showed: happens today; only after a change made as the notes say; no more; could not be brought about
+OPEN, REPAIRED, IF_CHANGED, FIXED, NOT_SEEN = "open", "repaired", "if-changed", "fixed", "not-seen"  # what doing its steps showed: happens today; who built it says repaired, nobody else did the steps again yet; only after a change made as the notes say; no more; could not be brought about
 
 
 def proven(root):
     """The faults somebody really brought about, step by step (PROVEN, one line each: `PROVEN | <module or class:class> |
-    open, if-changed, fixed or not-seen | <what happens, one sentence> | <the file with the steps and what they showed>`):
+    open, repaired, if-changed, fixed or not-seen | <what happens, one sentence> | <the file with the steps and what they showed>`):
     ({id: [{state, what, proof}]}, [lines that do not count, and why]). A line without its file proves nothing: it makes nothing
     red, and a fault said to be fixed without one is still open."""
     out, bad = {}, []
@@ -282,7 +282,7 @@ def proven(root):
         if not line.startswith("PROVEN"):
             continue
         x = [w.strip().strip("`") for w in line.split("|")]
-        if len(x) != 5 or x[2] not in (OPEN, IF_CHANGED, FIXED, NOT_SEEN):
+        if len(x) != 5 or x[2] not in (OPEN, REPAIRED, IF_CHANGED, FIXED, NOT_SEEN):
             bad.append(f"not of the form PROVEN | id | state | what | file: {line[:80]}")
             continue
         _, i, state, what, proof = x
@@ -291,7 +291,7 @@ def proven(root):
             continue
         if not proof or not (Path(root) / proof).is_file():
             bad.append(f"{i}: no file {proof or '(none named)'} that shows it")
-            if state != FIXED:
+            if state not in (FIXED, REPAIRED):
                 continue
             state = OPEN
         out.setdefault(i, []).append({"state": state, "what": what, "proof": proof})
@@ -376,13 +376,13 @@ def uses_of(card):
 
 
 def faults(root):
-    """What makes a module or class red, for its colour (health.label) and the first sentence (health_verdict) alike: ({id: [{what, proof}]},
-    [cards that cannot be read]): its open lines (proven), else its card marked `state: broken` (what: "")."""
-    out, unread = {i: [{"what": p["what"], "proof": p["proof"]} for p in ps if p["state"] == OPEN] for i, ps in proven(root)[0].items()}, []
+    """What makes a module or class red, for its colour (health.label) and the first sentence (health_verdict) alike: ({id: [{what, proof, state}]},
+    [cards that cannot be read]): its lines that are open or repaired and not proven gone (proven), else its card marked `state: broken` (what: "")."""
+    out, unread = {i: [{"what": p["what"], "proof": p["proof"], "state": p["state"]} for p in ps if p["state"] in (OPEN, REPAIRED)] for i, ps in proven(root)[0].items()}, []
     for i, card in all_cards(root).items():
         try:
             if not out.get(i) and field(card, "state").startswith("broken"):
-                out[i] = [{"what": "", "proof": ""}]
+                out[i] = [{"what": "", "proof": "", "state": OPEN}]
         except (OSError, ValueError):
             unread.append(card.relative_to(root).as_posix())
     return {i: ps for i, ps in out.items() if ps}, unread

@@ -12,7 +12,6 @@ and a stop tapped while a message is still being handed over waits for it and th
 """
 import json
 import re
-import secrets
 import shutil
 import threading
 import time
@@ -34,7 +33,7 @@ from msg import msg  # noqa: E402
 from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append, log_unsent  # noqa: E402
 from chatlist import running  # noqa: E402
 from home import efforts, models, project, projects  # noqa: E402
-from sessions import background_chat, boards_own, note_chat, session, session_update  # noqa: E402
+from sessions import background_chat, boards_own, note_chat, queue_change, queued, session, session_update  # noqa: E402
 from uploads import IMAGES, upload_path  # noqa: E402
 
 
@@ -54,14 +53,14 @@ def chat_state(pid, rows=None):
 
 # the states (free) in which the project's chat is not left, and the answer each gives the page: not known is said as
 # that, never as busy
-HELD = ("open", "background")  # nobody answers, but a process holds the chat: sending ends it, so he is asked first
-STAYS = {"working": "busy", "unknown": "unread", "open": "open", "background": "background"}
+HELD = ("open", "background", "asks")  # nobody answers, but a process holds the chat: what would end it asks him first
+STAYS = {"working": "busy", "unknown": "unread", "open": "open", "background": "background", "asks": "asks"}
 
 
 def free(pid, take=False, rows=None):
-    """The one rule for leaving the project's chat (sending to it, handing over, switching the developer, 「换成它」):
-    its state now, after making way if he said yes. "working" (answering: never left mid-answer), "open" / "background"
-    (held: open in his terminal, or work it started still runs; with take, his yes, what holds it is stopped and it is
+    """The one rule for leaving the project's chat (a turn of its own, handing over, switching the developer, 「换成它」):
+    its state now, after making way if he said yes. "working" (answering: never left mid-answer), one of HELD
+    (open in his terminal, work it started still runs, or it waits for him to allow or choose something; with take, his yes, what holds it is stopped and it is
     asked again, so a stop that did not take is never passed off as done), else what tools.state says ("idle",
     "off", "gone", "unknown"). Call it under lock(pid)."""
     if turns.running(pid):
@@ -100,8 +99,7 @@ def took(pid):
 
 
 def held(pid, rows=None):
-    """Not answering, but a process holds the chat, so sending here first ends it (he is asked): "open" (in his
-    terminal) or "background" (work it started still runs); None otherwise."""
+    """Not answering, but a process holds the chat (one of HELD); None otherwise."""
     if turns.running(pid):
         return None
     now = chat_state(pid, rows)
@@ -151,11 +149,80 @@ def worded(text, files, board, form=""):
     return said + ("\n\n" + "\n".join(ATTACHED + str(f) for f in files) if files else "")
 
 
-def takes_words(pid, ai):
-    """Whether what he says now goes into the turn running: its input still open (turns), nothing of his already
-    waiting in the queue (his order is kept), and his daily limit not reached (the same gate a turn's start asks, on
-    usage counted as the turn goes). The one answer for sending and for what the page promises."""
-    return turns.takes_words(pid) and not session(pid).get("queue") and not quota.refuse(ai)
+def command(text):
+    """A command of the AI's own program (「/compact」), not one of flow's skills: only between turns, never typed into a
+    chat at work."""
+    return bool(re.match(r"\s*/[\w:-]+(\s|$)", text)) and slash(text) == text
+
+
+def way(pid, now, rows=None, text=""):
+    """Where what he says goes now: "turn" (into the turn the board runs: its input is open), "chat" (into the chat its
+    program keeps, at work or held: Tool.into), "start" (nothing holds the chat: a turn of its own), or why it cannot go
+    by itself: "working" (when this turn ends), one of HELD (what holds it ends, or he says yes: free; "asks": he answers it),
+    "unknown". now: the state just read (free, state_now). The one answer for sending, for when what waits goes, and for
+    what the page promises. Past his daily limit nothing goes into a turn at work: the gate a turn's start asks, on usage
+    counted as the turn goes."""
+    if now not in STAYS:
+        return "start"
+    ai = session(pid).get("ai")
+    if now == "unknown" or quota.refuse(ai):
+        return now
+    if turns.running(pid):
+        return "turn" if turns.takes_words(pid) else now
+    _, tool, sid = background_chat(session(pid))
+    row = tool and tool.row(tool.running() if rows is None else rows.get(tool.name), sid)
+    return "chat" if row and tool.joins(row) and not command(text) else now
+
+
+def state_now(pid, rows=None):
+    """Its state as way() takes it: a turn of the board's own, else its background chat."""
+    return "working" if turns.running(pid) else chat_state(pid, rows)
+
+
+def waits(pid, rows=None):
+    """Why what he sent waits: way()'s answer for the first line of the queue when it cannot go by itself now; "" when
+    nothing waits, or it goes at the next look (chat-jobs)."""
+    q = session(pid).get("queue")
+    to = way(pid, state_now(pid, rows), rows, q[0].get("text") or "") if q else ""
+    return to if to in STAYS else ""
+
+
+def taking_over(p, sess, text):
+    """His words as the AI gets them when it takes the project over (a handover, another chat): told first to read the
+    project's files, whichever way the words go. A slash command stays first (its skill reads the files); a chat project
+    has no handover: its card says what to read."""
+    return HANDOVER + text if sess.get("handover") and not text.startswith("/") and projectlist.kind(p) != "chat" else text
+
+
+GIVEN = 6 * 3600  # seconds a line put in is kept for the page: far past any one step of an AI
+
+
+def given(pid):
+    """What went into the chat at work and its record may not show yet: it writes his words where the AI reads them, after the
+    step at hand, which can take minutes. The page shows those it does not find in the chat, so he sees they are there."""
+    sess = session(pid)
+    return [x for x in sess.get("given") or [] if x["t"] > time.time() - GIVEN and x["sid"] == sess.get(ais.sid_key(sess["ai"]))]
+
+
+def put_in(pid, p, sess, to, text, files, board):
+    """His words into the turn or the chat at work (way said which): True when they went in, or may have (then a line in
+    the chat says so with his words, and they are never sent again by themselves)."""
+    entry = ais.entries().get(sess["ai"]) or {}
+    if to == "turn":
+        if not turns.interject(pid, worded(text, files, board)):  # read between its steps
+            return False
+        if not board:
+            log_append(pid, {"who": "him", "text": text, "files": [f.name for f in files]})
+        return True
+    _, tool, sid = background_chat(sess)
+    was = given(pid)
+    if not board:  # kept before they go: never out of his sight, and a disk that takes nothing more stops here
+        session_update(pid, given=[*was, {**queued(text, [f.name for f in files]), "sid": sid}])
+    got = tool.into(p["path"], sid, taking_over(p, sess, worded(text, files, board, entry.get("skill_command", ""))))  # its record carries his words itself
+    session_update(pid, **({"given": was} if got == "no" else {"handover": None}))
+    if got == "unsure":
+        log_append(pid, {"who": "note", **msg("这句送进去了，但还看不到 {ai} 收下：「{t}」。过一会儿没有回应，再发一次。", ai=entry.get("name", sess["ai"]), t=text[:300])})
+    return got != "no"
 
 
 def send_background(pid, p, entry, sess, text, files, rows, now):
@@ -188,13 +255,14 @@ def send_background(pid, p, entry, sess, text, files, rows, now):
     return "ok" if new else "unsent"
 
 
-def say(pid, text, take=False, board=False, files=(), queue=False):
+def say(pid, text, take=False, board=False, files=(), queue=False, waited=False):
     """His words to the project's developer AI: "ok" (the AI has them: the same for every AI, so a caller may let go of
     them), "unread" (his chat list could not be read: nothing sent, nothing shown), "unsent" (not started: no such AI, not signed in, money or quota, its program did not take them;
     the reason is a line in the chat, his words are not), "busy"
-    (answering), "queued" (answering, and queue: kept in session.json's queue and handed over when this round ends,
-    see deliver), "open" / "background" (held: see free(); sent only with take, his yes to end what holds it, like
-    "use here" in a messaging app open in two places), or "no such project". board: a command the board sends itself
+    (answering), "queued" (it cannot go now, and queue: kept in session.json's queue and handed over once it can,
+    see deliver), one of HELD (held, and words cannot go in (way); sent only with take, his yes to end what
+    holds it, like "use here" in a messaging app open in two places), or "no such project". waited: these are the queue's
+    own first lines (deliver); others go behind what waits, his order is kept. board: a command the board sends itself
     (a handover, a translation he asked for in settings): marked as the board's and not shown as his. files: the
     paths of what he attached (uploads.upload_path), one ATTACHED line each after his words."""
     p = project(pid)
@@ -203,16 +271,16 @@ def say(pid, text, take=False, board=False, files=(), queue=False):
     with lock(pid):
         sess = session(pid)
         rows = tools.running() if not turns.running(pid) else {}
-        now = free(pid, take, rows)
-        if now == "working" and takes_words(pid, sess["ai"]):
-            if turns.interject(pid, worded(text, files, board)):  # straight into the turn running now, read between its steps
-                if not board:
-                    log_append(pid, {"who": "him", "text": text, "files": [f.name for f in files]})
+        now, behind = free(pid, take, rows), bool(sess.get("queue")) and not waited
+        to = way(pid, now, rows, text)
+        if to in ("turn", "chat") and not behind:
+            if put_in(pid, p, sess, to, text, files, board):
                 return "ok"
-        if now == "working" or (queue and sess.get("queue")):  # behind what already waits: his order is kept
+            now = state_now(pid)  # it did not take them: its turn ended meanwhile, or it asks him something
+        if now == "working" or queue and (behind or now in STAYS and to in ("chat", "asks")):  # asks: only he can answer it, and Enter there would
             if not queue:
                 return "busy"
-            session_update(pid, queue=(sess.get("queue") or []) + [{"id": secrets.token_hex(4), "text": text, "files": [f.name for f in files], "t": time.time()}])
+            queue_change(pid, lambda q: [*q, queued(text, [f.name for f in files])])
             return "queued"
         if now in STAYS:  # "unknown" too; working was answered above
             return STAYS[now]
@@ -222,8 +290,7 @@ def say(pid, text, take=False, board=False, files=(), queue=False):
             log_unsent(pid, msg("选的 AI（{ai}）不在了：在项目设置里重新选一个。", ai=ai))
             return "unsent"
         text = worded(text, files, board, entry.get("skill_command", ""))
-        if sess.get("handover") and not text.startswith("/") and projectlist.kind(p) != "chat":  # cleared only once the words were handed
-            text = HANDOVER + text  # over; a slash command stays first (its skill reads the files). A chat project has no handover: its card says what to read
+        text = taking_over(p, sess, text)  # the mark is cleared only once the words were handed over
         if entry.get("card") == "prepend":
             text = cardtext.before(card.status_card(Path(p["path"]), tools.board_chat(ai)), text)
         why = quota.refuse(ai)  # money he did not allow (Codex credits, a paid API past his daily limit): not started, whichever way it goes
@@ -252,10 +319,9 @@ def unqueue(pid, i):
     """He took back one of the lines waiting for this round to end, by its id: "ok", or "gone" if it was already
     handed over."""
     with lock(pid):
-        q = list(session(pid).get("queue") or [])
-        if i not in [qid(x) for x in q]:
+        if i not in [qid(x) for x in session(pid).get("queue") or []]:
             return "gone"
-        session_update(pid, queue=[x for x in q if qid(x) != i])
+        queue_change(pid, lambda q: [x for x in q if qid(x) != i])
         return "ok"
 
 
@@ -263,14 +329,12 @@ DELIVER_FILES = 10  # attachments in one message to an AI
 
 
 def deliver(pid):
-    """This round is over: what he sent meanwhile goes to the AI as one message, in his order (as Claude Code joins
-    what was typed while it worked). Stays queued while the chat is held (open in his terminal, or work running):
-    sending then needs his yes. An attachment cleaned up meanwhile is left out; more than
-    DELIVER_FILES go in several rounds."""
-    with lock(pid):
-        q = list(session(pid).get("queue") or [])
-        if not q:
-            return "ok"
+    """What he sent while it could not go, handed over as one message in his order (as Claude Code joins what was typed
+    while it worked), once it can go by itself (waits): often into the turn at work. An attachment cleaned up meanwhile
+    is left out; more than DELIVER_FILES go in several rounds."""
+    q = list(session(pid).get("queue") or [])
+    if not q:
+        return "ok"
     go, files = [], []
     for x in q:
         his = [f for f in (upload_path(pid, n) for n in x.get("files") or []) if f]
@@ -278,11 +342,13 @@ def deliver(pid):
             break  # this line and the later ones wait for the next round, whole
         go.append(x)
         files += his
-    r = say(pid, "\n\n".join(x["text"] for x in go if x.get("text")), files=files)  # the lines stay queued until they are handed over: nothing lost if this fails
-    if r == "ok":  # only what was sent leaves; a line queued meanwhile (or taken back meanwhile) keeps its place
-        with lock(pid):
-            sent = {qid(x) for x in go}
-            session_update(pid, queue=[x for x in session(pid).get("queue") or [] if qid(x) not in sent])
+    ids, r = {qid(x) for x in go}, "failed"
+    queue_change(pid, lambda q: [x for x in q if qid(x) not in ids])  # taken out before they go: a disk that takes nothing more stops here, and the same words are never sent every few seconds
+    try:
+        r = say(pid, "\n\n".join(x["text"] for x in go if x.get("text")), files=files, waited=True)
+    finally:
+        if r != "ok":  # not handed over: they wait on, in their place
+            queue_change(pid, lambda q: go + q)
     return r
 
 
@@ -294,7 +360,7 @@ def stop(pid):
         if turns.stop(pid):
             return "ok"
         _, tool, sid = background_chat(session(pid))
-        if tools.state(tool, sid) in ("working", "open", "background", "unknown"):  # unknown: his list unreadable, so stop to be sure
+        if tools.state(tool, sid) in STAYS:  # unknown: his list unreadable, so stop to be sure
             if not tool.stop(sid):
                 return "not stopped"
             log_append(pid, dict(STOPPED))
@@ -311,7 +377,8 @@ def chat_info(pid, rows):
     out = {"ai": entry.get("name", sess.get("ai", "")), "name": "", "started": None, "attach": "", "sees": False,
            "model": run[0], "effort": run[1], "takes_effort": bool(entry.get("effort_arg") and entry.get("efforts")),
            # what he says while it works reaches this turn now (its input open), else it waits for the turn's end
-           "interject": bool(entry.get("stream_input")) and (not turns.running(pid) or takes_words(pid, sess.get("ai", "")))}
+           "interject": not sess.get("queue") and way(pid, state_now(pid, rows), rows) in ("turn", "chat", "start"),
+           "waits": waits(pid, rows), "given": [{k: x[k] for k in ("text", "files", "t")} for x in given(pid)]}
     sid = sess.get(ais.sid_key(sess["ai"]))
     if entry.get("background"):
         tool = tools.of(entry)

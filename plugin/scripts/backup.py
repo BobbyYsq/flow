@@ -83,18 +83,30 @@ def _web(at):
     if not at.startswith(("https://", "http://")):
         return ""
     u = urlparse(at)
-    return f"https://{u.hostname}{u.path.removesuffix('/').removesuffix('.git')}"  # a name or key inside the address is left out
+    host = u.netloc.rpartition("@")[2]  # with its port: another port there is another website
+    return f"{u.scheme if ':' in host else 'https'}://{host}{u.path.removesuffix('/').removesuffix('.git')}"  # a name or key inside the address is left out
 
 
 def seen_by_strangers(web):
-    """True: anyone can read it. False: not. None: could not be asked."""
+    """True: anyone can read it. False: not. None: could not be asked. A website may keep it without .git in its name: what answers
+    there counts only when it is a repository's own answer, not a page of the website."""
     try:
-        with urllib.request.urlopen(urllib.request.Request(web + ".git/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2"}), timeout=30):
+        if _asked(web + ".git") is not None or re.match(rb"[0-9a-f]{4}# service=git|[0-9a-f]+\trefs/", _asked(web) or b""):
             return True
-    except urllib.error.HTTPError as e:
-        return False if e.code in (401, 403, 404) else None
+        return False
     except (OSError, ValueError):
         return None
+
+
+def _asked(at):
+    """The first of what it answers someone without a key; None: it says no."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(at + "/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2"}), timeout=30) as r:
+            return r.read(200)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404) or not at.endswith(".git"):
+            return None
+        raise
 
 
 def _every(folder):
@@ -174,7 +186,7 @@ def _push(folder):
     if good:
         return None
     if re.search(r"Authentication failed|could not read Username|403|401|Permission denied|denied to", said):
-        return msg("{h} 不认这把钥匙了（过期或被删了）。到项目设置的「备份」里重新贴一把。", h=urlparse(web).hostname)
+        return {**msg("{h} 不认这把钥匙了（过期或被删了）。到项目设置的「备份」里重新贴一把。", h=urlparse(web).hostname), "refused": True}
     return msg("没备份成：{why}", why=said[-300:])
 
 
@@ -218,29 +230,47 @@ def to_host(folder, host, key=""):
     if code != 200 or not me.get(h["who"][1]):
         return msg("{h} 不认这把钥匙。重新复制一次，前后别漏字。", h=h["name"])
     user = me[h["who"][1]]
-    store.change(KEYS, lambda keys: {**keys, h["host"]: {"user": user, "key": key}}, {})
+    keep = lambda: store.change(KEYS, lambda keys: {**keys, h["host"]: {"user": user, "key": key}}, {})  # noqa: E731  only one that did what it is for replaces the one that works
     name, at = target(folder)
     if name == NAME and _web(at).startswith(f"https://{h['host']}/{user}/"):
-        return push(folder)  # only a new key for the copy he already has
+        had = store.load(KEYS, {}).get(h["host"])
+        keep()
+        why = push(folder)  # only a new key for the copy he already has
+        if had and (why or {}).get("refused"):  # it signs in but may not write there: the one before stays. Any other reason says nothing of the key
+            store.change(KEYS, lambda keys: {**keys, h["host"]: had}, {})
+        return why
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(folder).name).strip("-_") or "project-" + hashlib.sha1(str(folder).encode()).hexdigest()[:6]
     for n in ("", *(f"-{i}" for i in range(2, 30))):  # a name he already uses there is something else of his: the next one
         code, made = _ask(host, key, h["new"][0], {"name": base + n, **h["new"][1]})
         if code in (200, 201):
+            keep()
             return _set(folder, f"https://{h['host']}/{made.get('full_name') or made.get('path_with_namespace') or f'{user}/{base}{n}'}.git")
         if code not in (400, 409, 422):
             break
     return msg("{h} 没让 flow 建仓库（{n}）。看一下做钥匙时有没有勾上页面上说的那几项。", h=h["name"], n=code)
 
 
+def _clear(folder):
+    """The name free again. An address flow did not put there (no mark on it) is his own: it stays under another name, and so does
+    one a flow before 3.31.0-beta.4 put there: it cannot be told from his, and one too many does no harm."""
+    if git(folder, "config", "--get", f"remote.{NAME}.flow")[0]:
+        git(folder, "remote", "remove", NAME)
+    elif _places(folder, NAME):
+        names = git(folder, "remote")[1].split()
+        git(folder, "remote", "rename", NAME, next(n for n in (f"{NAME}-{i}" for i in range(1, 100)) if n not in names))
+
+
 def _set(folder, at):
-    git(folder, "remote", "remove", NAME)
+    _clear(folder)
     good, said = git(folder, "remote", "add", NAME, at)
+    if good:
+        git(folder, "config", f"remote.{NAME}.flow", "true")
     return push(folder) if good else msg("没备份成：{why}", why=said[-300:])
 
 
 def off(folder):
     """No more copies from here; the copy that is there stays."""
-    git(folder, "remote", "remove", NAME)
+    _clear(folder)
     store.change(STATE, lambda all_: {k: v for k, v in all_.items() if k != str(Path(folder).resolve())}, {}, lost_ok=True)
 
 

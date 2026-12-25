@@ -12,7 +12,7 @@ import translations
 import words  # a sentence this module writes itself, in his language
 
 # the lines of a task file's header as RULES.md describes them (Task file header) and templates/task.md starts them: a new line goes into all three
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "health-checks", "broke", "repairs", "chat", "modules", "classes", "updated")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "broke", "repairs", "chat", "modules", "classes", "updated")
 # every state a task can be in and what it means for the board, in the order tasks are listed (the one being built first,
 # then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
 # its turn comes; "his": he must judge it.

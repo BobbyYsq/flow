@@ -1,7 +1,7 @@
 /* the module map: one drawing for the overview, the structure tab and full screen */
 import {$, esc, lib, S} from "./core.js";
 import {MSTATE, tr} from "./words.js";
-import {hwarn, isRed} from "./health.js";
+import {hmark, isRed, WARN} from "./health.js";
 import {SH} from "./sheet.js";
 import {focusTask, OPEN} from "./nav.js";
 import {WORK} from "./cards.js";
@@ -29,7 +29,7 @@ export async function drawGraph(g){
   const narrow=g.clientWidth<640,W=narrow?120:140,H=46;
   const cname=Object.fromEntries(C.map(c=>[c.id,c.name||c.id]));
   /* everything the drawing shows is in this key: a new thing on a box goes in here too, or the map stays as it was drawn before */
-  const key=JSON.stringify([kind,narrow,F0,T,TC,live,M.map(m=>[m.id,m.name,m.group,m.state,isRed(m.id),m.uses,m.does,m.classes.map(c=>cname[c]),hwarn(m.id)])]);
+  const key=JSON.stringify([kind,narrow,F0,T,TC,live,M.map(m=>[m.id,m.name,m.group,m.state,isRed(m.id),m.uses,m.does,m.classes.map(c=>cname[c]),hmark(m.id)])]);
   if(g._key===key)return;g._key=key;const run=g._run=(g._run||0)+1;
   let elk;try{elk=await loadElk()}catch(e){g.innerHTML=`<div class="empty">${tr("排版用的程序没载入，刷新一下再试。下面的列表照样能用。")}</div>`;g._key=null;return}
   const around=ids=>new Set([...ids,...M.filter(m=>ids.includes(m.id)).flatMap(m=>m.uses),...M.filter(m=>m.uses.some(u=>ids.includes(u))).map(m=>m.id)]);
@@ -65,13 +65,13 @@ export async function drawGraph(g){
     /* the whole box is filled with its state and says it in words: a task's map shows how far this task got with
        each of its modules (counted from git); elsewhere a module some task is changing, a broken or a stale card */
     const st=m.state==="broken"||!T&&isRed(n.id)?"broken":T?(ts?WORK[ts]?.at||"unread":"base"):live[n.id]?"changing":m.state==="stale"?"stale":"base";
-    const hw=hwarn(n.id).join("、");
-    const label=[st==="base"?"":st==="stale"?(MSTATE.stale||[tr("过时")])[0]:st==="broken"&&!T?tr("要先修"):tr(WORD[st]),hw].filter(Boolean).join(" · ");
+    const hw=st==="broken"?"":hmark(n.id);
+    const label=[st==="base"?"":st==="stale"?(MSTATE.stale||[tr("过时")])[0]:st==="broken"&&!T?hmark(n.id)||tr("要先修"):tr(WORD[st]),hw].filter(Boolean).join(" · ");
     const nm=m.name||m.id;const max=narrow?8:10;const short=[...nm].length>max?[...nm].slice(0,max-1).join("")+"…":nm;
     const ch=chips[n.id];const y0=n.y+H-4;
     let cs="";if(ch.list.length){cs=`<text class="csum" x="${n.x+n.width/2}" y="${y0+ch.h/2+2}" text-anchor="middle">${tr("{n} 个类",{n:ch.list.length})}</text><g class="cls">`+
       ch.list.map(k=>{const s=TC[k.id];return `<g class="kc${s?" c-"+(WORK[s]?.at||"unread"):""}" data-cls="${esc(k.id)}"><rect x="${n.x+k.x}" y="${y0+k.y}" width="${k.w}" height="15" rx="7.5"/><text x="${n.x+k.x+k.w/2}" y="${y0+k.y+11}" text-anchor="middle">${esc(k.nm)}</text></g>`}).join("")+`</g>`}
-    sv+=`<g class="node ${st}${hw?" warn":""}${F&&!near.has(n.id)||T&&!ts&&m.state!=="broken"?" dim":""}" data-mod="${esc(n.id)}" tabindex="0"><title>${esc(nm+"："+(m.does||""))}</title><rect class="box" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="9"/><text class="nm" x="${n.x+n.width/2}" y="${n.y+20}" text-anchor="middle">${esc(short)}</text>${label?`<text class="st" x="${n.x+n.width/2}" y="${n.y+36}" text-anchor="middle">${esc(label)}</text>`:""}${cs}</g>`}
+    sv+=`<g class="node ${st}${hw&&!isRed(n.id)?" warn":""}${F&&!near.has(n.id)||T&&!ts&&m.state!=="broken"?" dim":""}" data-mod="${esc(n.id)}" tabindex="0"><title>${esc(nm+"："+(m.does||""))}</title><rect class="box" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="9"/><text class="nm" x="${n.x+n.width/2}" y="${n.y+20}" text-anchor="middle">${esc(short)}</text>${label?`<text class="st" x="${n.x+n.width/2}" y="${n.y+36}" text-anchor="middle">${esc(label)}</text>`:""}${cs}</g>`}
   sv+="</svg>";
   const full=kind==="full",coop=kind==="overview";
   g.innerHTML=`<div class="zoom"><button data-z="out" aria-label="${tr("缩小")}">－</button><button data-z="fit">${tr("适合屏幕")}</button><button data-z="in" aria-label="${tr("放大")}">＋</button>${full?"":`<button data-z="full">${tr("全屏")}</button>`}</div><div class="pzview${coop?" coop":""}"><div class="pzin">`+sv+"</div></div>";
@@ -91,7 +91,7 @@ const WORD=Object.fromEntries(Object.entries(WORK).map(([w,x])=>[x.at,w]));
 /* t: the task whose map it is, or none */
 export function mapLegend(t){const it=(c,w)=>`<span><i class="${c}"></i>${w}</span>`,has=w=>[...t.modules,...(t.classes||[])].some(x=>x.st===w);
   return `<div class="mleg">`+(t?Object.entries(WORK).filter(([w,x])=>!x.rare||has(w)).map(([w,x])=>it(x.at,tr(w))).join("")+it("dim",tr("这件任务不碰")):
-    it("changing",tr("有任务在改"))+it("broken",tr("要先修"))+it("stale",tr("过时"))+it("",tr("其他")))+it("warn",tr("体检：注意"))+`</div>`}
+    it("changing",tr("有任务在改"))+it("broken",tr("要先修"))+it("stale",tr("过时"))+it("",tr("其他")))+it("warn",WARN())+`</div>`}
 /* full screen: only the map, over everything; 「完成」 or going back closes it. A module or class opens its page above. */
 function openFull(from){if(SH.stack.length||$("#g-full"))return;S.full=from;const d=document.createElement("div");d.className="gfull";
   d.innerHTML=`<div class="nav"><div class="side"></div><h1><span class="ttl" style="opacity:1">${tr("模块图")}</span></h1><div class="side r"><button class="navbtn" data-act="closefull" style="font-weight:600">${tr("完成")}</button></div></div><div class="graph" data-graph="full" id="g-full"></div>`;

@@ -2,6 +2,7 @@
 `public off`. The password is made here and shown once; the door itself (https, the certificate) is module remote's."""
 import sys
 
+import ending
 import flowhome  # (install.py put plugin/scripts and plugin/board on the path)
 import login
 import publicdoor
@@ -15,7 +16,7 @@ def at(args):
         print(words.word("这一条是给租来的 Linux 服务器用的。家里的电脑，用看板设置里的「在手机上用」。"))
         return 1
     if flowhome.second():
-        print(words.word("这是测试用的第二份 flow。网址只归你正在用的那一份。"))
+        print(words.word(publicdoor.SECOND["text"]))
         return 1
     if args == ["off"]:
         publicdoor.close_door()
@@ -26,6 +27,7 @@ def at(args):
     if len(args) != 1:
         return 2
     domain = args[0].lower().removeprefix("https://").strip("/")
+    ending.by_own_steps(129)  # his connection to the server lost halfway: what was begun is put back all the same
     why = publicdoor.open_door(domain, lambda: print(signin.put()))
     if why:
         print(words.word("没有打开。"), words.word(why["key"], **why["vars"]))

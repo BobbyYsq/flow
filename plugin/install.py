@@ -18,6 +18,7 @@ import os
 import platform
 import secrets
 import shutil
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
@@ -66,9 +67,9 @@ def git_name():
         return "git: not found"
     said = []
     for key, value in (("user.name", platform.node().split(".")[0] or "flow"), ("user.email", f"{secrets.token_hex(4)}@flow.local")):
-        if signin.sh("git", "config", "--global", key)[0] != 0:
-            signin.sh("git", "config", "--global", key, value)
-            said.append(f"{key} = {value}")
+        if subprocess.run(["git", "config", "--global", key], capture_output=True).returncode:
+            if not subprocess.run(["git", "config", "--global", key, value], capture_output=True).returncode:
+                said.append(f"{key} = {value}")
     return "git: " + (", ".join(said) or "his own name kept")
 
 
@@ -105,7 +106,8 @@ def board_https_out():
 
 
 def desktop_icon():
-    return shortcut.make([signin.gui_python(), str(DEST / "install.py"), "open"], DEST / "board" / "icon-512.png")
+    told = [f"{k}={v}" for k, v in flowhome.where().items()] if os.name != "nt" else []  # a flow in a folder of its own: its icon opens that one
+    return shortcut.make([*(["/usr/bin/env", *told] if told else []), signin.gui_python(), str(DEST / "install.py"), "open"], DEST / "board" / "icon-512.png")
 
 
 def said(line, file):
@@ -169,6 +171,8 @@ def url():
 
 
 def remove(everything=False):
+    if update.about()["busy"]:
+        return print(words.word(uninstall.BUSY["key"])) or 1
     door = taken(lambda: remote.public() and public(["off"]) and None)
     taken(signin.take)  # first: a board still running would write into what is taken away
     left = door + [x for _, take in PARTS if take and take is not signin.take for x in taken(take)]

@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shlex
+import shutil
 from pathlib import Path
 
 import store
@@ -17,9 +18,10 @@ TOKEN = HOME / "token"
 ASKED = HOME / "asked"
 BEFORE = HOME / "before"  # his things (HIS) as they were before the version that is here now
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
-# every folder of flow's own program directly in HOME; the rest of HOME is his (settings, keys, attachments). Whoever makes a
+# every folder of flow's own program directly in HOME (python: only Windows' install makes it); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", "python", "bin", ".claude-plugin")
+PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", *(["python"] if os.name == "nt" else []), ".claude-plugin")
+BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 
 
@@ -28,13 +30,13 @@ def _his(name, kept, said):
     return HOME / name
 
 
-# What is his in HOME, beside every *.json in it (his settings and keys), each with its place, whether it is kept aside, and
+# What is his in HOME, beside SINGLE (his settings and keys), each with its place, whether it is kept aside, and
 # what it is to him ("": nothing he knows by a name). The one list, and no folder of his has a place without being in it: a new
 # one is a line here, and the module that fills it takes its place from here. Kept aside: a new version may rewrite it, so there
 # is a copy from before an update, given back with a version taken back (keeper.py); the others no version changes. usage/ would
 # be wrong to give back: the money he spent since would no longer be counted. The page that takes flow off shows the names in his
 # language (uninstall.about; words.board_keys finds them here), and skill `move` reads the list.
-_his(TOKEN.name, True, "")
+_his(TOKEN.name, False, "")  # never kept aside: made new when a phone is lost, the old one must not come back with an older version
 CHATS = _his("chats", True, "看板上的对话记录")
 WORDS = _his("words", True, "看板上别的语言的字")
 TRANSLATIONS = _his("translations", True, "flow 规则和技能的译文")
@@ -46,11 +48,21 @@ USAGE = _his("usage", False, "用量记录")
 KEYS = _his("keys", False, "给项目程序用的密钥")
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
-THEIRS = _his("*" + store.ORIGINALS, False, "改别的程序的设置之前留的备份")  # one folder for each such file (store._keep_theirs)
+NOT_BACK = _his("not-given-back-*", False, "没能放回去的设置的备份")  # what an update could not put back (keeper.py): the only good copy, keys too
+OTHERS = ("settings.json", "hooks.json", ".claude.json")  # another program's file flow changes (store.change with theirs=): Claude Code's settings, Codex's hooks, Claude Code's own list. A new one is a name here
+for _n in OTHERS:
+    _his(store.originals(_n), False, "改别的程序的设置之前留的备份")
 # A new file or folder of his that holds a key is also named in skill `move` (its keys), or it goes to a new computer unasked.
-# the single files flow writes directly in HOME beside HIS: his settings and keys, what the store puts beside each, what flow's
+# Every *.json flow keeps directly in HOME, and when an update gives back the copy from before it: ALWAYS; UNDONE, only when the new
+# version did not go in, minutes later: a key he deleted or a limit he lowered since must not come back with an older version;
+# NEVER: what happened to flow itself, and the way in at his web address, whose other half (WEB, the door) is not kept either.
+# One list, by name: a file he put there himself is his (not_ours), and a new one of flow's is a line here (tests/outcome_walk.py looks).
+ALWAYS, UNDONE, NEVER = "always", "undone", "never"
+SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json"), ALWAYS),
+          "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER}
+# the other single files flow writes there: what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
-FILES = ("*.json", "*.json.last", "*.json.lock", "*.json.new", ".*.tmp", "*.log", "*.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
+FILES = (*(n + end for n in SINGLE for end in ("", ".last", ".new", ".was")), *(n + ".lock" for n in (*SINGLE, *OTHERS)), ".*.tmp", "board.log", "update.log", "install.log", "install.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
@@ -63,9 +75,17 @@ IN_CLAUDE = "flow@" + MARKET
 CLAUDE_HAS = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
 
 
+def program():
+    """What is here of flow's own program. Of HOME/bin the folder itself only when nothing else is in it."""
+    at = HOME / "bin"
+    mine = [at / n for n in BIN if os.path.lexists(at / n)]
+    whole = at.is_dir() and not at.is_symlink() and len(mine) == len(list(at.iterdir()))
+    return [*(p for n in PROGRAM for p in HOME.glob(n)), *([at] if whole else mine)]
+
+
 def ours():
-    """Everything flow itself put directly in HOME that is there now. The rest is his own, put there by him: never flow's to delete."""
-    made = {p for n in PROGRAM for p in HOME.glob(n)} | {p for at in HIS for p in HOME.glob(at.name)} | {HOME / (at.name + ".new") for at in HIS if (HOME / (at.name + ".new")).exists()}
+    """Everything flow itself put into HOME that is there now. The rest is his own, put there by him: never flow's to delete."""
+    made = {*program()} | {p for at in HIS for p in HOME.glob(at.name)} | {p for at in HIS for end in (".new", ".was") if (p := HOME / (at.name + end)).exists()}
     return sorted(made | {p for n in FILES for p in HOME.glob(n) if p.is_file() or p.is_symlink()})
 
 
@@ -78,6 +98,20 @@ def second():
     """This is a second flow on this computer (FLOW3_HOME: a test folder), beside the one he uses. There is one login item, one icon,
     one set of skills in each AI, and they are his flow's."""
     return HOME.resolve() != USUAL.resolve() and (USUAL / "plugin" / "install.py").exists()
+
+
+def system(program):
+    """Where a program is that sets what the whole computer has only one of (Tailscale, what starts at sign-in); None: not here.
+    With $HOME set to another folder than the account's (a test does), the links and settings in it are made up but these are
+    still his, beside the flow he uses: then only a stand-in in that folder counts (2026-12-25: a test took his Tailscale address)."""
+    found = shutil.which(program)
+    try:
+        import pwd
+        his = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (ImportError, KeyError):  # Windows has no such list; an account without a line in it
+        return found
+    made_up = his.resolve() != Path.home().resolve() and (his / ".flow3" / "plugin" / "install.py").exists()
+    return found if found and not (made_up and not Path(found).resolve().is_relative_to(Path.home().resolve())) else None
 
 
 def outside(left):
@@ -100,6 +134,11 @@ def quoted(s):
     """s as one PowerShell string. PowerShell ends a '…' string at a curly quote too, so a word like l’app must have it doubled
     (2026-12-24: else the whole uninstall line would not run, and nobody is told)."""
     return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", str(s)) + "'"
+
+
+def in_quotes(s):
+    """s for a place between "…" in a line a shell runs: no name of a folder is ever run as a command."""
+    return s if os.name == "nt" else re.sub(r'([\\"$`])', r"\\\1", str(s))
 
 
 def line(does):

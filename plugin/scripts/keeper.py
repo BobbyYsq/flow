@@ -114,18 +114,18 @@ def _back_to(folder, away):
     return why
 
 
-# never given back with an earlier version, they hold as they are: what happened to flow itself; and the way in at his web
-# address, whose other half (WEB, the door) is not kept either: his password of before, or a phone he signed out, must not come back
-STAYS = {update.STATE.name, flowhome.LOGIN.name, flowhome.LOGINS.name}
+def _kept():
+    """What is kept aside before a new version, and all that is ever given back from there: an older flow kept more."""
+    return [*(HOME / n for n, back in flowhome.SINGLE.items() if back != flowhome.NEVER), *(p for p, (kept, _) in flowhome.HIS.items() if kept)]
 
 
 def save(to):
     """His settings as they are now, into a folder that is whole or not there: his choices, his keys, the projects and
-    what else flowhome.HIS says to keep; not what STAYS."""
+    what else flowhome.HIS says to keep; not what is NEVER given back."""
     new = to.with_name(to.name + ".new")
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(mode=0o700)
-    for p in [*(f for f in HOME.glob("*.json") if f.name not in STAYS), *(p for p, (kept, _) in flowhome.HIS.items() if kept)]:
+    for p in _kept():
         if p.is_dir():
             shutil.copytree(p, new / p.name)
         elif p.exists():
@@ -135,25 +135,40 @@ def save(to):
     new.rename(to)
 
 
-def step_back(program, settings, away):
-    """An earlier version put in, with the settings saved then. The program here is moved away first: no board of it can
-    start and write over them meanwhile."""
+def _give_back(p):
+    """One saved thing in the place of what is there now, which stays until the saved one is whole beside it."""
+    here, new, was = (HOME / (p.name + end) for end in ("", ".new", ".was"))
+    for old in (new, was):
+        shutil.rmtree(old, ignore_errors=True)
+    (shutil.copytree if p.is_dir() else shutil.copy2)(p, new)
+    if here.is_dir():
+        os.replace(here, was)
+    try:
+        os.replace(new, here)
+    except OSError:
+        if was.exists():
+            os.replace(was, here)
+        raise
+    shutil.rmtree(was, ignore_errors=True)
+
+
+def step_back(program, settings, away, older=False):
+    """An earlier version put in, with the settings saved then: ("" or why it does not run, where the saved ones are kept when not
+    all could be given back, else ""). older: saved before a version he has used since, so what is only for UNDONE holds as it is
+    now. The program here is moved away first: no board of it can start and write over them meanwhile."""
     if PLUGIN.exists():
         shutil.move(str(PLUGIN), str(away))
     boardrun.stop()
-    for p in (p for p in settings.iterdir() if p.name not in STAYS):
-        here, new = HOME / p.name, HOME / (p.name + ".new")
+    back, kept = {p.name for p in _kept() if not (older and flowhome.SINGLE.get(p.name) == flowhome.UNDONE)}, ""
+    for p in (p for p in settings.iterdir() if p.name in back):
         try:
-            if p.is_dir():
-                shutil.rmtree(new, ignore_errors=True)
-                shutil.copytree(p, new)
-                shutil.rmtree(here, ignore_errors=True)
-            else:
-                shutil.copy2(p, new)
-            os.replace(new, here)
-        except OSError as e:  # the program is put in all the same: without it there is no flow at all
-            print(f"not given back: {here}: {e}", flush=True)
-    return _back_to(program, away)
+            _give_back(p)
+        except (OSError, shutil.Error) as e:  # the program is put in all the same: without it there is no flow at all
+            print(f"not given back: {p.name}: {e}", flush=True)
+            kept = flowhome.NOT_BACK.name.replace("*", time.strftime("%Y%m%d-%H%M%S"))
+    if kept:  # the only good copy: out of the way of the next update, named on the page (update.about)
+        settings.rename(HOME / kept)
+    return _back_to(program, away), kept
 
 
 def put_in(again=False, pressed=False):
@@ -184,6 +199,8 @@ def _put_in(again, pressed):
             return f"the package did not come: {e}"
         if hashlib.sha256(data).hexdigest() != mark:
             return "the package does not match its fingerprint: not used"
+        if now.exists():  # an update was broken off (the power went): these are from before it, and what is here now may be what it left
+            now.rename(HOME / flowhome.NOT_BACK.name.replace("*", time.strftime("%Y%m%d-%H%M%S")))
         try:
             save(now)
         except OSError as e:
@@ -192,7 +209,11 @@ def _put_in(again, pressed):
         (tmp / "flow.zip").write_bytes(data)
         zipfile.ZipFile(tmp / "flow.zip").extractall(tmp)
         new = tmp / "flow" / "plugin"
-        why = step_back(new, before, tmp / "was") if with_settings else _back_to(new, PLUGIN) if found["back"] else _install(new)
+        kept = ""
+        if with_settings:
+            why, kept = step_back(new, before, tmp / "was", older=True)
+        else:
+            why = _back_to(new, PLUGIN) if found["back"] else _install(new)
         if not why:
             if version != was and (with_settings or not found["back"]):  # what was replaced: kept, the last time only
                 shutil.rmtree(before, ignore_errors=True)
@@ -200,16 +221,16 @@ def _put_in(again, pressed):
                 update.state(before="" if found["back"] else version)
             shutil.rmtree(now, ignore_errors=True)
             update.state(failed="", back="", done={"version": version, "from": was, "at": time.time(), "back": found["back"], "settings": with_settings})
-            return f"{'taken back' if found['back'] else 'updated'}: {was} → {version}" + (", with the settings from before" if with_settings else "")
+            return f"{'taken back' if found['back'] else 'updated'}: {was} → {version}" + (", with the settings from before" if with_settings else "") + (f"; not all of them, they are in {kept}" if kept else "")
         update.state(failed=version)
         wrong, end = why, "was not replaced"
         if not with_settings and (flowhome.OLD).exists():
             shutil.move(str(flowhome.OLD), str(tmp / "was"))
         if (tmp / "was").exists():
-            why = step_back(tmp / "was", now, tmp / "wrong")
+            why, kept = step_back(tmp / "was", now, tmp / "wrong")
             end = f"put back, and its board does not answer\n{why}" if why else "put back"
         shutil.rmtree(now, ignore_errors=True)
-        said = f"{version} did not work: {was} {end}"
+        said = f"{version} did not work: {was} {end}" + (f"; not all his settings were given back, they are in {kept}" if kept else "")
         feedback.note("install", f"update {was} → {said}\n{wrong}")
         return said
 

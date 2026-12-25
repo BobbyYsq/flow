@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from health import CALLS, OF_THE_CARD, THE_AIS_WORD
+from health import CALLS, MENDED, OF_THE_CARD, SHOWN_TRUE, THE_AIS_WORD
 from health_cards import content, owners_of
 from health_code import RULER
 
@@ -75,7 +75,7 @@ def gone(was, h, moved):
         for i, x in was.get(kind, {}).items():
             now = h[kind].get(i)
             for why in x["reasons"]:
-                if now and why in now["reasons"]:
+                if now and (why in now["reasons"] or why == SHOWN_TRUE and MENDED in now["reasons"]):  # repaired, not confirmed: still there
                     continue
                 how = "left" if not now else "code" if i in moved[kind] else "card"
                 if now and (why in OF_THE_CARD or why == CALLS and set(x["extra"]) & set(now["actual"])):

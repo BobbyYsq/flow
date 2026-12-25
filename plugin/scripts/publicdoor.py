@@ -29,7 +29,10 @@ from msg import msg
 
 COOKIE = "__Host-flow"  # what the sign-in page (board/login.py) gives his browser; taken off here before a product sees the request. This prefix: browsers take it only over https, for this exact address
 ALLOWED, SIGN_IN = "/allowed", "/login"  # what the board answers at this door: may this browser see a product; the sign-in page
-ENTRANCE = 8872  # on this computer only: the board answers here as the public door (login.entrance)
+SECOND = msg("这是测试用的第二份 flow。网址只归你正在用的那一份。")  # what a second flow is told: the one address belongs to the flow he uses
+# where the board answers as the public door (login.entrance): a socket file in flow's own folder, not a port. A port can be taken by
+# any program before the board has it, and Caddy would then show that one to everyone and take its yes for the board's
+ENTRANCE = flowhome.WEB / "entrance"
 CADDY, RULES, PRODUCTS = HOME / "bin" / "caddy", flowhome.WEB / "Caddyfile", flowhome.WEB / "products"
 UNIT = Path.home() / ".config" / "systemd" / "user" / "flow3-door.service"
 VERSION = "2.11.9"
@@ -38,6 +41,8 @@ SUMS = {"amd64": "5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177
 
 
 def run(*cmd, timeout=120):
+    if cmd[0] in ("sudo", "systemctl") and not flowhome.system(cmd[0]):
+        return False, f"no {cmd[0]} here"
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     return r.returncode == 0, (r.stdout + r.stderr).strip()
 
@@ -67,7 +72,7 @@ def outside(port):
 
 
 def _write(domain, ports):
-    board = f"127.0.0.1:{ENTRANCE}"
+    board = f'"unix/{ENTRANCE}"'
     text = f"""# written by flow (publicdoor.py); changes here are overwritten
 # address: {domain}
 {domain} {{
@@ -89,8 +94,9 @@ def _write(domain, ports):
 
 def _change(domain, ports, take):
     """The door written for this address and these products, then take(): (did it work, what was said). If it did not, or was
-    broken off, the files are again exactly what they were; the caller has the running Caddy read them again where it needs to."""
-    was = {f: f.read_bytes() if f.exists() else None for f in (RULES, PRODUCTS, UNIT)}
+    broken off, the files are again for the address and products they were for, written as this version writes them (an older
+    flow's would lead past this board); the caller has the running Caddy read them again where it needs to."""
+    had, unit = (name(), products()), UNIT.read_bytes() if UNIT.exists() else None
     good = False
     try:
         _write(domain, sorted(set(ports)))
@@ -98,20 +104,26 @@ def _change(domain, ports, take):
         return good, said
     finally:
         if not good:
-            for f, held in was.items():
-                f.unlink(missing_ok=True) if held is None else f.write_bytes(held)
+            if had[0]:
+                _write(*had)
+            else:
+                for f in (RULES, PRODUCTS):
+                    f.unlink(missing_ok=True)
+            UNIT.unlink(missing_ok=True) if unit is None else UNIT.write_bytes(unit)
 
 
 def _reload():
     return run(str(CADDY), "reload", "--config", str(RULES), "--adapter", "caddyfile")
 
 
+@flowhome.outside((False, SECOND["text"]))
 def set_products(ports):
     """(True, "") or (False, why): the products his browser can open at the web address from now on."""
     good, said = _change(name(), ports, _reload)
     return good, "" if good else said[-300:]
 
 
+@flowhome.outside(None)
 def renew():
     """The door as this version makes it: its Caddy, its start, its rules. Run when flow is updated, with nobody there to give a
     password: where the system asks for one, the Caddy that is here stays."""
@@ -121,7 +133,7 @@ def renew():
     if not new and (not UNIT.exists() or UNIT.read_text(encoding="utf-8") != _unit()):
         new = CADDY
     domain = name()
-    good, said = _change(domain, products(), lambda: _start(new, domain) if new else _reload())
+    good, said = _change(domain, products(), lambda: _start(new, domain) if new else said if (said := _reload())[0] else _restart())  # not running: it starts with the new ones
     if not good:
         if new:
             _restart()
@@ -145,7 +157,8 @@ def _allow(program, ask):
         return True
     if ask and not run("sudo", "-n", "true")[0]:
         print(words.word("要输一次这台电脑的密码：flow 的网页程序要用 80 和 443 端口。"), flush=True)
-    return subprocess.run(["sudo", *([] if ask else ["-n"]), "setcap", "cap_net_bind_service=+ep", str(program)]).returncode == 0
+    sudo = flowhome.system("sudo")
+    return bool(sudo) and subprocess.run([sudo, *([] if ask else ["-n"]), "setcap", "cap_net_bind_service=+ep", str(program)]).returncode == 0
 
 
 def _restart():
@@ -158,13 +171,27 @@ def _unit():
             "[Install]\nWantedBy=default.target\n")
 
 
+@flowhome.outside((False, SECOND["text"]))
 def _start(program, domain):
     """This Caddy, its start with the computer and the rules just written, all taken into use: (does https answer, what was said)."""
     good, said = run(str(program), "validate", "--config", str(RULES), "--adapter", "caddyfile")
     if not good:
         return False, said
+    old = CADDY.with_name("caddy.old")
     if program != CADDY:
+        if CADDY.exists():
+            os.replace(CADDY, old)  # moved, not copied: it keeps its leave to use the ports
         os.replace(program, CADDY)
+    good = False
+    try:
+        good, said = _opens(domain)
+        return good, said
+    finally:
+        if program != CADDY and old.exists():
+            old.unlink() if good else os.replace(old, CADDY)
+
+
+def _opens(domain):
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     UNIT.write_text(_unit(), encoding="utf-8")
     run("systemctl", "--user", "daemon-reload")
@@ -207,6 +234,7 @@ def _taken(port):
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+@flowhome.outside(SECOND)
 def open_door(domain, board):
     """Set it up, or anew, and wait until https answers: None when it does, else the sentence to show him, and the door is what
     it was before (none, or the one he had). board(): the board started again, so that it opens or shuts its public entrance."""
@@ -234,7 +262,10 @@ def open_door(domain, board):
     return None if good else msg("网址的 https 没有通：{why}。看两处：{name} 是不是指到这台服务器的 IP 地址；云服务商网页上的防火墙有没有放行 80 和 443 端口。改好再运行一次。", why=said[:300], name=domain)
 
 
+@flowhome.outside(False)
 def close_door():
+    """True: closed."""
     run("systemctl", "--user", "disable", "--now", "flow3-door.service")
     UNIT.unlink(missing_ok=True)
     shutil.rmtree(RULES.parent, ignore_errors=True)
+    return True

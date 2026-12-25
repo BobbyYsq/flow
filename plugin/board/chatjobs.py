@@ -16,8 +16,8 @@ from sessions import session, session_update  # noqa: E402
 
 
 def watch():
-    """What waits for a chat's turn to end, checked every 3 seconds: what he sent while it answered (handed over
-    together, conversation.deliver); a handover he agreed to in the chat (asked for by it, scripts/handover.py), carried out once nothing holds
+    """What waits for a chat's turn to end, checked every 3 seconds: what he sent and could not go at once (handed over
+    together as soon as it can, conversation.deliver); a handover he agreed to in the chat (asked for by it, scripts/handover.py), carried out once nothing holds
     that chat (its turn is over and he does not have it open in his terminal); and a translation the board sent, which
     is over when that turn is. Lines Claude would not take wait a minute before the next try (the reason is a line in
     the chat, chatlog.log_unsent)."""
@@ -27,9 +27,10 @@ def watch():
         for pid in projectlist.ids():
             try:
                 s = session(pid)
-                if s.get("queue") and wait.get(pid, 0) < time.time() and not conversation.busy(pid) and not conversation.held(pid):
-                    if conversation.deliver(pid) == "unsent":
-                        wait[pid] = time.time() + 60
+                if s.get("queue") and wait.get(pid, 0) < time.time() and not conversation.waits(pid):
+                    r = conversation.deliver(pid)
+                    if r != "ok":
+                        wait[pid] = time.time() + (60 if r == "unsent" else 15)
                     s = session(pid)
                 if s.get("translating") and not conversation.busy(pid):
                     session_update(pid, translating=None)

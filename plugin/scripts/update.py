@@ -137,6 +137,7 @@ def about():
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
     return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
             "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "", "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
+            "kept": [flowhome.tilde(p) for p in sorted(flowhome.HOME.glob(flowhome.NOT_BACK.name))],
             "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 
@@ -158,7 +159,7 @@ def start(again=False):
 @contextlib.contextmanager
 def going_in():
     """Around putting a version in (keeper.py), whoever asked: the page shows it is busy and start() begins no second one. It
-    holds nobody back itself: `install.py update` typed in a terminal goes ahead (another way in asks about()["busy"] first).
+    holds nobody back itself: `install.py update` typed in a terminal goes ahead (another way in, and taking flow off, asks about()["busy"] first).
     However it ends, that is over. A computer switched off in the middle: over after 15 minutes (about)."""
     state(began=time.time())
     try:

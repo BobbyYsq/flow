@@ -21,7 +21,7 @@ STARTUP = Path(os.environ.get("APPDATA", Path.home())) / "Microsoft" / "Windows"
 
 def sh(*cmd):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run([flowhome.system(cmd[0]) or f"no {cmd[0]}", *cmd[1:]], capture_output=True, text=True)
     except OSError as e:  # the program is not on this system (launchctl on Linux, systemctl on a Mac)
         return 127, str(e)
     return r.returncode, (r.stdout + r.stderr).strip()

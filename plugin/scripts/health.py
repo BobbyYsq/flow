@@ -10,7 +10,7 @@ Every health*.py is the ruler: after any change run tools/ruler_exam.py and add 
     python3 health.py [project folder] --base <git ref>   # what changed since that commit (e.g. develop)
     python3 health.py [project folder] --to-check [--base <git ref>]   # what nobody independent has looked at as it is
     python3 health.py [project folder] --look <module | class:<class>> [...]   # skill health: ask the checker the owner chose
-    python3 health.py [project folder] --look <…> --task <task> --base <git ref>   # and whether this task broke something that worked
+    python3 health.py [project folder] --broke <task>   # skill check: whether the task broke something that worked, from the report of its check into its header
 
 What it measures:
 - every tracked file is in exactly one module card (`files:`) and one class card (`instances:`); class kinds; each
@@ -21,10 +21,10 @@ What it measures:
   modules that call each other round are a "cycle";
 - size: lines and letters of each code file; past LIMIT lines or LETTERS letters it is "oversize" (principle 9). Vendored code is not counted;
 - repeated code: the same 8 lines in 3 places or more (principle 5).
-Each module and class gets a label, with the reasons (label): red only for a fault somebody really brought about, orange for
-what is counted here, else ok. `shown`, what he sees, is ok only when an AI that did not build it has looked at it as it is now
-(health_cards.judged), else unjudged. ok means looked at and neither of the two found, no promise; what the checker listed is
-kept beside it: it finds faults well and weighs them badly (2026-12-23: 3 of 7 known heavy ones).
+Each module and class gets a label, with the reasons (label): red only for a fault somebody really brought about, orange for a
+hazard (counted here, or said by an AI that looked: it finds faults well and weighs them badly, 2026-12-23: 3 of 7 known heavy ones),
+else ok. `shown`, what he sees (SHOWN), is ok only when an AI that did not build it has looked at it as it is now
+(health_cards.judged), else changed or unseen. ok means looked at and none of these found, no promise.
 
 A card entry is a path, a glob (`src/*.js`, `docs/**`) or a folder (`data/` or `data`); words before it are ignored
 (`看板服务 server.py`); a bare file name matches every tracked file of that name. An entry that matches no tracked file
@@ -34,7 +34,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from health_cards import CLASS, class_rows, counted, faults, field, files_of, judged, module_classes, owners_of, proven, reports, tracked, uses_of, verdict, waits
+from health_cards import CLASS, IF_CHANGED, OPEN, REPAIRED, class_rows, counted, faults, field, files_of, judged, module_classes, owners_of, proven, reports, tracked, uses_of, verdict, waits
 from health_code import CODE, VENDOR, calls, cycles, dups, ext_of, lines_of, size_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
@@ -133,12 +133,13 @@ def reason(text):
 
 # the reasons a label gives; health_watch tells by them how a fault went, so they are written once, here
 CALLS, GHOSTS, BROKEN, SHOWN_TRUE = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("卡上标了有问题"), reason("有证实过的毛病，还没修")
+MENDED, NOTED, ONCE_CHANGED = reason("修好了，等没参与的 AI 确认"), reason("AI 看出的隐患"), reason("照说明加新功能会坏")
 MISCLASSED, KIND = reason("卡上的类和文件对不上"), reason("种类用错")
 TOO_BIG, CYCLE, DUPS, UNREAD, UNOWNED = reason("太大"), reason("互相调用"), reason("重复的代码"), reason("没法全量"), reason("有文件不归任何模块")
 NEW_ROOT = reason("新加的根类")
-NEVER_SEEN, CHANGED, NO_REPORT = reason("还没查过"), reason("改过，还没查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy
+NEVER_SEEN, CHANGED, NO_REPORT = reason("从没查过"), reason("改过，待复查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy; the first two are the page's own words for the two gray kinds
 OF_THE_CARD = (GHOSTS, MISCLASSED, KIND, UNOWNED)  # goes away by changing a card only
-THE_AIS_WORD = (BROKEN, SHOWN_TRUE)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
+THE_AIS_WORD = (BROKEN, SHOWN_TRUE, MENDED, NOTED, ONCE_CHANGED)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
 # the call on its card: health_watch.gone looks which); a new reason: decide here which it is, and, if the comparison has better words for it than the label, take it into health_say.TOLD (else it is said by the label)
 
 
@@ -149,24 +150,26 @@ def unseen(x):
 
 
 def label(h):
-    """Each module's and class's label and reasons: the one place a colour is decided (he said yes to it on 2026-12-24). In words it is in
-    skill health (skills/health/SKILL.md, Labels) and on the page (LABELS in board/health.js): the three are changed together. problem: a fault somebody really brought about and
-    nobody repaired yet (health_cards.proven), or a card marked broken; warn: what is counted here; what a checker or a
-    card says of it (`fits`, the length of the report's list) is noted beside it and gives no colour: asked twice, it weighs
-    the same thing differently. The reasons are short words the board translates. NEW_ROOT is added by the board's half (health_board.board), which knows the last version's roots."""
+    """Each module's and class's label and reasons: the one place a colour is decided (his yes: 2026-12-24, and 2026-12-25 for the hazards, which were green before). In words it is in
+    skill health (skills/health/SKILL.md, Labels) and on the page (LABELS in board/health.js): the three are changed together. problem: a fault somebody really brought about, until an
+    AI that did not repair it saw it gone (health_cards.faults), or a card marked broken; warn, a hazard: what is counted here, what a
+    checker or its card says does not fit (NOTED), and what breaks once a feature is added (ONCE_CHANGED). How many small things a report lists is
+    only said beside it. A hazard comes before "changed": what is known counts for more than that it was not looked at again. The reasons are short words the board translates. NEW_ROOT is added by the board's half (health_board.board), which knows the last version's roots."""
     def put(x, red, orange):
         x["reasons"] = [w for w, yes in (*red, *orange) if yes]
         x["label"] = "problem" if any(yes for _, yes in red) else "warn" if x["reasons"] else "ok"
         x["unjudged"] = unseen(x)
-        x["shown"] = "unjudged" if x["label"] == "ok" and x["unjudged"] else x["label"]
+        x["shown"] = x["label"] if x["label"] != "ok" or not x["unjudged"] else "changed" if x["unjudged"] == CHANGED else "unseen"
     def red(x):  # health_cards.faults, which the first sentence counts too: another kind of red goes in there
-        return (SHOWN_TRUE, any(p["what"] for p in x["faults"])), (BROKEN, any(not p["what"] for p in x["faults"]))
+        return (SHOWN_TRUE, any(p["what"] and p["state"] == OPEN for p in x["faults"])), (MENDED, any(p["state"] == REPAIRED for p in x["faults"])), (BROKEN, any(not p["what"] for p in x["faults"]))
+    def hazards(x):  # what an AI said, of a module and a class alike
+        return (NOTED, x["fits"] == "no"), (ONCE_CHANGED, any(p["state"] == IF_CHANGED for p in x["proven"]))
     for mid, m in h["modules"].items():
         put(m, red(m),
             [(CALLS, m["extra"]), (GHOSTS, m["ghosts"]), (TOO_BIG, m["oversize"]), (CYCLE, any(mid in c["modules"] for c in h["cycles"])),
-             (DUPS, any(mid in d["modules"] for d in h["dups"])), (UNREAD, m["unread"]), (MISCLASSED, m.get("misclassed"))])
+             (DUPS, any(mid in d["modules"] for d in h["dups"])), (UNREAD, m["unread"]), (MISCLASSED, m.get("misclassed")), *hazards(m)])
     for c in h["classes"].values():
-        put(c, red(c), [(KIND, c["kind_problem"]), (UNOWNED, c["unowned"])])
+        put(c, red(c), [(KIND, c["kind_problem"]), (UNOWNED, c["unowned"]), *hazards(c)])
     return h
 
 
@@ -181,7 +184,7 @@ def broken_principles(gap):
     return {int(n) for n in re.findall(r"\d+", m.group(1))} if m else set()
 
 
-SHOWN = ("ok", "unjudged", "warn", "problem")  # what he sees of a module or a class
+SHOWN = ("problem", "warn", "changed", "unseen", "ok")  # what he sees of a module or a class, the first that holds; the page has a word and a colour for each (LABELS in board/health.js; tests/labels_walk.py holds the two together)
 
 
 def numbers(h):
