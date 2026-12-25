@@ -35,6 +35,18 @@ def stopped():
     return False
 
 
+def pressed(everything):
+    """Pressed as he would: while a version is going in it says to wait, so again after that, a minute at most. Any other no
+    is a failure. (update_walk.py published 99.x here, so a flow put in again looks for that one at once.)"""
+    for _ in range(60):
+        said = board("/api/uninstall", {"all": everything})
+        if said.get("started") or "换新版本" not in str(said):
+            break
+        print("not yet:", str(said)[:120], flush=True)
+        time.sleep(1)
+    return said.get("started"), str(said)
+
+
 def main():
     EVERYTHING = sys.argv[1] == "all"
     project = Path.home() / "code" / "first" / "你好.md"
@@ -50,7 +62,7 @@ def main():
         ok("words with curly quotes reach PowerShell whole", r.stdout.decode("utf-8", "replace").lstrip("\ufeff") == odd, repr((r.stdout, r.stderr[-200:])))
     say = board("/api/uninstall")
     ok("it says what stays", any("first" in p for p in say["projects"]) and "Git" in say["programs"], str(say))
-    ok("it starts", board("/api/uninstall", {"all": EVERYTHING}).get("started"))
+    ok("it starts", *pressed(EVERYTHING))
     until("the board is stopped", stopped)
     if EVERYTHING:
         until("flow's folder is gone", lambda: not HOME.exists())
