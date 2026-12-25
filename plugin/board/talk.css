@@ -3,7 +3,7 @@
 .chat{flex:1;display:flex;flex-direction:column;min-height:0}
 .tobottom{flex:none;position:relative;height:0;z-index:2;visibility:hidden;opacity:0;transition:opacity .2s var(--ease),visibility 0s .2s}.app.up .tobottom{visibility:visible;opacity:1;transition:opacity .2s var(--ease)}
 .tobottom button{position:absolute;right:14px;bottom:10px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:.5px solid var(--line);background:var(--card);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.14)}.tobottom button:active{opacity:.6}
-.msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 8px;overscroll-behavior:contain}
+.msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 8px;overscroll-behavior:contain;overflow-wrap:break-word}  /* long words break, here for everything in the chat: one that does not widens the page, and it moves sideways. The bubbles below break sooner ("anywhere"), so a table in one keeps narrow columns */
 .msg{max-width:84%;padding:8px 12px;border-radius:18px;margin:3px 0;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
 .msg.him{background:var(--blue);color:#fff;margin-left:auto;border-bottom-right-radius:6px}
 /* like the ChatGPT and Claude apps: his words in a bubble, the AI's answer as plain text across the whole width */
@@ -32,9 +32,13 @@
 .composer .box{border:.5px solid var(--line);background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.06)}
 .composer textarea{display:block;width:100%;box-sizing:border-box;resize:none;border:0;background:transparent;padding:11px 16px 4px;font-size:16px;line-height:1.35;max-height:140px;min-height:40px;outline:none}
 .composer .acts{display:flex;align-items:center;gap:8px;padding:4px 8px 8px}
-.composer .acts .grow{flex:1;min-width:0;display:flex;align-items:center}
+.composer .acts .grow{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+/* who answers, the quota and the length (status.js): the name gives way first */
+.st-who{flex:0 1 auto;min-width:0;height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--sub)}
+.st-ring{flex:none;width:32px;height:32px;color:var(--sub);line-height:0;font-variant-numeric:tabular-nums}.st-who:active,.st-ring:active{opacity:.6}
 .plus{flex:none;width:32px;height:32px;border-radius:50%;background:var(--fill);color:var(--sub);display:flex;align-items:center;justify-content:center}
 .plus:active,.send:active{opacity:.6}.plus.on{background:rgba(0,122,255,.15);color:var(--blue)}
+#cchip:not(:empty){padding:10px 12px 0}
 .chip{flex:none;display:inline-flex;align-items:center;gap:4px;margin:0;padding:3px 4px 3px 10px;border-radius:14px;background:rgba(0,122,255,.12);color:var(--blue);font-size:15px;font-weight:600;white-space:nowrap}
 .chip button{width:22px;height:22px;border-radius:50%;color:var(--blue);font-size:13px}
 .msg.him-files{margin-left:auto;padding:0;background:none}.msg .atts{padding:0;justify-content:flex-end}

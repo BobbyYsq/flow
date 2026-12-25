@@ -1,6 +1,6 @@
 ---
 name: check
-description: Has a fresh read-only AI, the checker the owner chose, examine a plan or a change and report symptoms with evidence, then routes the result. Open this before handing back a task that changed what handles money, keys or deleting, or that changed 3 modules or more; and whenever the owner asks for a check (check it, are you sure nothing broke, call the checker; 查一下、你确定没弄坏吗、请检查员). It asks whether the work is right; whether modules are healthy is skill health. How often: the rules' table, the row of skill `check`.
+description: How a fresh read-only AI, the checker the owner chose, examines a plan or a change and reports symptoms with evidence. Open this when the last building step is done and the task changed what handles money, keys or deleting, or changed 3 modules or more: before it is handed back, and before it is released; before a step marked [check]; again after the chat was compacted and skill next has been followed; and whenever the owner asks for a check (check it, are you sure nothing broke, call the checker; 查一下、你确定没弄坏吗、请检查员). From memory it is run too late, once too often, or told what you think. It asks whether the work is right; whether modules are healthy is skill health. How often: the rules' table, the row of skill `check`.
 ---
 
 # Check

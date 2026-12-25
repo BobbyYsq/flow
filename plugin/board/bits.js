@@ -20,8 +20,8 @@ export async function copyText(text){
   ([...document.querySelectorAll(".sheet")].pop()||document.body).append(t);t.select();t.setSelectionRange(0,text.length);let ok=false;try{ok=document.execCommand("copy")}catch(_){}t.remove();return ok}
 export const copyFailed=()=>toast(tr("没复制上，长按文字自己选吧"));
 /* how full something is, as a ring (a quota, the chat's length), with a label in its middle when there is room, in the
-   colour whoever draws it gives */
-export function ring(pct,size,width,label="",col="var(--blue)"){const m=size/2,r=m-width/2-3.5*(size>40),c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${pct==null?"var(--gray)":col}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 ${m} ${m})"/>${label?`<text x="${m}" y="${m+size*.09}" text-anchor="middle" font-size="${size*.25}" fill="currentColor">${label}</text>`:""}</svg>`}
+   colour and at the letter size (font) whoever draws it gives */
+export function ring(pct,size,width,label="",col="var(--blue)",font=size*.25){const m=size/2,r=m-width/2-3.5*(size>40),c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${pct==null?"var(--gray)":col}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 ${m} ${m})"/>${label?`<text x="${m}" y="${m+font*.36}" text-anchor="middle" font-size="${font}" fill="currentColor">${label}</text>`:""}</svg>`}
 /* one line of a list of steps, the first is 0; at: the step he is on. sub: a line under it */
 export const step=(n,at,t,sub="")=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n+1}. ${t}</div>${sub?`<div class="s">${sub}</div>`:""}</div><span class="pill ${n<at?"p-green":n===at?"p-blue":"p-gray"}">${n<at?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;

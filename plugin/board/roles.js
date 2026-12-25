@@ -1,6 +1,6 @@
 /* who does the project's work (module page-ais): which AI, which of its models, how hard it thinks. Shown twice, from
    the one copy here: for the developer and the reviewer in the project's settings (psettings.js), and for the developer alone
-   when he taps the model on the island. An AI he is not signed in to shows only that, with the way to sign in. */
+   when he taps the model under the box he writes in. An AI he is not signed in to shows only that, with the way to sign in. */
 import {api, esc, S} from "./core.js";
 import {effortName, modelName, said, tr} from "./words.js";
 import {toast} from "./bits.js";
@@ -70,6 +70,6 @@ export function bindRoles(sh,again){const {P,R,M,E,AS}=now();
       if(r.s==="refused"){again();return toast(said(r.said))}  /* not started (his daily limit, Codex near its line): says why, the model keeps its last result */
       ((S.aiStates[ai]||{}).probes||(S.aiStates[ai].probes={}))[`${m}|${M[role]===m?(E[role]||""):""}`]=r;again();
       toast(r.s==="ok"?tr("{m} 可用（{s} 秒）",{m,s:(r.ms/1000).toFixed(1)}):r.s==="busy"?tr("{m} 服务繁忙，过一会儿再试",{m}):tr("{m} 不可用",{m}))}catch(e){toast(e.message);again()}})}
-/* the developer's model and effort alone: from the island */
+/* the developer's model and effort alone: from the row under the box he writes in */
 export function openModel(){const draw=page=>sheet(tr("模型和强度"),rolePick("developer",tr("谁来开发"),tr("和你对话、出方案、写代码的 AI。")),sh=>bindRoles(sh,()=>draw(page)),{over:page});
   return withAIs(tr("模型和强度"),draw)}

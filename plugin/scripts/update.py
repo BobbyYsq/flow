@@ -54,9 +54,9 @@ def installed():
 
 def installed_from(folder):
     """install.py says where it was put in from: a folder with Git in it is someone changing flow. A place named for the
-    install (FLOW_SOURCE) is asked for updates too; the one a development version came from only to put that same one in again
-    (check), else this computer would never see the next public one."""
-    state(folder=(Path(folder).parent / ".git").exists(), **({"dev" if ".dev." in installed() else "source": os.environ["FLOW_SOURCE"]} if os.environ.get("FLOW_SOURCE") else {}))
+    install (FLOW_SOURCE) is asked for updates too. Where a development version comes from (FLOW_DEV) is another name: it is
+    only for that one install and to put that same one in again (check), never asked for updates, whatever ends up here."""
+    state(folder=(Path(folder).parent / ".git").exists(), **{k: os.environ[e] for k, e in (("source", "FLOW_SOURCE"), ("dev", "FLOW_DEV")) if os.environ.get(e)})
 
 
 def get(url, size):
@@ -115,7 +115,7 @@ def choose(text, pressed=False):
 def check(pressed=False, again=False):
     """Ask what is published now: what choose() says and where its package is (url), or None when no place answers.
     again: the one here is wanted once more, and a development one is only where it came from."""
-    dev = state().get("dev") if again and ".dev." in installed() else ""
+    dev = os.environ.get("FLOW_DEV") or (state().get("dev") if again and ".dev." in installed() else "")
     for place in (dev or os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
         latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
         try:

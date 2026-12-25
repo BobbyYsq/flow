@@ -1,6 +1,6 @@
 ---
 name: done
-description: Hands a finished task back to the owner on one screen (what changed, how to try it, risks) and waits for acceptance. Open this when all steps of a task are built (and what a check found, if one ran, is repaired), or the owner asks for a finished task (hand it over; 做完了就交给我、交给我吧).
+description: How a finished task is handed back to the owner on one screen (what changed, how to try it, risks), and what is recorded once the owner accepts it. Open this when all steps before the last are built (and what a check found, if one ran, is repaired), before you write that anything is finished, also when nobody has spoken; before a step marked [done]; again after the chat was compacted and skill next has been followed; and when the owner asks for a finished task or accepts one (hand it over; 做完了就交给我、交给我吧、收). From memory parts are left out: what was not run, what the owner loses, which modules are still red.
 ---
 
 # Done

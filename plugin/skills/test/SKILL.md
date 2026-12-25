@@ -1,6 +1,6 @@
 ---
 name: test
-description: Decides whether something needs a real test at all (most things do not) and, when it does, keeps that test on the owner's question, under the conditions where the problem really happened, judged by someone who did not build it. Open it when the owner asks to test or try whether something works (测试一下、先试试、证明它有用), or when you are about to build a test to prove that a new feature, skill or approach works. Not for small changes: those are looked at or walked through once before handing back. Something built that is wrong is skill fix.
+description: How to find out whether something really works, and first whether it needs a real test at all (most things do not). Open this before you write a test, an exam or a trial to prove that a feature, skill or approach works, before a step marked [test], again after the chat was compacted and skill next has been followed, and when the owner asks to test or try something (测试一下、先试试、证明它有用). From memory the test comes out wrong: other conditions than where the problem happened, a pass line so loose that a bad thing passes, the builder judging itself. Not for small changes: those are looked at or walked through once before handing back. Something built that is wrong is skill fix.
 ---
 
 # Test

@@ -14,7 +14,6 @@ import {setGuide} from "./connect.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {firstAI, openStart} from "./firstrun.js";
 import {openPrinciple, openPrinciples} from "./health.js";
-import {toggleIsland} from "./island.js";
 import {openCap} from "./paid.js";
 import {openAdd, openPSettings, removeProject} from "./psettings.js";
 import {openQuota} from "./quota.js";
@@ -31,7 +30,7 @@ import {openUpdate, rulerBack, seenUpdate} from "./update.js";
 async function copyBox(el){if(!await copyText(el.parentNode.querySelector("pre").textContent))return copyFailed();
   el.textContent=tr("已复制");setTimeout(()=>{el.textContent=tr("复制")},1500)}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,model:openModel,island:toggleIsland,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+  chatinfo:openChatInfo,model:openModel,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
