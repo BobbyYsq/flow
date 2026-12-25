@@ -36,6 +36,7 @@ function body(d){
     (d.folder?"":`<label class="row"><div class="main"><div class="t">${tr("愿意试测试版")}</div><div class="s" style="-webkit-line-clamp:none">${tr("新东西先到，但可能有毛病。关掉后只收正式版，不会退回旧版")}</div></div><input type="checkbox" class="sw" id="uptest"${d.testers?" checked":""}></label>`)+
     `<a class="row" href="${esc(d.page)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${tr("每一版改了什么")}</div></div><span class="chev">›</span></a></div>`+
     (d.held?`<div class="explain">${esc(held(d))}</div>`:"")+
+    (d.kept.length?`<div class="explain">${esc(tr("上次换版本时，有些设置没能放回去。原来的都在这里，让 AI 帮你放回：{p}",{p:d.kept.join(tr("、"))}))}</div>`:"")+
     (d.startup?"":`<div class="explain">${tr("这台电脑不让 flow 设置开机自动打开，可能是安全软件拦的。开机后点桌面上的 flow 图标就能打开。")}</div>`)+
     (d.folder?`<div class="explain">${tr("这台电脑上的 flow 是从它的代码文件夹装的，不自动更新。")}</div>`:
       d.latest?`<button class="btn" id="upnow">${d.back?tr("现在换回 {v}",{v:esc(d.latest)}):tr("现在更新到 {v}",{v:esc(d.latest)})}</button><div class="explain">${d.settings?tr("看板会断开一会儿再回来。这一版写坏了设置，所以设置、项目列表和 flow 存的聊天也换回它装上以前的样子；你的项目文件夹不动。"):tr("看板会断开一会儿再回来。你的项目和对话不受影响；新版打不开就自动换回现在这版。")}</div>`:`<button class="btn plain" id="upcheck">${tr("现在查一下")}</button>`)}

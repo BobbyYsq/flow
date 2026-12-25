@@ -87,6 +87,8 @@ def write(path, text):
     new = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
     try:
         with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w", encoding="utf-8", newline="\n") as f:
+            if os.name != "nt":
+                os.fchmod(f.fileno(), mode)  # as it was, whatever this program's umask takes away
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
@@ -134,9 +136,14 @@ def alone(at):
         os.close(fd)
 
 
+def originals(name):
+    """The folder that keeps another program's file of this name as it was."""
+    return name.strip(".").replace(".", "-") + ORIGINALS
+
+
 def _keep_theirs(path, folder):
     """Another program's file as it is now, kept before flow changes it: the last five."""
-    olds = Path(folder) / (path.name.strip(".").replace(".", "-") + ORIGINALS)
+    olds = Path(folder) / originals(path.name)
     olds.mkdir(mode=0o700, parents=True, exist_ok=True)
     for stale in sorted(olds.iterdir())[:-4]:
         stale.unlink()

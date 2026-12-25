@@ -29,7 +29,25 @@ def desktop():
     return folder if folder.is_dir() and folder != USER else None
 
 
+def _others(f):
+    """Something called flow at that place that flow did not make: another program, a file or link of his own. Never written over or taken away."""
+    try:
+        if f.is_symlink():
+            return Path(os.readlink(f)) != APP
+        if f.is_dir():
+            says = f / "Contents" / "Info.plist"
+            if says.is_file() and says.stat().st_size:
+                return b"ai.flow3.open" not in says.read_bytes()
+            # it does not say: only what flow itself puts there, half written or half gone, is flow's
+            return any(x.name not in ("Info.plist", "flow.icns", ".DS_Store") and not (x.name == "flow" and (not x.stat().st_size or b"install.py" in x.read_bytes())) for x in f.rglob("*") if not x.is_dir())
+        return f.exists() and (f.suffix == ".app" or f.suffix == ".desktop" and b"install.py" not in f.read_bytes())
+    except OSError:
+        return True
+
+
 def mac(start, png):
+    if _others(APP):
+        return "icon: not made: a program that is not this one is at ~/Applications/flow.app"
     shutil.rmtree(APP, ignore_errors=True)
     (APP / "Contents" / "MacOS").mkdir(parents=True)
     (APP / "Contents" / "Resources").mkdir()
@@ -73,7 +91,7 @@ def windows(start, png):
 def linux(start, png):
     text = f"[Desktop Entry]\nType=Application\nName=flow\nExec={' '.join(chr(34) + a + chr(34) for a in start)}\nIcon={png}\nTerminal=false\nCategories=Development;\n"
     folder = desktop()
-    for f in [MENU] + ([folder / "flow.desktop"] if folder else []):
+    for f in (f for f in [MENU] + ([folder / "flow.desktop"] if folder else []) if not _others(f)):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(text, encoding="utf-8")
         f.chmod(0o755)
@@ -95,12 +113,14 @@ def make(start, png):
 @flowhome.outside(())
 def remove():
     """What could not be taken away: [path]."""
-    shutil.rmtree(APP, ignore_errors=True)
-    left = [APP] if APP.exists() else []
+    theirs = APP.exists() and _others(APP)
+    if not theirs:
+        shutil.rmtree(APP, ignore_errors=True)
+    left = [APP] if APP.exists() and not theirs else []
     folder = desktop()
     for f in [MENU] + [folder / name for name in ("flow.app", "flow.lnk", "flow.desktop") if folder]:
         try:
-            if f.is_symlink() or f.is_file():
+            if (f.is_symlink() or f.is_file()) and not _others(f):
                 f.unlink()
         except OSError:  # the desktop is not allowed, a guard holds it
             left.append(f)

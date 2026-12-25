@@ -11,6 +11,7 @@ from tools.base import Tool, tokens_of, window
 
 
 class Antigravity(Tool):
+    past_quota = "stops"  # unless he turned on paid overage in his account there
     READ_ONLY = ("--mode", "plan")
     OPEN = ()
     name = events = "antigravity"

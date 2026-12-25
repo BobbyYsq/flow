@@ -43,7 +43,7 @@ def can(ai, entry):
            "effort": "yes" if entry.get("efforts") and entry.get("effort_arg") else "no",
            "list": "yes" if entry and tools.of(entry).records else "todo",
            "open": "yes" if entry.get("resume_cmd") else "todo",
-           "interject": "yes" if entry.get("stream_input") else entry.get("interject", "todo")}  # ais.json says "no" where measured impossible
+           "interject": "yes" if entry.get("stream_input") else "no" if entry.get("background") and not tools.of(entry).joining else entry.get("interject", "todo")}  # ais.json says "no" where measured impossible
     if entry.get("untested") or paid and not any(p.get("s") == "ok" for p in probes(ai).values()):
         out = {k: "part" if v == "yes" else v for k, v in out.items()}
     return out

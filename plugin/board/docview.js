@@ -80,7 +80,8 @@ function keepBox(sh,d,r,vs){const box=sh.querySelector(".vkeep");if(box)return b
 async function keep(el,d,st){const steps=el.querySelector(".vsteps"),go=el.querySelector("[data-kgo]");go.disabled=true;
   const line=(n,t,on)=>`<div class="vstep${on?" on":""}"><b>${n}</b>${esc(t)}</div>`;
   try{const want=st.lang===d.own?"":st.lang;
-    if(want&&!has(d,st.doc).includes(want)){steps.innerHTML=line("①",tr("AI 翻译中…"),1)+line("②",tr("生成文件"))+line("③",tr("好了 · 存下来"));
+    if(want&&!has(docOf(d.id)||d,st.doc).includes(want)){  /* as it is now: translated since this box opened, it is not asked for again */
+      steps.innerHTML=line("①",tr("AI 翻译中…"),1)+line("②",tr("生成文件"))+line("③",tr("好了 · 存下来"));
       if(!await translate(d,want))return steps.innerHTML="";
       await until(()=>{if(d.group==="rest")loadOthers(true);const l=docOf(d.id)?.langs?.[want];return l&&!l.stale},el);
       if(!el.isConnected)return}

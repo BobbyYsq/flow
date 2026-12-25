@@ -77,9 +77,9 @@ def kind(p):
 
 
 def kind_of(folder):
-    """The kind a folder already is, from what is in it: "chat" when a chat project's three texts are there (chatproj.create
-    makes them all), so one taken off the board, or brought from another computer, comes back as what it was."""
-    return "chat" if all((Path(folder) / rel).is_file() for rel in CHAT_DOCS.values()) else ""
+    """The kind a folder already is, from what is in it: "chat" when these two texts of a chat project are there (chatproj.create makes them;
+    by name, not all of CHAT_DOCS: one made before a new text was thought of has not got it), so one taken off the board, or brought from another computer, comes back as what it was."""
+    return "chat" if all((Path(folder) / CHAT_DOCS[k]).is_file() for k in ("about", "instructions")) and not (Path(folder) / "flow" / "decisions.md").is_file() else ""
 
 
 def project_at(folder):

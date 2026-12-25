@@ -14,7 +14,7 @@ import threading
 import time
 
 import flowfiles  # noqa: E402  (server.py put plugin/scripts on the path)
-from chatlog import STOPPED, log_append, log_end  # noqa: E402
+from chatlog import STOPPED, his_words, log_append, log_end  # noqa: E402
 from msg import msg  # noqa: E402
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
@@ -22,7 +22,7 @@ import projectlist  # noqa: E402
 import store  # noqa: E402
 import tools  # noqa: E402
 from flowhome import chat_dir  # noqa: E402
-from sessions import session, session_update  # noqa: E402
+from sessions import queue_change, queued, session, session_update  # noqa: E402
 
 LOCK = threading.Lock()
 LIVE = {}      # project id -> {"ai", "pid", "pos", "stop"}
@@ -59,8 +59,9 @@ def start(pid, root, ai, cmd, events, first=None, begun=lambda: None):
     sid = session(pid).get(ais.sid_key(ai)) or ""
     before = ais_usage.before(tools.reading(events), sid, since) if ai.startswith("api:") else 0
     try:
+        d.mkdir(parents=True, exist_ok=True)  # a project's first words
         with open(d / "out.jsonl", "w") as out, open(d / "err.txt", "w") as err:
-            proc = subprocess.Popen([exe] + cmd[1:], cwd=root, stdout=out, stderr=err,
+            proc = subprocess.Popen([exe, *cmd[1:]] if first is None else tools.reading(events).live([exe, *cmd[1:]]), cwd=root, stdout=out, stderr=err,
                                     stdin=subprocess.DEVNULL if first is None else subprocess.PIPE,
                                     start_new_session=True, env=ais.ai_env(ai))
             if first is not None:
@@ -69,7 +70,7 @@ def start(pid, root, ai, cmd, events, first=None, begun=lambda: None):
     except OSError as e:
         return msg("启动 {ai} 失败：{e}", ai=ai, e=e)
     CHILDREN[proc.pid] = proc
-    t = {"ai": ai, "pid": proc.pid, "pos": 0, "stop": False, "events": events, "sid": sid, "before": before, "used": 0, "since": since}
+    t = {"ai": ai, "pid": proc.pid, "pos": 0, "stop": False, "events": events, "sid": sid, "before": before, "used": 0, "since": since, "began": tools.base.began(proc.pid)}
     with LOCK:
         LIVE[pid] = t
         if first is not None:
@@ -137,11 +138,16 @@ def stop(pid):
         t["stop"] = True
         _save(pid, t)
         ospid = t["pid"]
+    close_input(pid)  # what he says from now on waits, never goes into a turn on its way out
+    if not ospid:
+        return True
     threading.Thread(target=tools.base.end_group, args=(ospid,), daemon=True).start()  # its whole group; tail sees it end
     return True
 
 
 def alive(ospid):
+    if not ospid:  # it was of before the computer started again (resume_all)
+        return False
     proc = CHILDREN.get(ospid)
     if proc is not None:
         return proc.poll() is None
@@ -196,6 +202,10 @@ def apply(pid, ai, facts):
         elif "used" in f:
             if f["used"] is not None:  # not said: tail counts what is missing
                 count(ai, f["used"])  # as it goes: his limit knows the turn's use before it ends
+        elif "unread" in f:  # it waits first in the queue, for a turn of its own
+            text, files = his_words(f["unread"]) or (f["unread"], [])
+            queue_change(pid, lambda q: [queued(text, files), *q])
+            log_append(pid, {"who": "note", **msg("上面这句它这一轮没读到，先排着，下一轮交给它：「{t}」", t=text[:60])})
         elif "end" in f:
             if f["end"] is not None:
                 count(ai, 0, turn=f["end"])
@@ -280,6 +290,8 @@ def resume_all():
         if not isinstance(t, dict) or not all(k in t for k in ("ai", "pid", "pos", "stop", "events")) or not tools.reading(t["events"]):
             store.remove(f)
             continue
+        if t.get("since") and t["since"] < tools.base.booted() or t.get("began") and tools.base.began(t["pid"]) not in ("", t["began"]):  # its process ended while no board was here, or with the computer; the number may be anyone's now
+            t["pid"] = 0
         with LOCK:
             LIVE[pid] = t
         threading.Thread(target=tail, args=(pid,), daemon=True).start()

@@ -20,14 +20,14 @@ import ais_models  # noqa: E402
 import cardtext  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
+import flowhome  # noqa: E402
 import tools  # noqa: E402
 import words  # noqa: E402
-from chatlog import his_words  # noqa: E402
-from home import efforts, models, project, roles  # noqa: E402
+from chatlog import his_words, log_time  # noqa: E402
+from home import efforts, models, project, projects, roles  # noqa: E402
 from sessions import chat_notes, note_chat, session  # noqa: E402
 
-READ = 300  # the newest record files read per program; a summary is kept while its file is unchanged
-SEEN = {}  # record file -> (mtime, size, summary)
+SEEN = {}  # record file -> (mtime, size, summary): each is read once while unchanged, its first lines only, so every record can be looked at
 
 
 def _words(text):
@@ -106,7 +106,7 @@ def tool_chats(tool, here):
             said = s.pop("said")
             s.update(name=next(filter(None, map(_words, said)), ""), board=next(filter(None, map(_board, said)), ""))
         return s
-    return [s for s in (_summary(f, read) for f in tool.chats(here)[:READ]) if s and _here(s["cwd"]) == here]
+    return [s for s in (_summary(f, read) for f in tool.chats(here)) if s and _here(s["cwd"]) == here]
 
 
 def last_used(p):
@@ -128,9 +128,23 @@ def attach(pid, entry_id, sid, rows=None):
     if not cmd or not sid:
         return ""
     m, e = running(pid) if entry_id == session(pid).get("ai") else ais_models.pick(entry_id, "", "", listed=False)
-    return (cmd.replace("{sid}", sid).replace("{dir}", (project(pid) or {}).get("path", "."))
+    return (cmd.replace("{sid}", sid).replace("{dir}", flowhome.in_quotes((project(pid) or {}).get("path", ".")))
             .replace("{model}", "".join(" " + w for w in ais.model_words(entry, m)))
             .replace("{effort}", "".join(" " + w for w in ais.effort_words(entry, e))))
+
+
+def latest():
+    """The chat to go on with: first the project he last talked in, then its chat now; where it has none yet (he just chose
+    another AI, or a new chat), its newest one: never another project's. {"folder", "ai", "id", "attach"} or None."""
+    last, _, p = max(((max(last_used(p), log_time(p["id"])), p["id"], p) for p in projects()), default=(0, "", None))
+    if not last:
+        return None
+    sess = session(p["id"])
+    ai, sid = sess["ai"], sess.get(ais.sid_key(sess["ai"]))
+    if not sid:
+        for c in chats(p["id"], limit=1):
+            ai, sid = c["ai"], c["id"]
+    return {"folder": p["path"], "ai": ai, "id": sid, "attach": attach(p["id"], ai, sid, tools.running())}
 
 
 def known(sess):
@@ -147,7 +161,7 @@ def known(sess):
 def find(pid, chat):
     """One chat of this project by its id, hidden or not, however far down the list; None if no record has it."""
     for hidden in (False, True):
-        row = next((c for c in chats(pid, hidden, limit=READ * 2) if c["id"] == chat), None)
+        row = next((c for c in chats(pid, hidden, limit=None) if c["id"] == chat), None)
         if row:
             return row
     return None
@@ -179,7 +193,7 @@ def hide(pid, chat, hidden=True):
 
 
 def chats(pid, hidden=False, limit=20):
-    """The chats working in this project's folder, newest used first, every AI alike. Each: id, ai (the entry: a paid
+    """limit: how many; None: all. The chats working in this project's folder, newest used first, every AI alike. Each: id, ai (the entry: a paid
     chat its paid entry), program, name (what it did: name_of, in the order the module's doc says), model, started, last, state (a Claude background chat's), board (the board talks to it now), parked (the
     board talks to it when he switches back to that developer), hidden, attach (the terminal command)."""
     p = project(pid)

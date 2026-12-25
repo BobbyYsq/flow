@@ -7,8 +7,11 @@ import {sayTo, sayWhy} from "./say.js";
 import {viewFile} from "./viewer.js";
 import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
 
+/* what the board put into a chat at work and the chat does not show yet: its AI writes his words down where it reads them, after
+   the step at hand. They are there, so they hold up nothing: he can send the next */
+export const givenNow=()=>(S.with?.given||[]).filter(g=>!S.chat.some(e=>e.who==="him"&&(e.t||0)>=g.t-1&&sameWords(e.text||"",g.text)));
 export function settle(){const p=pending.get();if(!p)return;const after=S.chat.filter(e=>(e.t||0)>=p.t-1);
-  if(after.some(e=>e.who==="him"&&sameWords(e.text,p.text))){pending.set(null);return}
+  if(givenNow().some(g=>sameWords(g.text,p.text))||after.some(e=>e.who==="him"&&sameWords(e.text,p.text))){pending.set(null);return}
   /* an error, or the turn stopped at his asking, before his line showed: it did not get there */
   if(after.some(e=>e.who==="error")||(!S.running&&after.some(e=>e.stopped)))return giveBack(p,tr("没送到，你的话放回输入框了。"));
   /* what this waits for: a Claude chat's record and its state come from Claude's own files and list, which can lag
@@ -116,7 +119,8 @@ export async function send(){
     if(r==="queued"){pending.set(null);await loadChat();return}
     if(r!=="ok"){giveBack(p,sayWhy(r));return loadChat()}
     S.running=true;render();await loadChat()}catch(e){giveBack(p,tr("没发出去：")+e.message)}}
-export async function unqueue(i){try{await api("/api/queue",{p:S.pid,drop:i});await loadChat()}catch(e){toast(e.message)}}
+export async function unqueue(i){const q=S.queue.find(x=>x.id===i);  /* back into the box, to change or send again */
+  try{const r=await api("/api/queue",{p:S.pid,drop:i});if(r.result==="gone")toast(tr("已经交给它了，撤不回来"));else if(q)giveBack({text:q.text,att:(q.files||[]).map(f=>({f}))},"");await loadChat()}catch(e){toast(e.message)}}
 /* 「停下，先听这句」: stop this round; what is queued goes to it as soon as it has stopped */
 export async function sayNow(){try{const r=await api("/api/queue",{p:S.pid,now:true});toast(r.result==="not stopped"?tr("没停下来：Claude 还在做。过一会儿再点一次，或在终端里停它"):tr("正在停下，停好就把排队的话交给它"))}catch(e){toast(e.message)}}
 export async function stopAI(){try{const r=await api("/api/stop",{p:S.pid});toast(r.result==="not stopped"?tr("没停下来：Claude 还在做。过一会儿再点一次，或在终端里停它"):tr("正在停下…"))}catch(e){toast(e.message)}}

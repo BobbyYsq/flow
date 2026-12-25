@@ -13,8 +13,9 @@ from pathlib import Path
 
 import flowhome
 import store
+from tools import typed
 from msg import msg
-from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc, without_keys
+from tools.base import Tool, began, home, json_lines, lines_from, mtime, obj, tokens_of, utc, without_keys
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
@@ -74,16 +75,19 @@ def step(name, inp):
 
 
 class Claude(Tool):
+    past_quota = "stops"  # unless he turned on paid overage in his account there
     READ_ONLY = ("--permission-mode", "plan")
     OPEN = ("--resume",)
     name, format, events = "claude", "anthropic", "claude_stream"
     records = home(".claude", "projects")
     background = True
+    joining = typed.CAN
     logins = ("CLAUDE_CODE_OAUTH_TOKEN",)
     once = {"CLAUDE_CODE_MAX_RETRIES": "2"}
 
     def __init__(self):
         self._record = {}  # chat id -> its record file
+        self._typing = set()  # the chats this board has open itself for a moment (into): not "open in his terminal"
 
     # a turn's output (claude -p --output-format stream-json)
 
@@ -137,27 +141,31 @@ class Claude(Tool):
             had = chats.get(a.get("sessionId") or a.get("id"), {})
             chats[a.get("sessionId") or a.get("id")] = {**a, **had} if had.get("pid") else {**had, **a}
         return [{"sid": a.get("sessionId"), "short": a.get("id"), "name": a.get("name") or "", "started": (a.get("startedAt") or 0) / 1000 or None,
-                 "held": bool(a.get("pid")), "shared": a.get("kind") != "interactive", "state": self._state(a)} for a in chats.values()]
+                 "held": a.get("pid") or 0, "shared": a.get("kind") != "interactive", "state": self._state(a)} for a in chats.values()]
 
     def _state(self, a):
         if a.get("status") == "busy":
             return "working"
         if not a.get("pid"):
             return "off"
+        if a.get("status") == "waiting":
+            return "asks"
         try:
             unwatched = json.loads((SESSIONS / f"{a['pid']}.json").read_text()).get("unwatched") is True
         except (OSError, ValueError):
             unwatched = False
-        if not unwatched:
+        if not unwatched and a.get("sessionId") not in self._typing:
             return "open"
         return "background" if a.get("state") == "working" else "idle"
 
     def stop(self, sid):
-        """`claude stop`, then wait until his list shows it let go (resuming before that starts a copy)."""
+        """`claude stop`, then wait until his list shows it let go and its process has ended: the list says so up to half
+        a second earlier, and resuming in between starts a copy (measured 2026-12-25, 2.1.358)."""
+        ran = (self.row(self.running(), sid) or {}).get("held")
         run(["stop", sid[:8]])
         for _ in range(20):
             rows = self.running()
-            if rows is not None and not (self.row(rows, sid) or {}).get("held"):  # an unreadable list proves nothing
+            if rows is not None and not (self.row(rows, sid) or {}).get("held") and not (ran and began(ran)):  # an unreadable list proves nothing
                 return True
             time.sleep(0.25)
         return False
@@ -184,7 +192,7 @@ class Claude(Tool):
     def _one_login(self):
         """That program ended, so the chat started next starts it here, on the one login. Only while no chat works:
         the chats it holds stay (--keep-workers) and the new one takes them over."""
-        if self.afar() and not any(a["state"] in ("working", "background") for a in self.running() or [{"state": "working"}]):
+        if self.afar() and not any(a["state"] in ("working", "background", "asks") for a in self.running() or [{"state": "working"}]):
             run(["daemon", "stop", "--any", "--keep-workers"])
 
     def send(self, root, sid, cmd, now, signed=False):
@@ -210,6 +218,42 @@ class Claude(Tool):
                 break
             time.sleep(0.25)
         return full, (msg("接着发时 Claude 另开了一个对话；之后用新的这个。") if sid else None)
+
+    def joins(self, row):
+        """Not while it waits for him to allow or choose something: Enter would answer that."""
+        return self.joining and bool(row["shared"] and row["short"] and row["sid"]) and row["state"] != "asks"
+
+    def into(self, root, sid, text):
+        """`claude attach`, and the words typed there, as he does in his terminal: Claude has no other way that keeps them
+        his (its record marks them typed by a person). Measured 2026-12-25 on 2.1.358: read within the same turn once the
+        step at hand is done; work in the background runs on. `!`, `#`, `@` first mean something else to it (`!` runs
+        the line as a command): a space before them, as before a path. `@name` or a backslash last would catch Enter: a space after."""
+        row, f = self.row(self.running(), sid), self.record(sid)
+        if not row or not self.joins(row) or not f:
+            return "no"
+        at, said = f.stat().st_size, " " * bool(re.match(r"[!#@&?]|/(?![\w:-]+(\s|$))", text)) + text + " " * bool(re.search(r"(@\S*|\\)$", text))
+        self._typing.add(row["sid"])
+        try:
+            return typed.type_into(["claude", "attach", row["short"]], root, without_keys(os.environ, self.logins), said, "❯".encode(),
+                                   lambda: self.joins(self.row(self.running(), sid) or {"shared": False, "state": "off"}), lambda: self._has(sid, at, text))
+        finally:
+            self._typing.discard(row["sid"])
+
+    def _has(self, sid, at, text):
+        """Whether his words are in the chat's record after byte `at`: as his message, or in Claude's own queue while it
+        works. A command is written there in tags, its name and what came after it apart."""
+        want = ["".join(x.split()) for x in (text.split(None, 1) if text.startswith("/") else [text])]
+        with open(self.record(sid), "rb") as h:
+            h.seek(at)
+            for line in h:
+                if b'"user"' not in line and b'"queue-operation"' not in line:
+                    continue
+                d = obj(line)
+                c = d.get("content") if d.get("type") == "queue-operation" else (d.get("message") or {}).get("content")
+                got = "".join((c if isinstance(c, str) else " ".join(str(b.get("text") or "") for b in c or [] if isinstance(b, dict))).split())
+                if want and all(w in got for w in want):
+                    return True
+        return False
 
     def attach(self, row):
         return f"claude attach {row['short']}" if row["short"] and row["shared"] else ""
@@ -267,6 +311,10 @@ class Claude(Tool):
             if cmd:
                 return [{"his": cmd.group(2) or "", "command": cmd.group(1).replace("/flow:", "/", 1)}]
             return [{"his": text}] if ev.get("promptSource") in HIS else []
+        said = ev.get("attachment") or {}  # what he said while it worked, where it read it (measured 2026-12-25, 2.1.358)
+        if kind == "attachment" and said.get("type") == "queued_command" and said.get("commandMode") == "prompt" and (said.get("origin") or {}).get("kind") == "human":
+            c = said.get("prompt")
+            return [{"his": c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")}]
         if kind == "assistant":
             return [{"say": x["text"]} if x.get("type") == "text" else {"do": step(x.get("name"), x.get("input"))}
                     for x in c or [] if x.get("type") == "tool_use" or x.get("type") == "text" and x.get("text", "").strip()]
@@ -359,7 +407,10 @@ class Claude(Tool):
                     m = d.get("message")
                     if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] not in seen and isinstance(m.get("usage"), dict):
                         seen.add(m["id"])
-                        total += tokens_of(m["usage"]) or 0
+                        used = tokens_of(m["usage"])
+                        if used is None:  # words not known here (a new version's): it cannot be told, which is never "used nothing"
+                            raise NotImplementedError(self.name)
+                        total += used
         return total
 
     def opened(self, pid, root, since):

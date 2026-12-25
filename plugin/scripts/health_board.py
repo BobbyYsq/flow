@@ -153,9 +153,29 @@ def explained(text):
             "why": {int(parts[i]): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}}
 
 
+def _kept(root):
+    """The last measure kept for the board by this ruler, {} when there is none: reads only, starts nothing."""
+    p = _store(root).with_suffix(".now.json")
+    try:
+        mt = p.stat().st_mtime
+        if _LAST.get(str(p), (None,))[0] != mt:
+            _LAST[str(p)] = (mt, store.load(p, {}, lost_ok=True))
+        kept = _LAST[str(p)][1]
+        return kept if kept.get("key", [""])[0] == RULER else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def first(root):
+    """The first sentence (health_verdict.verdict) with the number of modules that hold a hazard, as last measured: the page, the
+    overview and the status card say the same number."""
+    h = _kept(root).get("h") or {}
+    return health_verdict.verdict(root, None if not h or h.get("cannot") else numbers(h)["modules"]["warn"])
+
+
 def board(root, stamp="", rules="", explain=""):
     """What the board shows (_shown), with whether the ruler itself was changed on this computer, whatever else is known."""
-    return {"tampered": health_watch.tampered(), "verdict": health_verdict.verdict(root), **_shown(root, stamp, rules, explain)}
+    return {"tampered": health_watch.tampered(), "verdict": first(root), **_shown(root, stamp, rules, explain)}
 
 
 def _shown(root, stamp, rules, explain):
@@ -167,16 +187,7 @@ def _shown(root, stamp, rules, explain):
         key = _key(root, stamp)
     except OSError:
         return {}
-    p = _store(root).with_suffix(".now.json")
-    try:
-        mt = p.stat().st_mtime
-        if _LAST.get(str(p), (None,))[0] != mt:
-            _LAST[str(p)] = (mt, store.load(p, {}, lost_ok=True))
-        kept = _LAST[str(p)][1]
-        if kept.get("key", [""])[0] != RULER:
-            kept = {}
-    except (OSError, ValueError):
-        kept = {}
+    kept = _kept(root)
     measuring = kept.get("key") != key
     if measuring:
         _spawn(root, "--now", stamp)
@@ -197,7 +208,7 @@ def _shown(root, stamp, rules, explain):
         if cid in new_roots:
             x["reasons"] = x["reasons"] + [NEW_ROOT]
             x["label"] = "warn" if x["label"] == "ok" else x["label"]
-            x["shown"] = "warn" if x["shown"] in ("ok", "unjudged") else x["shown"]
+            x["shown"] = "warn" if x["shown"] != "problem" else x["shown"]
         x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
         classes[cid] = x
     now = numbers({**h, "classes": classes})

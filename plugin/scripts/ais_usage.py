@@ -52,10 +52,10 @@ def add_usage(eid, tokens, turn_tokens=None):
 
 def left_over(tool, sid, before, used, since):
     """What a run on a paid key used beyond what its output said (used), when it ended without saying it (stopped, failed,
-    cut off): from the program's own record of the chat, which held `before` when the run began. None: it cannot be told,
+    cut off): from the program's own record of the chat, which held `before` when the run began; nothing when it ended before it had a chat. None: it cannot be told,
     which the caller says to him (UNCOUNTED), never counts as nothing."""
     try:
-        return max(0, tool.spent(sid, since) - before - used) if sid else 0
+        return max(0, tool.spent(sid or "", since) - before - used)
     except NotImplementedError:
         return None
 

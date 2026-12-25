@@ -3,6 +3,7 @@ ais.json; with a paid key of OpenAI format the same ones are used, with the key'
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of
 
 
 class Codex(Tool):
+    past_quota = "charges"
     READ_ONLY = ("--sandbox", "read-only")
     OPEN = ("resume", "--no-daemon")  # let go when he closes it (ais.json resume_cmd)
     name = events = "codex"
@@ -27,7 +29,7 @@ class Codex(Tool):
     # a turn's output
 
     def read(self, ev, mem):
-        """codex exec --json: thread.started (thread_id), item.completed (messages, commands, file changes), error
+        """codex exec --json, and codexlive.py in the same words: thread.started (thread_id), item.completed (messages, commands, file changes), error
         (also while it retries, so only the turn's end decides whether it failed), turn.failed, turn.completed (usage)."""
         kind, item = ev.get("type", ""), ev.get("item") or {}
         if kind == "thread.started" and ev.get("thread_id"):
@@ -45,10 +47,21 @@ class Codex(Tool):
         elif kind == "turn.failed":
             said = (ev.get("error") or {}).get("message") or ev.get("message") or mem.get("error")
             return [{"failed": said}, {"end": None}]
-        elif kind == "turn.completed":
-            used = tokens_of(ev.get("usage"))
-            return [{"used": used}, {"end": used}]
+        elif kind in ("turn.usage", "turn.completed"):  # the turn's total: so far as it goes (codexlive.py), or at its end
+            total, had = tokens_of(ev.get("usage")), mem.get("used")
+            mem["used"] = max(total or 0, had or 0) if total is not None or had is not None else None
+            more = [] if total is None and had is not None else [{"used": None if total is None else mem["used"] - (had or 0)}]
+            return more + ([{"end": mem["used"]}] if kind == "turn.completed" else [])
+        elif kind == "unread":
+            return [{"unread": str(ev.get("text") or "")}]
         return []
+
+    def input_line(self, text):
+        return (json.dumps({"text": text}, ensure_ascii=False) + "\n").encode()
+
+    def live(self, cmd):
+        """`codex exec` reads nothing while it works, so its turn runs through codexlive.py, which writes the same lines."""
+        return [sys.executable, str(Path(__file__).with_name("codexlive.py")), *cmd]
 
     def explain(self, text):
         if re.search(r"already has an active writer", text):  # held elsewhere: its app, a terminal, its background server
@@ -132,8 +145,9 @@ class Codex(Tool):
     # quota and use
 
     def _limits(self):
-        """The last rate-limit numbers Codex itself wrote into its session files; None when there are none. Runs on a paid key
+        """(the last rate-limit numbers Codex itself wrote into its session files that can be read here, or {}; whether it wrote newer ones that cannot be: a new version of it). Runs on a paid key
         write none, so it looks back past them, as far as a quota window lasts (a week)."""
+        unread = False
         for f in self._files("*.jsonl"):
             if mtime(f) < time.time() - 7 * 86400:
                 break
@@ -142,29 +156,30 @@ class Codex(Tool):
                     first = h.readline()
                     if obj(first).get("payload", {}).get("model_provider") == self.PROVIDER:
                         continue
-                    found = re.findall(r'"rate_limits":(\{.*?"plan_type":[^}]*\})', first + h.read())
+                    said = first + h.read()
+                    found = re.findall(r'"rate_limits":(\{.*?"plan_type":[^}]*\})', said)
             except OSError:
                 continue
             if found:
                 try:
-                    return json.loads(found[-1])
+                    return json.loads(found[-1]), unread
                 except ValueError:
-                    continue
-        return None
+                    pass
+            if '"rate_limits":{' in said:  # an older one it can read still holds until its window begins anew
+                unread = True
+        return {}, unread
 
     def usage(self):
-        r, files = self._limits(), self._files("*.jsonl")
-        first, second = (r or {}).get("primary") or {}, (r or {}).get("secondary") or {}
-        return {"five_hour": window(first.get("used_percent"), first.get("resets_at")),
-                "seven_day": window(second.get("used_percent"), second.get("resets_at")),
+        (r, unread), files = self._limits(), self._files("*.jsonl")
+        first, second = r.get("primary") or {}, r.get("secondary") or {}
+        five, seven = window(first.get("used_percent"), first.get("resets_at")), window(second.get("used_percent"), second.get("resets_at"))
+        return {"five_hour": five, "seven_day": seven,
                 "at": os.path.getmtime(files[0]) if files else None,
-                "note": None if r else msg("还没有记录：Codex 在这台电脑上跑过一次以后就有。")}
+                "note": msg("读不懂 Codex 记下的额度（可能是它更新了），所以快到线时 flow 拦不住，再用可能花你的 credits（那是钱）。用之前先到它自己的页面看一眼。") if unread or r and not (five or seven) else None if five or seven else msg("还没有记录：Codex 在这台电脑上跑过一次以后就有。")}
 
     def refuse(self, line):
         """Signed in with his account it charges his credits past its quota, so it stops near its line. No numbers: go."""
-        r = self._limits()
-        if not r:
-            return None
+        r, _ = self._limits()
         for key in ("primary", "secondary"):
             w = r.get(key) or {}
             if w.get("resets_at", 0) > time.time() and w.get("used_percent", 0) >= line:
@@ -177,8 +192,10 @@ class Codex(Tool):
         return None
 
     def spent(self, sid, since=0):
-        """The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each
+        """0 for no chat. The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each
         one's last running total. Helpers' files not changed since `since` are skipped (the same in both readings)."""
+        if not sid:
+            return 0
         threads, files = {sid}, []
         for f in self._files():
             if f.endswith(sid + ".jsonl"):
@@ -199,11 +216,11 @@ class Codex(Tool):
             last = 0
             for d in json_lines(f):
                 p = d.get("payload")
-                if isinstance(p, dict) and p.get("type") == "token_count":
+                if isinstance(p, dict) and p.get("type") == "token_count" and p.get("info"):  # no info: only its limits
                     try:
                         last = int(p["info"]["total_token_usage"]["total_tokens"])
-                    except (KeyError, TypeError, ValueError):
-                        pass
+                    except (KeyError, TypeError, ValueError):  # words not known here: never "used nothing"
+                        raise NotImplementedError(self.name) from None
             total += last
         return total
 
@@ -249,7 +266,7 @@ class Codex(Tool):
                 del form[n - 1:n + 1]  # with the -c before it
             i = form.index("--json")
             return form[:i] + self._provider(url) + form[i:]
-        return {"chat_new": paid(own["chat_new"]), "chat_resume": paid(own["chat_resume"]), **{k: own[k] for k in ("events", "model_arg", "image_arg")}}
+        return {"chat_new": paid(own["chat_new"]), "chat_resume": paid(own["chat_resume"]), "stream_input": True, **{k: own[k] for k in ("events", "model_arg", "image_arg")}}
 
     def paid_env(self, url, key, model, window=0):
         return {"FLOW_API_KEY": key}

@@ -23,7 +23,7 @@ import words
 DAYS = 90               # a device not used this long signs in again
 WRONG = {}              # sender → times of wrong guesses; "" → everyone's
 EACH, ALL = (5, 900), (60, 3600)  # guesses, within seconds: one sender, everyone together. The page says EACH's wait; when ALL is what holds him it can be longer (known, flow/overview.md)
-LOCK = threading.Lock()
+LOCK = threading.Lock()  # one guess at a time. The list of devices has the file's own lock (store.change): webaddress.py, another program, empties it
 
 
 def _hash(password, salt):
@@ -35,7 +35,7 @@ def new_password():
     password = "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(4))
     salt = secrets.token_hex(16)
     store.save(PASSWORD, {"address": address(), "salt": salt, "hash": _hash(password, salt)})  # address: read only by a version before 3.30, should one be put back
-    store.save(SESSIONS, {})
+    sign_out_all()
     return password
 
 
@@ -69,8 +69,10 @@ def sign_in(password, sender, device):
                     del WRONG[who]
             return None, "wrong"
         secret = secrets.token_urlsafe(32)
-        store.save(SESSIONS, {**_live(), _key(secret): {"t": time.time(), "device": device[:200]}})
-        return secret, ""
+        def let_in(_):  # unless the password was changed while this one was looked at
+            same = store.load(PASSWORD, {}, lost_ok=True).get("hash") == p["hash"]
+            return {**_live(), _key(secret): {"t": time.time(), "device": device[:200]}} if same else None
+        return (secret, "") if _key(secret) in store.change(SESSIONS, let_in, {}, lost_ok=True) else (None, "wrong")
 
 
 def _key(secret):
@@ -84,13 +86,11 @@ def _live():
 def signed_in(secret):
     if not secret:
         return False
-    with LOCK:
-        live = _live()
-        s = live.get(_key(secret))
-        if s and time.time() - s["t"] > 3600:  # its use noted once an hour, not at every request
-            s["t"] = time.time()
-            store.save(SESSIONS, live)
-        return bool(s)
+    me = _key(secret)
+    s = _live().get(me)
+    if s and time.time() - s["t"] > 3600:  # its use noted once an hour, not at every request
+        s = store.change(SESSIONS, lambda _: {**live, me: {**live[me], "t": time.time()}} if me in (live := _live()) else None, {}, lost_ok=True).get(me)
+    return bool(s)
 
 
 def devices():
@@ -98,8 +98,7 @@ def devices():
 
 
 def sign_out_all():
-    with LOCK:
-        store.save(SESSIONS, {})
+    store.change(SESSIONS, lambda _: {}, {}, lost_ok=True)
 
 
 def check(Handler):

@@ -77,6 +77,8 @@ m = re.search(r"(?:密码：|Password: )(\S+)", r.stdout)
 ok("the door opens and gives a password", r.returncode == 0 and bool(m), r.stdout + r.stderr)
 if not m:  # what the web program itself said
     print(subprocess.run(["journalctl", "--user", "-u", "flow3-door.service", "-n", "60", "--no-pager"], capture_output=True, text=True).stdout)
+    # and who holds its ports, listening or not (on some of these computers 443 was taken, by nobody that answered)
+    print(subprocess.run("sudo ss -tanpe '( sport = :443 or sport = :80 )'; sysctl net.ipv4.ip_local_port_range net.ipv4.ip_unprivileged_port_start; ps -eo pid,ppid,lstart,args | grep -v ' \\[' | tail -60", shell=True, capture_output=True, text=True).stdout, flush=True)
     sys.exit(1)
 password, token = m[1], (HOME / "token").read_text().strip()
 subprocess.run(["sudo", "sh", "-c", "echo 127.0.0.1 door.flow-test.invalid >> /etc/hosts"], check=True)  # it points here, and no certificate can be had for it

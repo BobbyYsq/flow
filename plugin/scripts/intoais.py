@@ -158,7 +158,9 @@ def codex_hooks(install=True):
         hooks = new = cfg.get("hooks") or {}
         for event in dict.fromkeys([*hooks, *CODEX_CARD]):
             was, command = hooks.get(event, []), CODEX_CARD.get(event) if install else None
-            kept = [g for g in was if not any(OF_FLOW in (h.get("command") or "") for h in g.get("hooks", []))]
+            flows = lambda h: OF_FLOW in (h.get("command") or "")  # noqa: E731
+            kept = [g if not any(map(flows, g.get("hooks", []))) else {**g, "hooks": [h for h in g["hooks"] if not flows(h)]} for g in was]
+            kept = [g for g, old in zip(kept, was) if g.get("hooks") or g is old]  # he may have put one of his own beside flow's
             new = {**new, event: kept + ([{"matcher": ".*", "hooks": [{"type": "command", "command": command, "timeout": 5}]}] if command else [])}
         new = {k: v for k, v in new.items() if v or k in hooks and not hooks[k]}
         if new == hooks:

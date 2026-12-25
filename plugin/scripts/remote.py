@@ -33,10 +33,15 @@ def program():
     """Tailscale's own command, wherever this system puts it, or None without Tailscale."""
     for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
                 os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tailscale", "tailscale.exe")):
-        found = shutil.which(exe)
+        found = flowhome.system(exe)
         if found:
             return found
     return None
+
+
+def _as_command():
+    """The Mac app is one program for its window and its command; started by no terminal it takes itself for the window."""
+    return {**os.environ, "TAILSCALE_BE_CLI": "1"}
 
 
 def tailscale(*args):
@@ -45,7 +50,8 @@ def tailscale(*args):
     if not exe:
         return None
     try:
-        r = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, stdin=subprocess.DEVNULL)
+        r = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+                           stdin=subprocess.DEVNULL, env=_as_command())
     except (OSError, subprocess.SubprocessError):
         return None
     return r.returncode, (r.stdout + r.stderr).strip()
@@ -187,8 +193,7 @@ def address(port, make=False):
 def close_board(port):
     """The board no longer handed on: True if it was."""
     if public():
-        publicdoor.close_door()
-        return True
+        return publicdoor.close_door()
     return any([serve(p, on=False, target=port)[0] for p, behind in (_handed_on() or {}).items() if behind == port])
 
 
@@ -250,7 +255,8 @@ def _wait_for_him(what, *args):
         return
     said = Path(tempfile.mkstemp(prefix="flow-tailscale-")[1])
     with open(said, "wb") as f:
-        _WAITING[what] = (subprocess.Popen([program(), *args], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL), said)
+        _WAITING[what] = (subprocess.Popen([program(), *args], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                           env=_as_command()), said)
 
 
 def _link(what):
@@ -312,7 +318,7 @@ def install():
         if sys.platform == "darwin":
             why = msg("flow 要安装 Tailscale，这样你的手机就能连到这台电脑。")["text"]
             q = lambda s: '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'  # noqa: E731
-            cmd = ["osascript", "-e", f"do shell script {q(f'installer -pkg {chr(39)}{f}{chr(39)} -target /')} with prompt {q(why)} with administrator privileges"]
+            cmd = [flowhome.system("osascript") or "false", "-e", f"do shell script {q(f'installer -pkg {chr(39)}{f}{chr(39)} -target /')} with prompt {q(why)} with administrator privileges"]
         else:
             cmd = ["powershell", "-NoProfile", "-Command",
                    f"exit (Start-Process msiexec -ArgumentList '/i','\"{f}\"','/quiet','/norestart' -Verb RunAs -Wait -PassThru).ExitCode"]

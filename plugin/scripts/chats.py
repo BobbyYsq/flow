@@ -1,6 +1,7 @@
 """A project's chats, for the AI to manage on his words (no buttons: he says it, you run this). The list is the board's
 (board/chatlist.py: every AI's chats in the project, from each program's own records); what this changes is only the
-board's notes on a chat (chats/<project>/chat-notes.json): his name for it, hidden or not. No record is ever deleted:
+board's notes on a chat (chats/<project>/chat-notes.json): his name for it, hidden or not; `open` alone is run by his
+computer when he comes in from afar (a line in his ~/.zshrc names this file: keep its path). No record is ever deleted:
 a hidden chat is only left out of the board's list, and `show` brings it back.
 
   python3 chats.py list <project folder> [--hidden]    the chats grouped by AI as the board shows them, newest used first
@@ -8,8 +9,12 @@ a hidden chat is only left out of the board's list, and `show` brings it back.
   python3 chats.py rename <project folder> <chat> <name...>   his name for it ("" or no name: back to its own)
   python3 chats.py hide <project folder> <chat>         out of the board's list (the board's chat now cannot be hidden)
   python3 chats.py show <project folder> <chat>         back in the list
+  python3 chats.py open                                 opens, in this terminal, the chat he last talked in, whichever its
+                                                       project and AI (for a computer he comes into from his phone)
 <chat>: its id as `list` prints it, or its first 8 characters.
 """
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -19,6 +24,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
 import ais  # noqa: E402
 import chatlist  # noqa: E402
 import projectlist  # noqa: E402
+import tools  # noqa: E402
+import words  # noqa: E402
+from msg import msg  # noqa: E402
 
 
 def project_id(folder):
@@ -49,7 +57,7 @@ def show_list(pid, hidden):
 
 def find(pid, chat):
     """One chat by its id or its first 8 characters (hidden ones too); None, with why printed, if not one."""
-    rows = chatlist.chats(pid, False, limit=chatlist.READ * 2) + chatlist.chats(pid, True, limit=chatlist.READ * 2)
+    rows = chatlist.chats(pid, False, limit=None) + chatlist.chats(pid, True, limit=None)
     hits = [c for c in rows if c["id"] == chat or len(chat) >= 8 and c["id"].startswith(chat)]
     if len(hits) != 1:
         print(f"{chat}: {'no chat of this project has that id' if not hits else 'more than one chat starts so: give the whole id'}."
@@ -67,7 +75,26 @@ def refused(c, r):
     return 2
 
 
+def open_latest():
+    """The chat he last talked in, in this terminal; when it cannot be opened, he is told why."""
+    c = chatlist.latest()
+    if c and not Path(c["folder"]).is_dir():
+        print(words.word("找不到它的文件夹：搬走了、改了名，或外接盘没插上"), c["folder"])
+        return 2
+    if not c or not c["attach"]:
+        entry = c and ais.entries().get(c["ai"])  # None: no chat yet, or its key was taken away
+        no = entry and tools.of(entry).no_open or msg("还没有能在这里打开的对话。先在看板上说一句，再进来。")
+        print(words.word(no["key"]))
+        return 2
+    os.chdir(c["folder"])  # leaving a running Claude chat lands in the list of the folder it was opened from
+    if os.name == "nt":
+        return subprocess.call(c["attach"], shell=True)
+    os.execvp("sh", ["sh", "-c", c["attach"]])  # in this program's place: the keys he presses reach the chat alone
+
+
 def main(a):
+    if a == ["open"]:
+        return open_latest()
     if len(a) < 2 or a[0] not in ("list", "rename", "hide", "show"):
         print(__doc__)
         return 2

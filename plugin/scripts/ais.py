@@ -224,12 +224,14 @@ def entries():
         if not tool.READ_ONLY or not said:
             raise ValueError(f"{name}: nothing keeps its checker from writing (READ_ONLY in scripts/tools, {{read_only}} in ais.json)")
 
-    def whole(v):
+    def whole(k, v):
         tool = tools.of(v)
+        if tool.past_quota == "charges":  # whoever runs the line, the checker's too: quota.py first
+            v = {**v, "readonly": f"python3 {{plugin}}/scripts/quota.py {k} && {v['readonly']}"}
         held(tool, v["name"], "{read_only}" in v["readonly"])
         fill = {"{plugin}": flowhome.tilde(flowhome.PLUGIN), "{read_only}": shlex.join(tool.READ_ONLY), "{open}": " ".join(tool.OPEN)}
         return {**v, **{k: reduce(lambda s, x: s.replace(*x), fill.items(), v[k]) for k in ("readonly", "resume_cmd") if k in v}}
-    out = {k: whole(v)
+    out = {k: whole(k, v)
            for k, v in store.load(PLUGIN / "ais.json", {}).items() if not k.startswith("_")}
     for e in paid():
         tool = tools.speaking(e.get("format"))

@@ -10,6 +10,9 @@ from tools.grok import Grok
 
 ALL = {t.name: t for t in (Codex(), Claude(), Antigravity(), Copilot(), Grok())}  # the order the board's quota rings show them in
 
+if unsaid := [n for n, t in ALL.items() if t.past_quota not in ("stops", "charges")]:  # a word misspelled there would read as "costs nothing"
+    raise ValueError(f"past_quota must be \"stops\" or \"charges\": {unsaid}")
+
 
 BOARD = "board:"  # before an entry's id: how a chat the board runs turn by turn is named, on its status card and as a task's `chat:`
 

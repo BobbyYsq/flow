@@ -1,6 +1,6 @@
 """Before flow starts a run: refuse it when it would spend money he did not allow (decision 11): a Codex run
 near Codex's own quota line (past it Codex spends his credits), a paid-API run past the daily limit he set. Mechanical: the numbers are
-the tool's own (tools/codex.py: the last ones Codex wrote into its session files). No numbers in the last week → not refused (nothing shows the line is near).
+the tool's own (tools/codex.py: the last ones Codex wrote into its session files). No numbers in the last week, or none it can read → not refused; the rings say so (tools/codex.py, usage).
 What it cannot do (said in flow/overview.md): stop a run that crosses the line halfway (the line is 90% so one run
 rarely gets there; a check used 5–7% of the 5-hour window on 2026-12-11), or know the line before Codex ever ran here.
 Only his OpenAI account can forbid credits outright.
@@ -43,7 +43,10 @@ def refuse(vendor):
                           name=ais.entry_name(e), used=used, cap=cap), "fix": {"cap": eid}}  # the page offers the edit right there
         return None
     entry = ais.entries().get(vendor)
-    return tools.of(entry).refuse(LINE) if entry else None
+    if not entry:
+        return msg("没有叫 {ai} 的 AI：在项目设置里换一个。", ai=vendor)
+    tool = tools.of(entry)
+    return tool.refuse(LINE) if tool.past_quota == "charges" else None
 
 
 def usage():

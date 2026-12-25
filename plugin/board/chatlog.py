@@ -39,6 +39,12 @@ def log_read(pid, since=0):
     return out
 
 
+def log_time(pid):
+    """When the board last wrote a line of this project's chat (0: never)."""
+    p = chat_dir(pid) / "log.jsonl"
+    return p.stat().st_mtime if p.exists() else 0
+
+
 def log_len(pid):
     p = chat_dir(pid) / "log.jsonl"
     if not p.exists():

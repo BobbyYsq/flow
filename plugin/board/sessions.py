@@ -1,6 +1,9 @@
 """What the board keeps about a project's chats, beside the records the AIs keep themselves: the conversation it is in now
 (session.json) and its notes on each chat (chat-notes.json), both in chats/<project>/. Module board-sessions. Only reading
 and writing: sending, switching and handing over are conversation.py and switching.py."""
+import secrets
+import time
+
 import ais  # noqa: E402  (server.py put plugin/scripts on the path)
 import flowhome  # noqa: E402
 import store  # noqa: E402
@@ -14,7 +17,8 @@ def session(pid):
     showing), handover_wanted, handover_to, handover_said (a handover a chat
     asked for on his words, waiting for its turn to end: who to, and those words), handover (the next turn first takes
     over from the project files), conversation (its number), queue (what he said while the AI answered, not handed over
-    yet: his words, never to be dropped), translating (the language a translation the board sent is into, until that
+    yet: his words, never to be dropped; changed only by queue_change), given (what went into a chat at work, until its
+    record shows it: conversation.given), translating (the language a translation the board sent is into, until that
     turn ends); parked (the chats of the developers he switched away from, by chat_key, each
     with its CHAT_FIELDS, kept to be taken up again when he switches back; <entry>_opened: written by flow 3.29 and earlier only); plus "ai", his developer now."""
     s = store.load(flowhome.chat_dir(pid) / "session.json", {})
@@ -63,7 +67,7 @@ def boards_own(pid, sid):
 
 def session_update(pid, **changes):
     """The one place session.json is written: read now, change these keys (None removes one), save. The keys given
-    here are set in one step; the others are left as they are. A new value worked out from the old one (queue, parked:
+    here are set in one step; the others are left as they are. A new value worked out from the old one (parked:
     read, changed, set) is safe only under conversation.lock, which lives in the board: a program outside
     it (scripts/handover.py) only sets keys to values of its own. A chat id set here (<entry>_sid) is noted with its
     entry (chat-notes.json): the record itself never says which paid key ran it."""
@@ -73,3 +77,14 @@ def session_update(pid, **changes):
                 note_chat(pid, v, entry=k.removesuffix(ais.SID))
         return {k: v for k, v in {**s, **changes}.items() if v is not None and k != "ai"}
     return {**store.change(flowhome.chat_dir(pid) / "session.json", put, {}), "ai": roles(pid)["developer"]}
+
+
+def queued(text, files=()):
+    """One line of the queue: his words and the stored names of what he attached."""
+    return {"id": secrets.token_hex(4), "text": text, "files": list(files), "t": time.time()}
+
+
+def queue_change(pid, new):
+    """The one way what waits (session.json queue) changes: new(the lines now) -> the lines to keep, in one step, so a
+    turn that hands words back and his own tap never lose each other's."""
+    store.change(flowhome.chat_dir(pid) / "session.json", lambda s: {**s, "queue": new(list(s.get("queue") or []))}, {})

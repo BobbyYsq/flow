@@ -16,6 +16,7 @@ import flowhome
 import projectlist
 import remote
 import signin
+import update
 import words
 from flowhome import HOME
 from msg import msg
@@ -36,14 +37,20 @@ def about():
     """What the page says before he decides. own: what he put into flow's folder himself, which stays. commands: the same from a terminal, [his settings kept, all gone], for when the
     board does not do it (README.md and tools/public/install-page.js give the first)."""
     ais_setup.find_programs()
-    return {"his": [msg(said) for _, said in flowhome.HIS.values() if said], "projects": [flowhome.tilde(p["path"]) for p in projectlist.projects() if p.get("path")], "home": flowhome.tilde(HOME),
+    return {"his": [msg(said) for said in dict.fromkeys(said for _, said in flowhome.HIS.values()) if said], "projects": [flowhome.tilde(p["path"]) for p in projectlist.projects() if p.get("path")], "home": flowhome.tilde(HOME),
             "programs": [name for cmd, name in used().items() if shutil.which(cmd)] + (["Tailscale"] if remote.program() else []), "commands": [flowhome.line("remove"), flowhome.line("remove all")], "own": [flowhome.tilde(p) for p in flowhome.not_ours()], "stuck": signin.stuck()}
+
+
+# a version on its way in would put flow back after it was taken off
+BUSY = msg("flow 正在换新版本。等它换完（最多一刻钟）再卸载。")
 
 
 def start(everything, quiet):
     """His yes: the keeper is asked to take flow off. quiet: no AI is working."""
     if not quiet:
         return {"said": msg("AI 还在做事。等它做完，或先停下它，再卸载。")}
+    if update.about()["busy"]:
+        return {"said": BUSY}
     flowhome.ask("remove all" if everything else "remove")
     return {"started": True}
 
@@ -57,7 +64,8 @@ def clean(everything, left, desktop):
     home = HOME.resolve()
     if home == Path.home().resolve() or home in Path.home().resolve().parents:
         return "flow's folder: left alone, it is the home folder"
-    gone = [p for p in _goes() if everything or p.name in flowhome.PROGRAM]
+    keep = [] if everything else set(flowhome.ours()) - set(flowhome.program())
+    gone = [p for p in _goes() if p not in keep]
     note = words.word("flow 没删干净") + ".txt"
     head = words.word("flow 已经停了。下面这些没能删掉，请你自己删：")
     if os.name == "nt":

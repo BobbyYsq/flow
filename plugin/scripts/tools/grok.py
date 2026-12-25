@@ -8,8 +8,9 @@ from tools.base import MODEL_NAME, Tool
 
 
 class Grok(Tool):
+    past_quota = "stops"  # unless he turned on paid overage in his account there
     name = events = "grok"
-    READ_ONLY = ("--permission-mode", "dontAsk", "--allow", "Bash(sed -n *)", "--allow", "Bash(sort *)", "--allow", "Bash(uniq *)")
+    READ_ONLY = ("--permission-mode", "dontAsk")  # no command allowed beside what it takes for reading itself: `sort -o`, `uniq a b` and `sed -n w` write files
 
     def read(self, ev, mem):
         """--output-format stream-json: system/init (session_id), assistant (message.content, whole), tool_call/started

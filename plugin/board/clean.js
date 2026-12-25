@@ -9,6 +9,6 @@ export function clean(root){
   for(const e of root.querySelectorAll("*")){
     for(const a of [...e.attributes]){const n=a.name.toLowerCase(),to=LINK.has(n)&&kind(a.value);
       if(n.startsWith("on")||to!==false&&!(/^(https?|mailto):$/.test(to)||n==="src"&&/^(blob:|data:)$/.test(to)))e.removeAttribute(a.name)}
-    if(e.localName==="iframe"&&!(e.hasAttribute("sandbox")&&!e.sandbox.contains("allow-scripts")))e.setAttribute("sandbox","");
+    if(e.localName==="iframe"&&!(e.hasAttribute("sandbox")&&!/allow-scripts/i.test(e.getAttribute("sandbox"))))e.setAttribute("sandbox","");
     if(/^(animate|set)/i.test(e.localName))e.remove()}  /* a moving drawing can put a javascript: address into a link afterwards */
   return root}

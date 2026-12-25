@@ -1,6 +1,6 @@
 """Part of the ruler (health.py): the look by an AI that did not build the project (skill health). Which modules and classes nobody
 independent has seen as they are now (to_check), what the checker is asked (question), and asking it (look): it starts the
-checker the owner chose and keeps its answer word for word as a report. A verdict is read from there, so the AI
+checker the owner chose and keeps its answer word for word as a report; and what a check said of a task (broke). A verdict is read from there, so the AI
 that built the thing never hands in the verdict on it."""
 import hashlib
 import re
@@ -82,10 +82,6 @@ RESULT | <the id as it is written here> | heavy <how many>, others <how many mid
 Only digits for the counts, 0 when there are none. You could not follow them to the end → the one word unsure in place of the counts."""
 
 
-BROKE = """
-One more question, of the task that made the last changes (`git diff {ref}...HEAD` shows them; its file is {task}): did it, at any time before now, break something that worked before it, even if that is repaired by now? Broke means all three: it worked before; after the change it does not, or gives a wrong result; and you can show both: the steps, what came out before, what came out after. A new feature that is not finished, and "could break some day", are not it. Read the task's record of progress (its last sections) too: what it broke and repaired is told there. Put the steps and both results in your report under a heading of its own. You could not do the steps and no record shows both results: unsure.
-Then, as the very last line, after the RESULT lines:
-BROKE | <yes, no or unsure> | <in one sentence what broke, or ->"""
 SAID_BROKE = re.compile(r"^[\s>*`-]*BROKE\s*\|\s*(yes|no|unsure)\b", re.M)
 
 
@@ -104,6 +100,14 @@ def write_broke(root, task, answer):
         head += f"\nbroke: {word}"
     p.write_bytes((head + sep + rest).encode())
     return word
+
+
+def broke(root, task):
+    """What the check's report of a task says last (skill check keeps it word for word in flow/tasks/<task>.walks/), into its header."""
+    found = sorted((Path(root) / "flow" / "tasks" / f"{task}.walks").glob("check*.md"))
+    if not found or not (Path(root) / "flow" / "tasks" / f"{task}.md").is_file():
+        return print(f"nothing written: no task {task}, or no report of a check in flow/tasks/{task}.walks/")
+    print(f"{task}: broke something that worked: {[write_broke(root, task, f.read_text(encoding='utf-8')) for f in found][-1]}")
 
 
 def principles_at(text):
@@ -150,10 +154,9 @@ def weigh_question(ids, report, language):
     return WEIGH.format(ids=", ".join(ids), report=report, weights=WEIGHTS, language=language or NO_LANGUAGE)
 
 
-def look(root, ids, task="", ref=""):
+def look(root, ids):
     """Skill health's look: start the checker the owner chose, on these modules and classes, and keep its report.
-    Every way it can fail is said, and then nothing is kept: not looked at is never said to be.
-    task, ref: the task being handed back and where it began: the checker is asked too whether it broke something (BROKE)."""
+    Every way it can fail is said, and then nothing is kept: not looked at is never said to be."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "board"))
     import ais_models, flowhome, home  # noqa: E401  only here: measuring needs no AI
     from language import chosen_language
@@ -161,8 +164,6 @@ def look(root, ids, task="", ref=""):
     unknown = [i for i in ids if i not in cards]
     if unknown or not ids:
         return print(f"nothing asked: no card of a module, or of a class written {CLASS}<id>, named {', '.join(unknown) or '(none given)'}")
-    if bool(task) != bool(ref) or task and not (Path(root) / "flow" / "tasks" / f"{task}.md").is_file():
-        return print(f"nothing asked: --task needs a task file in flow/tasks and --base the branch it began from (task: {task or 'none'}; base: {ref or 'none'})")
     own = files_of(*owners_of(root, files))
     his = home.choice_at(root, "checker")
     ai, (model, effort) = his["ai"], ais_models.pick(his["ai"], his["model"], his["effort"], listed=False)
@@ -170,7 +171,7 @@ def look(root, ids, task="", ref=""):
     if not cmd:
         return print(f"not looked at: {ai or 'no AI'} cannot be run read-only; the owner chooses the checker in the project's settings")
     try:
-        ask = question(root, ids, files, flowhome.PLUGIN / "RULES.md", chosen_language()) + (BROKE.format(ref=ref, task=f"flow/tasks/{task}.md") if task else "")
+        ask = question(root, ids, files, flowhome.PLUGIN / "RULES.md", chosen_language())
     except (OSError, ValueError) as e:
         return print(f"not looked at: {e}")
     before = {i: fingerprint(root, cards[i], own.get(i, [])) for i in ids}
@@ -184,8 +185,6 @@ def look(root, ids, task="", ref=""):
     if r.returncode or not answer:
         return print(f"not looked at: {ai} ended with {r.returncode}; nothing kept\n{(answer + chr(10) + r.stderr).strip()[-600:]}")
     print(f"{ai} {model} looked; its report, word for word: {stamp(root, before, ' '.join(x for x in (ai, model, effort) if x), answer)}")
-    if task:
-        print(f"  {task}: broke something that worked: {write_broke(root, task, answer)}")
     for m in ids:
         if said[m][0] != "unsure":
             copy_verdict(cards[m], said[m][0], gap_of(*said[m]))

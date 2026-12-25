@@ -48,3 +48,4 @@
 .send:disabled{opacity:.35}.send.stop{background:var(--red)}
 /* 「松手就加进来」 over the chat while a file is dragged onto it (compose.js) */
 .dropmask{position:fixed;z-index:60;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--blue);font-size:20px;font-weight:600;pointer-events:none}
+@media (max-width:359px){.st-health{display:none}}  /* no room for a fourth on the narrowest phones: the health page has it */
