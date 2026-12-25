@@ -9,6 +9,8 @@ It reads `latest` where flow is published:
   test <version> <fingerprint>              only for computers whose owner is willing to try test versions (testers())
   back <version> [settings]                 taken back: who has it returns to the version for everyone (settings: and to
                                             the settings saved before it was put in)
+A version x.y.z-beta.n.dev.m is a development one: put on one computer from a package there (tools/release.py dev), newer than
+beta.n and older than the next public one. It is in no `latest` anybody else reads.
 Never to an older version but when the one here is named in a `back` line, and never over a flow put in from a folder of
 someone changing flow (that folder is newer than any release).
 """
@@ -40,9 +42,10 @@ def state(**change):
 
 
 def order(version):
-    """A version as something to compare: 3.24.0-beta.2 comes before 3.24.0. None: not a version."""
-    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?", version or "")
-    return (int(m[1]), int(m[2]), int(m[3]), m[4] is None, int(m[4] or 0)) if m else None
+    """A version as something to compare: 3.24.0-beta.2 comes before 3.24.0-beta.2.dev.1, that before beta.3, that before
+    3.24.0. None: not a version."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+)(?:\.dev\.(\d+))?)?", version or "")
+    return (int(m[1]), int(m[2]), int(m[3]), m[4] is None, int(m[4] or 0), int(m[5] or 0)) if m else None
 
 
 def installed():
@@ -51,8 +54,9 @@ def installed():
 
 def installed_from(folder):
     """install.py says where it was put in from: a folder with Git in it is someone changing flow. A place named for the
-    install (FLOW_SOURCE) is asked for updates too."""
-    state(folder=(Path(folder).parent / ".git").exists(), **({"source": os.environ["FLOW_SOURCE"]} if os.environ.get("FLOW_SOURCE") else {}))
+    install (FLOW_SOURCE) is asked for updates too; the one a development version came from only to put that same one in again
+    (check), else this computer would never see the next public one."""
+    state(folder=(Path(folder).parent / ".git").exists(), **({"dev" if ".dev." in installed() else "source": os.environ["FLOW_SOURCE"]} if os.environ.get("FLOW_SOURCE") else {}))
 
 
 def get(url, size):
@@ -108,9 +112,11 @@ def choose(text, pressed=False):
     return {"version": first[0], "mark": first[1], "go": newer(first[0]), "back": False, "settings": False}
 
 
-def check(pressed=False):
-    """Ask what is published now: what choose() says and where its package is (url), or None when no place answers."""
-    for place in (os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
+def check(pressed=False, again=False):
+    """Ask what is published now: what choose() says and where its package is (url), or None when no place answers.
+    again: the one here is wanted once more, and a development one is only where it came from."""
+    dev = state().get("dev") if again and ".dev." in installed() else ""
+    for place in (dev or os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
         latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
         try:
             found = choose(get(latest, 4000).decode(), pressed)
