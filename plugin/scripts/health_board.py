@@ -15,7 +15,7 @@ import store
 from health import LETTERS, LIMIT, NEW_ROOT, RULERS, at, broken_principles, measure, numbers, who
 
 def tags(root, n=6):
-    """The newest n version tags on this computer (the versions he accepted), newest first."""
+    """The newest n version tags on this computer (versions he accepted or that went out), newest first."""
     out = subprocess.run(["git", "tag", "--sort=-creatordate"], cwd=root, capture_output=True, text=True).stdout.split()
     return out[:n]
 
