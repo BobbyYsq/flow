@@ -1,6 +1,6 @@
 ---
 name: health
-description: Asks an AI that did not build them, the checker the owner chose, where the next AI would go wrong in a project's modules and classes; a program starts it and keeps its report. The AI that changed the code then goes through every fault listed. Open this by yourself before handing back any task that changed code (skill done asks for it) and before an official release; and whenever the owner asks whether the project is healthy or to check its health (查健康、健康检查、这个项目健康吗), or wants a messy project tidied so it can keep growing (接手乱项目、整理项目、一改就坏、重构). Not for whether a change does what its plan says, that is skill check.
+description: How an AI that did not build them, the checker the owner chose, is asked where the next AI would go wrong in a project's modules and classes, and what you then do with every fault it lists. Open this by yourself before handing back any task that changed code, before a step marked [health], before an official release, and again after the chat was compacted and skill next has been followed. From memory you go by the limits and labels of an older version. Also when the owner asks whether the project is healthy (查健康、健康检查、这个项目健康吗), or wants a messy project tidied so it can keep growing (接手乱项目、整理项目、一改就坏、重构). Not for whether a change does what its plan says, that is skill check.
 ---
 
 # Health

@@ -23,7 +23,7 @@ const PAGE_PID=(location.pathname.match(/^\/p\/([^/]+)/)||[])[1];
    how it was left sp (each page's scroll), gh (each map's height), pz (each map's place and zoom) */
 export let S={view:PAGE_PID?"project":"home",pid:PAGE_PID?decodeURIComponent(PAGE_PID):null,tab:"overview",sview:"mods",sfilter:null,home:null,proj:null,chat:[],chatN:0,queue:[],running:false,ver:"",online:true,trouble:"",sp:{},gh:{}};
 export const draft={get:()=>localStorage.getItem("flow3-draft:"+S.pid)||"",set:v=>v?localStorage.setItem("flow3-draft:"+S.pid,v):localStorage.removeItem("flow3-draft:"+S.pid)};
-/* what goes with his next words: a skill picked from 「＋」 or by typing "/" (shown as a tag at the start of the box) and
+/* what goes with his next words: a skill picked from 「/」 or by typing it (shown as a tag above his words) and
    the files he attached (stored names from /api/upload; up: still uploading). Kept in the browser like the draft. */
 export const compose={get:()=>{const c=JSON.parse(localStorage.getItem("flow3-compose:"+S.pid)||"null")||{};return {chip:c.chip||"",att:(c.att||[]).filter(a=>a.f)}},
   set:c=>c&&(c.chip||c.att?.length)?localStorage.setItem("flow3-compose:"+S.pid,JSON.stringify(c)):localStorage.removeItem("flow3-compose:"+S.pid)};

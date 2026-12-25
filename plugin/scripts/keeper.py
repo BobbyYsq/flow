@@ -164,7 +164,7 @@ def put_in(again=False, pressed=False):
 def _put_in(again, pressed):
     """The version this computer should have (update.choose) put in, if it is not here; again: also this same version,
     over files changed here. A line saying what happened."""
-    found = update.check(pressed)
+    found = update.check(pressed, again)
     if not found or not (found["go"] or again and found["version"] == update.installed()):
         return "nothing newer" if found else "no place answers"
     version, url, mark = found["version"], found["url"], found["mark"]

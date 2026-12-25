@@ -7,9 +7,9 @@ import {sheet} from "./sheet.js";
 
 /* quota rings: one per AI, like Claude Code's; each shows the window closest to running out (a paid API: today against his limit) */
 /* the windows an AI reports, [window, its name]; a paid API has one: today against his limit */
-export function windows(u){return (u.today?[[u.today,tr("今天")]]:[[u.five_hour,tr("5 小时")],[u.seven_day,tr("周")],[u.limit,tr("最紧")]]).filter(x=>x[0]&&(u.today||x[0].used!=null))}
+function windows(u){return (u.today?[[u.today,tr("今天")]]:[[u.five_hour,tr("5 小时")],[u.seven_day,tr("周")],[u.limit,tr("最紧")]]).filter(x=>x[0]&&(u.today||x[0].used!=null))}
 export function tightest(u){return windows(u).sort((a,b)=>b[0].used-a[0].used)[0]||[null,""]}
-/* used so far that it is nearly gone: the board stops Codex there and the island says so (quota.py LINE, sent with the numbers) */
+/* used so far that it is nearly gone: the board stops Codex there and the ring under the box he writes in says so (quota.py LINE, sent with the numbers) */
 export const low=p=>p!=null&&p>=(S.quotaLine??90);
 const colour=p=>low(p)?"var(--red)":p>=70?"var(--orange)":"var(--blue)";
 export function ringOf(u,i){const [w,name]=tightest(u);const p=w?.used;

@@ -36,7 +36,7 @@ export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.tri
 const allSkills=()=>(S.proj?.skills||[]).flatMap(g=>g.skills);
 const skillName=n=>{const k=allSkills().find(x=>x.id===n);return k?tr(k.name):n};
 const skillDesc=n=>{const k=allSkills().find(x=>x.id===n);return k&&k.desc?tr(k.desc):""};
-/* a skill he picked shows as a tag at the start of the box; what is sent is still "/plan <his words>" */
+/* a skill he picked shows as a tag above his words; what is sent is still "/plan <his words>" */
 export function pickSkill(n){slashAll(false);const c=compose.get();c.chip=n;compose.set(c);const t=$("#say");if(t&&/^\/[a-z-]*$/.test(t.value)){t.value="";draft.set("");grow(t)}$("#slash")&&($("#slash").hidden=true);refreshCompose();t?.focus()}
 /* one skill list: typing "/x" lists the skills starting so (flat); the 「/」 button (S.slashAll) lists all of them in
    groups; anything else closes it. Recomputed after every render, so it never depends on what the page redrew. */
@@ -50,8 +50,8 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
   box.hidden=false;placeSlash()}
 /* just above the composer card and as wide as it, within the space visible above it (the page follows the visible
    area while typing: #app's own box), so the list scrolls inside and the composer stays where it is */
-export function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".isle")||$(".nav");if(!box||box.hidden||!c||!app)return;
-  const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().bottom:A.top;
+export function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".chat");if(!box||box.hidden||!c||!app)return;
+  const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().top:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
 /* 「＋」 opens the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do; a
    sheet of our own before it only repeated the same choices (he: 「这样重复了」). It is told which kinds the developer

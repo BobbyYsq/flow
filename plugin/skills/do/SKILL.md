@@ -1,6 +1,6 @@
 ---
 name: do
-description: Builds an approved plan to the end in this chat, one step at a time, leaving a commit and a progress line per step. Open this right after the owner tells you to build a plan waiting for a yes (go, do it, start; 做、开始、就这么做), or says yes (好、可以、行) straight to your question whether to build it, and again whenever you resume building an approved plan that is not paused (a paused one resumes only when the owner plainly says to go on).
+description: How a step of an approved plan is built. Open this before the first change of every step marked [do], also when nobody has spoken and you are working on from the step before, and again after the chat was compacted, once skill next has been followed (what comes back by itself may be cut or out of date). From memory the same things go wrong: several steps built in one go and the progress line left out, code changed before the places that use it were read, cards left behind. Also open it right after the owner tells you to build a plan waiting for a yes (go, do it, start; 做、开始、就这么做) or says yes (好、可以、行) straight to your question whether to build it, and whenever you resume an approved plan that is not paused (a paused one resumes only when the owner plainly says to go on).
 ---
 
 # Do

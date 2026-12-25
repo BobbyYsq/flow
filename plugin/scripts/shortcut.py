@@ -62,7 +62,7 @@ def windows(start, png):
     ico = png.with_name("flow.ico")
     data = png.read_bytes()  # an .ico may hold a PNG as it is; 0 = 256 pixels or more
     ico.write_bytes(struct.pack("<HHHBBBBHHII", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(data), 22) + data)
-    q = lambda s: "'" + str(s).replace("'", "''") + "'"  # noqa: E731
+    q = flowhome.quoted
     args = " ".join(f'"{a}"' for a in start[1:])
     r = subprocess.run(["powershell", "-NoProfile", "-Command",
                         f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({q(folder / 'flow.lnk')}); $s.TargetPath = {q(start[0])}; "

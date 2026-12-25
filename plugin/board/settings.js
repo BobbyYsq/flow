@@ -4,6 +4,7 @@ import {LANGS, loadWords, myLang, tr} from "./words.js";
 import {toast} from "./bits.js";
 import {loadHome, render} from "./data.js";
 import {closeSheet, sheet, whenRead} from "./sheet.js";
+import {named} from "./update.js";
 
 /* switching language: one flow. Count what would stay untranslated, then ask him in the language he reads now;
    cancel changes nothing. Translating means understanding, so each project's own chat does it (skill language). */
@@ -39,6 +40,6 @@ export function openSettings(replace){
   <button class="btn plain" id="langfill">${tr("翻译还没翻的")}</button>
   <div class="explain">${tr("看板上的字、项目的文档、任务和卡片、AI 对你说的话都跟着换。换之前看板先告诉你还有多少没翻；翻译由每个项目自己的对话来做，翻好存下来；换回来时只翻这期间改过的。")}</div>
   <div class="sec">${tr("AI 账号")}</div><button class="btn plain" data-act="accounts" style="margin-top:0">${tr("登录 AI，或填密钥")}</button>
-  <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${esc(S.home?.update?.version||"")}${S.home?.update?.latest?" · "+(S.home.update.back?tr("要换回 {v}",{v:esc(S.home.update.latest)}):tr("有新版 {v}",{v:esc(S.home.update.latest)})):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
+  <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${S.home?.update?.version?named(S.home.update.version):""}${S.home?.update?.latest?" · "+(S.home.update.back?tr("要换回 {v}",{v:esc(S.home.update.latest)}):tr("有新版 {v}",{v:esc(S.home.update.latest)})):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
     const set=v=>switchLanguage(v);
     sh.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>set(b.dataset.lang));$("#langfill",sh).onclick=()=>switchLanguage(lang,true);$("#langsave",sh).onclick=()=>{const v=$("#langother",sh).value.trim();if(v)set(v)}},{replace})}
