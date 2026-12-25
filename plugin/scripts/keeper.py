@@ -55,6 +55,7 @@ def keep():
                     print(f"the board ended ({board.returncode}): started again in {wait} s", flush=True)
                     time.sleep(wait)
                 board, began = subprocess.Popen([sys.executable, str(boardrun.BOARD)], stdin=subprocess.DEVNULL), time.time()
+            update.taken()
             what = flowhome.asked()
             if what in DO:
                 apart(*DO[what])

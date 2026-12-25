@@ -35,6 +35,9 @@ GITHUB = "https://github.com/BobbyYsq/flow"
 PLACES = {"github": ("https://raw.githubusercontent.com/BobbyYsq/flow/main/latest", GITHUB + "/releases/download/v{v}/flow.zip")}
 
 
+NOTES = ("update", "again")  # those of the board's notes (flowhome.NOTES) that ask for a version to be put in
+
+
 def state(**change):
     if change:
         return store.change(STATE, lambda s: {**s, **change}, {}, lost_ok=True)
@@ -138,7 +141,7 @@ def about():
     return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
             "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "", "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
             "kept": [flowhome.tilde(p) for p in sorted(flowhome.HOME.glob(flowhome.NOT_BACK.name))],
-            "busy": time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
+            "busy": flowhome.waiting() in NOTES or time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
 
 
 def settings_kept(here):
@@ -149,11 +152,16 @@ def settings_kept(here):
 
 def start(again=False):
     """Ask the keeper to put it in: the board is replaced on the way. Never over a flow put in from a folder of code."""
-    s = about()
-    if s["busy"] or s["folder"]:
-        return
-    state(began=time.time())
-    flowhome.ask("again" if again else "update")
+    if not (about()["busy"] or about()["folder"] or flowhome.waiting()):  # nor over what he asked for just before: taking flow off
+        flowhome.ask("again" if again else "update")
+
+
+def taken():
+    """The keeper is about to take the note: from here on a version is going in (began), so there is no moment between in which
+    it looks as if nobody were at it. That someone asked is written nowhere but in the note: with it dropped, nothing is
+    going in (2026-12-25: written here too when asked, it stayed after the note was gone, and nothing could begin for 15 minutes)."""
+    if flowhome.waiting() in NOTES:
+        state(began=time.time())
 
 
 @contextlib.contextmanager

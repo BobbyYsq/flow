@@ -7,6 +7,7 @@ import re
 import secrets
 import shlex
 import shutil
+import time
 from pathlib import Path
 
 import store
@@ -156,6 +157,15 @@ def ask(what):
     """The board's note for the keeper, one of NOTES. The last one counts."""
     assert what in NOTES, what
     store.write(ASKED, what)
+
+
+def waiting():
+    """The note the keeper has not taken yet, "" when there is none. One older than 15 minutes is no request any more: no
+    keeper runs that would take it."""
+    try:
+        return ASKED.read_text(encoding="utf-8") if time.time() - ASKED.stat().st_mtime < 900 else ""
+    except OSError:
+        return ""
 
 
 def asked():
