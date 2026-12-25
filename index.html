@@ -24,16 +24,20 @@ h2{font-size:20px;margin:34px 0 8px}
 .line code{flex:1;min-width:0;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 .line button{background:var(--red);color:#fff;padding:8px 18px;flex:none}
 ol{padding-left:24px}li{margin:8px 0}
-.film{margin:18px 0 6px}
+/* the film stands still in the middle of the screen while the page scrolls past it; --h, its own height, comes from install-page.js, and without that program there is no empty room to scroll through */
+.track{margin:18px 0 6px}
+.track.on{height:calc(var(--h) + 180vh);height:calc(var(--h) + 180svh)}
+.film{margin:0 auto;max-width:calc((100vh - 70px)*1.5)}
+.on .film{position:sticky;top:calc((100vh - var(--h))/2);top:calc((100svh - var(--h))/2)}
 .stage{position:relative;aspect-ratio:3/2;background:var(--cream);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .find{position:absolute;left:14%;right:14%;top:38%;background:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 10px 34px #2a211c33;font-size:clamp(15px,3.4vw,22px)}
 .find::before{content:"";display:inline-block;width:.6em;height:.6em;border:2px solid var(--sub);border-radius:50%;margin-right:12px}
-.term{position:absolute;inset:8%;background:var(--ink);color:#fff;border-radius:10px;overflow:hidden;font:clamp(10px,2.1vw,14px)/1.75 ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace;box-shadow:0 10px 34px #2a211c55}
+.term{position:absolute;inset:8%;display:flex;flex-direction:column;background:var(--ink);color:#fff;border-radius:10px;overflow:hidden;font:clamp(10px,2.1vw,14px)/1.75 ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace;box-shadow:0 10px 34px #2a211c55}
 .term b{display:block;background:#463a33;font-weight:500;text-align:center}
-.term pre{margin:0;padding:10px 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.term[hidden]{display:none}
+.term pre{flex:1;min-height:0;overflow:hidden;margin:0;padding:10px 14px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
-.cap{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
-.cap button{flex:none}
+.cap{display:flex;align-items:center;min-height:44px}
 details{border-top:1px solid var(--line);padding:10px 0}details:last-of-type{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;font-weight:600}
 a{color:var(--red)}
@@ -49,9 +53,6 @@ a{color:var(--red)}
 
 <div class="phone" id="phone" hidden><b><span class="zh">请在电脑上打开这一页。</span><span class="en">Please open this page on your computer.</span></b><br><span class="zh">flow 装在电脑上；装好以后，手机扫个码就能用。</span><span class="en">flow is installed on a computer. After that, your phone joins by scanning a code.</span><br><button id="send" style="padding-left:0"><span class="zh">复制网址，发到电脑上</span><span class="en">Copy the address to send to your computer</span></button></div>
 
-<figure class="film"><div class="stage" aria-hidden="true"><div class="find" id="find"></div><div class="term" id="term"><b id="wname"></b><pre id="out"></pre></div><img id="home" alt=""></div>
-<figcaption class="cap"><span id="cap"></span><button id="again"><span class="zh">再看一遍</span><span class="en">Play again</span></button></figcaption></figure>
-
 <h2><span class="zh">装 flow：一行命令，大约 5～10 分钟</span><span class="en">Install: one line, about 5 to 10 minutes</span></h2>
 <div class="os" id="os"><button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button></div>
 <ol>
@@ -64,6 +65,9 @@ a{color:var(--red)}
 </li>
 <li><span class="zh">照 flow 首页的三步走：连上你的 AI，起个名字，说你想做什么。</span><span class="en">Follow the three steps on flow's home page: connect your AI, name the project, say what you want to make.</span></li>
 </ol>
+
+<div class="track" id="track"><figure class="film"><div class="stage" aria-hidden="true"><div class="find" id="find"></div><div class="term" id="term"><b id="wname"></b><pre id="out"></pre></div><img id="home" alt=""></div>
+<figcaption class="cap"><span id="cap"></span></figcaption></figure></div>
 
 <h2><span class="zh">你需要一家 AI 的订阅</span><span class="en">You need a subscription to one AI</span></h2>
 <p><span class="zh">Claude、ChatGPT、谷歌 Gemini，或者国内的编程套餐（智谱 GLM、MiniMax、火山方舟、阿里云百炼，每月 40 元起）。在国内推荐编程套餐：粘贴一把密钥就行。装好以后，flow 的「AI 账号」一页会写清去哪买、怎么连，再真问它一句确认能用。</span><span class="en">Claude, ChatGPT or Google Gemini, or a Chinese coding plan (Zhipu GLM, MiniMax, Volcengine Ark, Alibaba Cloud Bailian). Once installed, flow's “AI accounts” page says where to get one and how to connect it, and asks it one real question to make sure it works.</span></p>
