@@ -564,6 +564,7 @@
  "这条还没有解释。": "No explanation for this one yet.",
  "已收": "accepted",
  "已发布": "released",
+ "已发布、已收": "released, accepted",
  "补记": "backfilled",
  "{n} 个子类": "{n} subclasses",
  "全部展开": "Expand all",

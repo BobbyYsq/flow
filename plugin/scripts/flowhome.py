@@ -47,6 +47,7 @@ KEYS = _his("keys", False, "给项目程序用的密钥")
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
 THEIRS = _his("*" + store.ORIGINALS, False, "改别的程序的设置之前留的备份")  # one folder for each such file (store._keep_theirs)
+# A new file or folder of his that holds a key is also named in skill `move` (its keys), or it goes to a new computer unasked.
 # the single files flow writes directly in HOME beside HIS: his settings and keys, what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
 FILES = ("*.json", "*.json.last", "*.json.lock", "*.json.new", ".*.tmp", "*.log", "*.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
