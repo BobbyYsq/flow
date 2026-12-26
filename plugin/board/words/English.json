@@ -450,7 +450,6 @@
  "这条 API 密钥已经不在了": "This API key is gone",
  "每天上限要大于 0": "The daily limit must be above 0",
  "{name} 还没设每天上限，为了不乱花钱没有开始：在看板设置 → AI 账号里点「改上限」设一个。": "{name} has no daily limit yet, so to spend nothing unasked it did not start: set one with \"Change limit\" under board Settings → API keys.",
- "{name} 今天已用 {used} 字（上限 {cap}），没有开始。明天恢复；或在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。": "{name} has used {used} tokens today (limit {cap}), so it did not start. It resumes tomorrow; or raise it with \"Change limit\" under board Settings → API keys, or switch to another AI in project settings.",
  "今天用到了你设的每天上限，终端里的这个对话已经关掉（内容都在）。明天恢复；或在看板设置 → AI 账号里点「改上限」调高。": "Today's use reached the daily limit you set, so this chat in the terminal was closed (its content is kept). It resumes tomorrow; or raise it with \"Change limit\" under board Settings → API keys.",
  "删除这条 API 密钥": "Delete this API key",
  "{m} · 默认": "{m} · default",
@@ -1198,7 +1197,6 @@
  "这台电脑给手机用的两个位置（443 和 8443）都被你别的网页占着，flow 不会顶掉它们。在电脑终端里运行 tailscale serve status 看是哪两个，关掉一个，这一页就会往下走。": "Both places this computer has for your phone (443 and 8443) are used by other pages of yours, and flow does not take them over. Run tailscale serve status in a terminal to see which, close one, and this page goes on.",
  "Tailscale 装好了，但没有回应：可能还没打开。": "Tailscale is installed but does not answer: it may not be open.",
  "会问你的电脑密码。做好后这一页自己往下走。": "It asks for your computer password. Once done, this page goes on by itself.",
- "到了每天上限就不再开始新的一轮，第二天恢复；正在做的那一轮会做完，所以可能超过上限，超多少要看那一轮做了多少。花了多少钱以这家网站上的账单为准。": "Once the daily limit is reached no new turn starts until the next day; the turn being worked on is finished, so the limit can be passed, by however much that turn does. What it cost is what the bill on the vendor's site says.",
  "密钥只存在这台电脑上一个只有你这个电脑用户能读的文件里，页面上只显示最后四位，不发到别处；看板开的 AI 不会自动拿到它，但 AI 也是用你这个用户在跑，它若故意去读这个文件是挡不住的。": "The key is kept only on this computer, in a file only your user can read; the page shows just its last four characters, and it is sent nowhere else. The AIs the board starts are not given it, but they run as your user too: one that sets out to read this file cannot be stopped.",
  "归了两个模块": "in two modules",
  "读不出的文件": "files that could not be read",
@@ -1326,5 +1324,15 @@
  "还没选": "Not chosen yet",
  "还没问到": "not known yet",
  "额度用完了，就换另一家来开发：它会先读项目文件，接着做。审查的和开发的不是同一家，更容易看出问题。": "When the quota runs out, switch the developer to another vendor: it reads the project files first and goes on. A reviewer from a different vendor spots more.",
- "每家 AI 在看板上能用哪些功能。「没实测」是接上了但这台电脑上没真跑过（例如还没登录；接口接入的，在选模型的地方点一次「检测」就算跑过）；「这家不提供」是那家自己没有；「还没做」是看板还没接上。": "What each AI can do on the board. \"Not tried\": connected but never really run on this computer (for example not logged in yet; for an API, one \"Test\" where the model is chosen counts); \"Vendor offers none\": that vendor has no such thing; \"Not built yet\": the board has not connected it yet."
+ "每家 AI 在看板上能用哪些功能。「没实测」是接上了但这台电脑上没真跑过（例如还没登录；接口接入的，在选模型的地方点一次「检测」就算跑过）；「这家不提供」是那家自己没有；「还没做」是看板还没接上。": "What each AI can do on the board. \"Not tried\": connected but never really run on this computer (for example not logged in yet; for an API, one \"Test\" where the model is chosen counts); \"Vendor offers none\": that vendor has no such thing; \"Not built yet\": the board has not connected it yet.",
+ "{name} 今天用了 {used} 字，到了你设的每天上限（{cap}），所以停在这里。已经写出来的都留着，明天可以接着说；想现在接着：在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。": "{name} has used {used} tokens today and reached the daily limit you set ({cap}), so it stopped here. What it wrote is kept, and you can go on tomorrow. To go on now, raise it with \"Change limit\" under board Settings → AI accounts, or switch to another AI in project settings.",
+ "Claude 5 小时额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。": "Claude has used {p}% of its 5-hour quota. If extra usage is on in your Claude account, going past it costs money, so it didn't start. The quota comes back at {when}. To go on now, turn on \"Keep using Claude past the subscription (costs money)\" under board Settings → AI accounts, or switch to another vendor's AI in project settings.",
+ "Claude 每周额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。": "Claude has used {p}% of its weekly quota. If extra usage is on in your Claude account, going past it costs money, so it didn't start. The quota comes back at {when}. To go on now, turn on \"Keep using Claude past the subscription (costs money)\" under board Settings → AI accounts, or switch to another vendor's AI in project settings.",
+ "额度用完以后": "When a quota runs out",
+ "Claude 用完订阅后接着用（会花钱）": "Keep using Claude past the subscription (costs money)",
+ "关着：用到 95%，flow 就不再开始新的一轮。打开：用过 100% 以后，要是你的 Claude 账号开了超额付费，就会扣钱": "Off: at 95% flow starts no new turn. On: past 100%, your Claude account is charged if extra usage is on there",
+ "Codex 用到 90% 停下，没有开关。Gemini、Copilot、Grok 的订阅 flow 拦不住：不想多花钱，就别在它们的账号里打开超额付费。": "Codex stops at 90%; there is no switch for it. flow cannot stop Gemini, Copilot or Grok subscriptions: to avoid extra cost, leave paid overage off in those accounts.",
+ "到了每天上限就停，正在做的也停，写出来的都留着，第二天恢复。一次回答的用量要等它答完才知道，所以可能超出一点；Gemini 格式的密钥要整轮做完才说用了多少，那一轮停不下来。花了多少钱以这家网站上的账单为准。": "At the daily limit it stops, the turn being worked on too; what it wrote is kept, and it resumes the next day. What one answer used is known only once it is given, so it can go over a little; a key of Gemini format says what it used only when the whole turn is done, so that turn cannot be stopped. What it cost is what the bill on the vendor's site says.",
+ "用到 {n}% 时，flow 不再开始新的一轮，免得花钱。": "At {n}% flow starts no new turn, so it costs you nothing extra.",
+ "这一家用完时 flow 拦不住：不想多花钱，就别在它的账号里打开超额付费。": "flow cannot stop this one when it runs out: to avoid extra cost, leave paid overage off in its account."
 }

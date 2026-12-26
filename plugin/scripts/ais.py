@@ -226,7 +226,7 @@ def entries():
 
     def whole(k, v):
         tool = tools.of(v)
-        if tool.past_quota == "charges":  # whoever runs the line, the checker's too: quota.py first
+        if tool.line is not None:  # whoever runs the line, the checker's too: quota.py first
             v = {**v, "readonly": f"python3 {{plugin}}/scripts/quota.py {k} && {v['readonly']}"}
         held(tool, v["name"], "{read_only}" in v["readonly"])
         fill = {"{plugin}": flowhome.tilde(flowhome.PLUGIN), "{read_only}": shlex.join(tool.READ_ONLY), "{open}": " ".join(tool.OPEN)}

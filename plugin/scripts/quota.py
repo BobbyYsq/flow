@@ -1,11 +1,11 @@
-"""Before flow starts a run: refuse it when it would spend money he did not allow (decision 11): a Codex run
-near Codex's own quota line (past it Codex spends his credits), a paid-API run past the daily limit he set. Mechanical: the numbers are
-the tool's own (tools/codex.py: the last ones Codex wrote into its session files). No numbers in the last week, or none it can read → not refused; the rings say so (tools/codex.py, usage).
-What it cannot do (said in flow/overview.md): stop a run that crosses the line halfway (the line is 90% so one run
-rarely gets there; a check used 5–7% of the 5-hour window on 2026-12-11), or know the line before Codex ever ran here.
-Only his OpenAI account can forbid credits outright.
+"""The one gate for money he did not allow (decision 11), asked before flow starts a run and, for a paid API, again each time
+its use is counted (apirun.py, the board's turns.py): a subscription near the line past which his account may be charged
+(each tool's `line`), a paid-API run at the daily limit he set. Mechanical: the numbers are the tool's own, the last it wrote
+down. No numbers that can be read: not refused; the rings say so (tools, usage).
+What it cannot do (said in flow/overview.md): stop a subscription run that crosses the line halfway, stop the answer in
+which a paid run reaches the limit, or know a quota nobody wrote down.
 
-    python3 quota.py codex | api:<id>     exit 0 = go; exit 1 = refused, the reason printed
+    python3 quota.py codex | claude | api:<id>     exit 0 = go; exit 1 = refused, the reason printed
 """
 import os
 import sys
@@ -14,19 +14,28 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
+import store  # noqa: E402
 import tools  # noqa: E402
+from language import SETTINGS  # noqa: E402
 from msg import msg  # noqa: E402
 
-LINE = 90  # percent of a window used; above it the next run could cross into credits
+LINE = 90  # percent used from which the board's rings are red; where a run is refused is each tool's own `line`
+PAST = "claude_past_quota"  # his switch in settings.json: go on with Claude past its line, which may cost money
+
+
+def goes_past():
+    return store.load(SETTINGS, {}, lost_ok=True).get(PAST) is True
+
+
+def go_past(on):
+    store.change(SETTINGS, lambda s: {**s, PAST: on is True}, {}, lost_ok=True)
 
 
 def refuse(vendor):
-    """Why a run must not start, as a sentence for him (msg: shown in his language); None to go.
+    """Why a run must not start, or a paid one not go on, as a sentence for him (msg: shown in his language); None to go.
     A paid-API entry (api:<id>) stops at the daily limit he set (decision 11: money only up to what he allowed).
-    Codex signed in with his account charges his credits past its quota, so it stops near its line.
-    Claude and Antigravity signed in with his account stop at their limit instead of charging (unless he turned on
-    paid overage in that account: his account setting, said in flow/overview.md); their paid way is an API key, which
-    what flow starts for a subscription never sees (ais.ai_env, tools/claude.py)."""
+    A subscription stops at its tool's `line`; Claude's not while he has switched that on (goes_past). An API key is never
+    seen by what flow starts for a subscription (ais.ai_env, tools/claude.py)."""
     if vendor.startswith("api:"):
         eid = vendor[4:]
         e = next((r for r in ais.paid() if r["id"] == eid), None)
@@ -39,14 +48,13 @@ def refuse(vendor):
             return {**msg("{name} 还没设每天上限，为了不乱花钱没有开始：在看板设置 → AI 账号里点「改上限」设一个。", name=ais.entry_name(e)), "fix": {"cap": eid}}
         used = ais_usage.used_today(eid)
         if used >= cap:
-            return {**msg("{name} 今天已用 {used} 字（上限 {cap}），没有开始。明天恢复；或在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。",
+            return {**msg("{name} 今天用了 {used} 字，到了你设的每天上限（{cap}），所以停在这里。已经写出来的都留着，明天可以接着说；想现在接着：在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。",
                           name=ais.entry_name(e), used=used, cap=cap), "fix": {"cap": eid}}  # the page offers the edit right there
         return None
     entry = ais.entries().get(vendor)
     if not entry:
         return msg("没有叫 {ai} 的 AI：在项目设置里换一个。", ai=vendor)
-    tool = tools.of(entry)
-    return tool.refuse(LINE) if tool.past_quota == "charges" else None
+    return None if vendor == "claude" and goes_past() else tools.of(entry).refuse()
 
 
 def usage():
@@ -59,7 +67,7 @@ def usage():
         if name in entries:
             (ai, e), said = entries[name], tool.usage()
             if said:  # one that cannot say has no ring
-                rows.append({"ai": ai, "name": e["name"], **said})
+                rows.append({"ai": ai, "name": e["name"], "stops": tool.line, **said})
     by_use = {e["id"] for e in ais.metered_keys()}
     for e in ais.paid():
         if e["id"] not in by_use:

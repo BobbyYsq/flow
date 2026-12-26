@@ -12,7 +12,7 @@ from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of
 
 
 class Codex(Tool):
-    past_quota = "charges"
+    line = 90  # signed in with his account it charges his credits past 100; a check used 5-7% of the 5 hours (2026-12-11)
     READ_ONLY = ("--sandbox", "read-only")
     OPEN = ("resume", "--no-daemon")  # let go when he closes it (ais.json resume_cmd)
     name = events = "codex"
@@ -177,19 +177,16 @@ class Codex(Tool):
                 "at": os.path.getmtime(files[0]) if files else None,
                 "note": msg("读不懂 Codex 记下的额度（可能是它更新了），所以快到线时 flow 拦不住，再用可能花你的 credits（那是钱）。用之前先到它自己的页面看一眼。") if unread or r and not (five or seven) else None if five or seven else msg("还没有记录：Codex 在这台电脑上跑过一次以后就有。")}
 
-    def refuse(self, line):
-        """Signed in with his account it charges his credits past its quota, so it stops near its line. No numbers: go."""
-        r, _ = self._limits()
-        for key in ("primary", "secondary"):
-            w = r.get(key) or {}
-            if w.get("resets_at", 0) > time.time() and w.get("used_percent", 0) >= line:
-                p, when = f"{w['used_percent']:.0f}", time.strftime("%H:%M", time.localtime(w["resets_at"]))
-                if key == "primary":
-                    return msg("Codex 5 小时额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
-                return msg("Codex 每周额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
-        if r.get("rate_limit_reached_type"):
+    def refuse(self):
+        why = super().refuse()
+        if not why and self._limits()[0].get("rate_limit_reached_type"):
             return msg("Codex 额度已用完，再用会花你的 credits（那是钱），所以没有开始。等额度恢复，或在项目设置里换别家 AI。")
-        return None
+        return why
+
+    def at_line(self, window, p, when):
+        if window == "five_hour":
+            return msg("Codex 5 小时额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
+        return msg("Codex 每周额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
 
     def spent(self, sid, since=0):
         """0 for no chat. The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each

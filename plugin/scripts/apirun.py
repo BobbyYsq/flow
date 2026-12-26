@@ -3,8 +3,8 @@ python3 apirun.py <entry id> [model words] [effort words] <dir> <prompt>, the wo
 (its model_arg and effort_arg: --model <model>, --effort <e>, …); no model: the entry's own, else the vendor's default; no effort: the vendor's default.
 python3 apirun.py --open <entry id> [model] [effort] <chat id>: that chat in his terminal (see open_chat).
 Prints the answer. The key comes from his file and is never in the command text; his subscription logins are taken
-out, so this spends only the API's money; refused before it starts when today's use reached the limit he set. What it
-uses is counted as its output says it, and when it is stopped halfway from the program's own record."""
+out, so this spends only the API's money; refused before it starts, and stopped as it goes, when today's use reached the
+limit he set. What it uses is counted at every step, as its output says it or as the program's own record does."""
 import json
 import os
 import re
@@ -47,7 +47,7 @@ def main(eid, root, prompt, chosen="", effort=""):
     chosen, effort = ais_models.pick("api:" + eid, chosen, effort if effort in entry.get("efforts", []) else "")
     fill = {"{model}": ais.model_words(entry, chosen), "{effort}": ais.effort_words(entry, effort)}
     cmd = tool.ask_cmd(ais.address(e), [*tool.READ_ONLY, *fill["{model}"], *fill["{effort}"]], prompt)
-    raw, text, sid, used, told, mem, since = [], "", "", 0, False, {}, time.time()
+    raw, text, sid, used, said, told, over, mem, since, looked = [], "", "", 0, 0, False, None, {}, time.time(), 0
     ending.by_own_steps(143)  # what was used is counted
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as notes:
         child = subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=notes, encoding="utf-8", errors="replace")
@@ -60,11 +60,19 @@ def main(eid, root, prompt, chosen="", effort=""):
                     continue
                 for f in tool.read(ev, mem) if isinstance(ev, dict) else ():
                     text, sid = f.get("say") or f.get("failed") or text, f.get("sid") or sid
-                    if f.get("used"):
-                        used += f["used"]
-                        ais_usage.add_usage(eid, f["used"])
+                    said += f.get("used") or 0
                     told = told or f.get("end") is not None
-            child.wait()
+                if not said and time.time() - looked < ais_usage.LOOK:
+                    continue
+                more, looked = ais_usage.to_count(tool, sid, 0, said, used, since), time.time()
+                if more:
+                    used += more
+                    ais_usage.add_usage(eid, more)
+                    over = None if told else quota.refuse("api:" + eid)
+                    if over:
+                        break  # ended below at once: it spends as long as it lives
+            else:
+                child.wait()
         finally:
             _end(child)
             rest = 0 if told and used else ais_usage.left_over(tool, sid, 0, used, since)
@@ -73,12 +81,15 @@ def main(eid, root, prompt, chosen="", effort=""):
             if lost:
                 print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr, flush=True)
         notes.seek(0)
-        said = notes.read()
+        errors = notes.read()
     if lost:
         return 4
-    print(ais.redact(text or "".join(raw)).strip())  # a vendor may echo his key in an error
+    print(ais.redact(text or ("" if over else "".join(raw))).strip())  # a vendor may echo his key in an error
+    if over:
+        print(over["text"], file=sys.stderr)
+        return 3
     if child.returncode:
-        print(ais.redact(said)[-1500:], file=sys.stderr)
+        print(ais.redact(errors)[-1500:], file=sys.stderr)
     return child.returncode
 
 
