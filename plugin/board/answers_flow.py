@@ -91,6 +91,12 @@ def cap(h, pid, body):
     return h.send(200, {"result": "ok"})
 
 
+def past_quota(h, pid, body):
+    """Whether Claude goes on past its line, which may cost him money: his switch (decision 11), only his tap changes it."""
+    quota.go_past(body.get("on"))
+    return h.send(200, {"result": "ok", "on": quota.goes_past()})
+
+
 def projectkey(h, pid, body):
     """A paid key he switches on or off for this project's own program (his yes, decision 11). Another one is on under the
     same name: nothing is changed and it is named, until he says this one instead."""
@@ -170,11 +176,12 @@ LOOK = {"/api/usage": usage,
         "/api/remote": remote_step,
         "/api/language/preview": language_would,
         "/api/words": page_words,
-        "/api/accounts": says(ais_setup.accounts), "/api/feedback": says(feedback.page), "/api/update": says(lambda: version(update.about())),
+        "/api/accounts": says(lambda: {**ais_setup.accounts(), "claude_past": quota.goes_past()}), "/api/feedback": says(feedback.page), "/api/update": says(lambda: version(update.about())),
         "/api/uninstall": says(uninstall.about)}
 DO = {"/api/probe": probe,
       "/api/apikey": apikey,
       "/api/cap": cap,
+      "/api/claude-past": past_quota,
       "/api/projectkey": projectkey,
       "/api/account": account,
       "/api/remote": remote_do,

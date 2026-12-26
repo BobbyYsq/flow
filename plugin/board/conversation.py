@@ -282,21 +282,21 @@ def say(pid, text, take=False, board=False, files=(), queue=False, waited=False)
                 return "busy"
             queue_change(pid, lambda q: [*q, queued(text, [f.name for f in files])])
             return "queued"
-        if now in STAYS:  # "unknown" too; working was answered above
-            return STAYS[now]
         ai, said = sess["ai"], text
         entry = ais.entries().get(ai)
         if not entry:
             log_unsent(pid, msg("选的 AI（{ai}）不在了：在项目设置里重新选一个。", ai=ai))
             return "unsent"
+        why = quota.refuse(ai)  # money he did not allow (a subscription near its line, a paid API at his daily limit): not started, whichever way it goes, and said before who holds the chat
+        if why:
+            log_unsent(pid, why)
+            return "unsent"
+        if now in STAYS:  # "unknown" too; working was answered above
+            return STAYS[now]
         text = worded(text, files, board, entry.get("skill_command", ""))
         text = taking_over(p, sess, text)  # the mark is cleared only once the words were handed over
         if entry.get("card") == "prepend":
             text = cardtext.before(card.status_card(Path(p["path"]), tools.board_chat(ai)), text)
-        why = quota.refuse(ai)  # money he did not allow (Codex credits, a paid API past his daily limit): not started, whichever way it goes
-        if why:
-            log_unsent(pid, why)
-            return "unsent"
         if entry.get("background"):
             return send_background(pid, p, entry, sess, text, files, rows, now)
         def begun():

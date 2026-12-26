@@ -60,6 +60,15 @@ def left_over(tool, sid, before, used, since):
         return None
 
 
+LOOK = 2  # seconds between two looks into the record of a run at work
+
+
+def to_count(tool, sid, before, said, used, since):
+    """What a run at work on a paid key has used and nobody counted yet, asked every LOOK seconds and at each word of it:
+    said, what its output told so far; one that told nothing yet (codex exec, only at its end) has it in its own record."""
+    return max(0, said - used if said else left_over(tool, sid, before, used, since) or 0)
+
+
 def before(tool, sid, since):
     """What the chat a run goes on with held already (left_over); 0 for a new one or a tool that cannot say."""
     try:

@@ -341,7 +341,7 @@ def ask(line, cwd, env, timeout):
 def probe(ai, model, effort=""):
     """Say one short line to this AI with this model and effort, read-only, in an empty folder: {s: ok | busy | bad,
     why, ms, at}, kept in ~/.flow3/models.json so the board shows it next time. A subscription AI: its quota (one short
-    line; Codex's read-only command passes its quota gate first, so no credits); a paid entry: a little money, through
+    line; the read-only command of one with a line, Codex and Claude, passes its quota gate first); a paid entry: a little money, through
     apirun, which refuses past his daily limit."""
     with tempfile.TemporaryDirectory() as d:
         cmd = readonly(ai, model, effort).replace("{dir}", d).replace("{prompt}", "Reply with OK.")

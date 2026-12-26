@@ -160,10 +160,19 @@ class Tool:
         """Its account's quota as the board's rings show it: {five_hour, seven_day (or limit), at, note}."""
         return {}
 
-    past_quota: str  # what his subscription does when it is used up: "stops", or "charges" (his money: then refuse says when to stop before it). No default: a tool that does not say fails before anything of it starts (quota.refuse), never counts as free
+    line: int  # percent of a quota window (usage) at which nothing new starts on his subscription, because past the quota his account may be charged; None: flow cannot stop it (said on the board's 「AI 账号」). No default: a tool that does not say fails before anything of it starts (tools/__init__.py), never counts as free
 
-    def refuse(self, line):
-        """For one that charges: why a run on his subscription must not start now (it would cost money past `line` percent), as a msg; None to go."""
+    def refuse(self):
+        """Why a run on his subscription must not start now: a window that has not begun anew is used up to `line`. A msg; None to go (also with no numbers)."""
+        said = self.usage() if self.line is not None else {}
+        for key in ("five_hour", "seven_day"):
+            w = said.get(key) or {}
+            if (w.get("resets_at") or 0) > time.time() and (w.get("used") or 0) >= self.line:
+                return self.at_line(key, f"{w['used']:.0f}", time.strftime("%m-%d %H:%M", time.localtime(w["resets_at"])))
+        return None
+
+    def at_line(self, window, p, when):
+        """The sentence refuse says: which window, percent used, when it begins anew. One with a line has it."""
         raise NotImplementedError(self.name)
 
     def spent(self, sid, since=0):

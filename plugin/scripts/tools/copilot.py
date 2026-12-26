@@ -10,7 +10,7 @@ WRITES = ("create", "edit", "apply_patch", "str_replace_editor")
 
 
 class Copilot(Tool):
-    past_quota = "stops"  # unless he turned on paid overage in his account there
+    line = None  # used up it stops, unless he turned on paid overage in his account there, which flow cannot see
     name = events = "copilot"
     READ_ONLY = ("--plan", "--no-ask-user")
 

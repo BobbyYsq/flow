@@ -19,6 +19,7 @@ from msg import msg  # noqa: E402
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
 import projectlist  # noqa: E402
+import quota  # noqa: E402
 import store  # noqa: E402
 import tools  # noqa: E402
 from flowhome import chat_dir  # noqa: E402
@@ -129,13 +130,14 @@ def close_input(pid):
             pass
 
 
-def stop(pid):
-    """He pressed stop: recorded on the turn and its process group ended. False if no turn runs."""
+def stop(pid, why=True):
+    """He pressed stop, or his daily limit was reached (why: the sentence for him): recorded on the turn and its process
+    group ended. False if no turn runs."""
     with LOCK:
         t = LIVE.get(pid)
         if t is None:
             return False
-        t["stop"] = True
+        t["stop"] = t["stop"] or why
         _save(pid, t)
         ospid = t["pid"]
     close_input(pid)  # what he says from now on waits, never goes into a turn on its way out
@@ -186,7 +188,7 @@ def count(ai, tokens, turn=None):
 
 
 def apply(pid, ai, facts):
-    """What a tool read from its turn's output (tools/base.py), into the chat: True when the turn is over."""
+    """What a tool read from its turn's output (tools/base.py), into the chat: True when the turn is over. What it used is counted by tail."""
     ended = any("end" in f for f in facts)
     if ended:
         close_input(pid)  # words sent from now on wait for the next turn
@@ -199,9 +201,6 @@ def apply(pid, ai, facts):
             log_append(pid, {"who": "tool", **f["do"]})
         elif "failed" in f:
             log_append(pid, {"who": "error", **explain(f["failed"], ai)})
-        elif "used" in f:
-            if f["used"] is not None:  # not said: tail counts what is missing
-                count(ai, f["used"])  # as it goes: his limit knows the turn's use before it ends
         elif "unread" in f:  # it waits first in the queue, for a turn of its own
             text, files = his_words(f["unread"]) or (f["unread"], [])
             queue_change(pid, lambda q: [queued(text, files), *q])
@@ -221,8 +220,8 @@ def tail(pid):
         return
     d = chat_dir(pid)
     try:
-        ended, pos, buf, mem, tool = False, turn.get("pos", 0), b"", turn.get("mem") or {}, tools.reading(turn["events"])
-        turn = {"sid": "", "before": 0, "used": 0, "since": 0, "told": False, **turn}  # a turn an older board began has not all of them
+        ended, looked, pos, buf, mem, tool = False, time.time(), turn.get("pos", 0), b"", turn.get("mem") or {}, tools.reading(turn["events"])
+        turn = {"sid": "", "before": 0, "used": 0, "since": 0, "told": False, "said": turn.get("used", 0), **turn}  # a turn an older board began has not all of them
         while True:
             done = not alive(turn["pid"])
             with open(d / "out.jsonl", "rb") as f:
@@ -238,16 +237,25 @@ def tail(pid):
                     continue
                 facts = tool.read(ev, mem) if isinstance(ev, dict) else []
                 for x in facts:
-                    turn["sid"], turn["used"] = x.get("sid") or turn["sid"], turn["used"] + (x.get("used") or 0)
+                    turn["sid"], turn["said"] = x.get("sid") or turn["sid"], turn["said"] + (x.get("used") or 0)
                     turn["told"] = turn["told"] or x.get("end") is not None
                 ended = apply(pid, turn["ai"], facts) or ended
+            more = 0
+            if turn["ai"].startswith("api:") and (turn["said"] or time.time() - looked > ais_usage.LOOK):  # as it goes: his limit knows the turn's use before it ends
+                more, looked = ais_usage.to_count(tool, turn["sid"], turn["before"], turn["said"], turn["used"], turn["since"]), time.time()
+                count(turn["ai"], more)
+                turn["used"] += more
             with LOCK:
                 t = LIVE.get(pid)
-                if t is not None and t["pos"] != pos - len(buf):
-                    t.update({k: turn[k] for k in ("sid", "used", "told")}, pos=pos - len(buf), mem=mem)  # together: a restarted board reads on and counts nothing twice
+                if t is not None and (more or t["pos"] != pos - len(buf)):
+                    t.update({k: turn[k] for k in ("sid", "used", "said", "told")}, pos=pos - len(buf), mem=mem)  # together: a restarted board reads on and counts nothing twice
                     _save(pid, t)
             if done:
                 break
+            if more and not ended:  # his limit holds the turn at work too
+                why = quota.refuse(turn["ai"])
+                if why:
+                    stop(pid, why)
             time.sleep(0.3)
         proc = CHILDREN.get(turn["pid"])
         code = proc.returncode if proc is not None else None
@@ -256,7 +264,7 @@ def tail(pid):
             with LOCK:
                 stopped = (LIVE.get(pid) or {}).get("stop")
             if stopped:
-                log_append(pid, dict(STOPPED))
+                log_append(pid, dict(STOPPED) if stopped is True else {"who": "error", **stopped})
             log_end(pid, None if stopped else explain(err, turn["ai"], code))
     except Exception as e:  # whatever goes wrong reading it, the turn ends visibly, never silently (decision 30), and so does the AI: two would change one folder
         if alive(turn["pid"]):

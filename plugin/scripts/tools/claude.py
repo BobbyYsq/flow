@@ -75,7 +75,7 @@ def step(name, inp):
 
 
 class Claude(Tool):
-    past_quota = "stops"  # unless he turned on paid overage in his account there
+    line = 95  # with paid overage on in his account it charges past 100, and flow cannot see whether it is on
     READ_ONLY = ("--permission-mode", "plan")
     OPEN = ("--resume",)
     name, format, events = "claude", "anthropic", "claude_stream"
@@ -396,6 +396,11 @@ class Claude(Tool):
         got = store.load(flowhome.CLAUDE_QUOTA, {}, lost_ok=True)
         return {"five_hour": got.get("five_hour"), "seven_day": got.get("seven_day"), "at": got.get("at"),
                 "note": None if got else msg("还没有记录：在终端里开一个 Claude 对话说一句，底下那行会把额度记下来。")}
+
+    def at_line(self, window, p, when):
+        if window == "five_hour":
+            return msg("Claude 5 小时额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。", p=p, when=when)
+        return msg("Claude 每周额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。", p=p, when=when)
 
     def spent(self, sid, since=0):
         """The chat's record and its subagents/ folder, each answer once by message id; helpers' files not changed since

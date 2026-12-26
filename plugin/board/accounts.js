@@ -13,16 +13,20 @@ export async function openAccounts(onready){
   const page=sheet(tr("AI 账号"),`<div class="empty">${tr("正在查每家 AI 能不能用…")}</div>`);const on=()=>isTop(page);
   const draw=async()=>{let d;try{[d]=await Promise.all([api("/api/accounts"),S.home?0:loadHome()])}catch(e){return toast(e.message)}if(!on())return;
     const L=d.logins.map(a=>({...a,title:a.name,line:tr(a.account)})),P=d.keyed.map(a=>({...a,title:said(a.name),line:said(a.price)}));
-    const show=()=>{if(!d.guide)return sheet(tr("AI 账号"),guideAsk(),el=>bindGuide(el,g=>{d.guide=g;show()}),{over:page});
-     const all=d.guide==="all";sheet(tr("AI 账号"),(all?allBody(L,P,d.left_out):askBody(L,P,d))+`<button class="btn plain" id="accall">${all?tr("换成一步一步带我"):tr("看全部 AI 和密钥")}</button>`,el=>{
+    const show=()=>{if(!d.guide)return sheet(tr("AI 账号"),guideAsk()+past(d),el=>{bindPast(el,d);bindGuide(el,g=>{d.guide=g;show()})},{over:page});
+     const all=d.guide==="all";sheet(tr("AI 账号"),(all?allBody(L,P,d.left_out):askBody(L,P,d))+past(d)+`<button class="btn plain" id="accall">${all?tr("换成一步一步带我"):tr("看全部 AI 和密钥")}</button>`,el=>{
       /* it answered, or its key is gone: the guide goes on; otherwise the list is fresh when he comes back to it */
       const back=ai=>{if(ai&&onready)return onready(ai);if(on())return draw();addEventListener("popstate",draw,{once:true})};
       el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{const [k,i,why]=b.dataset.acc.split(":"),a=(k==="login"?L:P)[i];
         (k==="login"?openLogin:openKey)({...a,whole:all,title:why==="ask"?said(a.ask.name):a.title,why:why==="pick"?said(d.pick.why):why?said(a.ask.why):""},back)});
       $("#accall",el).onclick=async()=>{try{d.guide=await setGuide(all?"steps":"all");if(on()){show();page.querySelector(".scroll").scrollTop=0}}catch(e){toast(e.message)}};
+      bindPast(el,d);
       const add=$("#paidadd",el);if(add)add.onclick=()=>openPaid("",draw)},{over:page})};
     show()};
   await draw()}
+/* his switch: Claude past its quota line (scripts/quota.py), off until he taps it */
+const past=d=>`<div class="sec">${tr("额度用完以后")}</div><div class="group"><label class="row"><div class="main"><div class="t">${tr("Claude 用完订阅后接着用（会花钱）")}</div><div class="s" style="-webkit-line-clamp:none">${tr("关着：用到 95%，flow 就不再开始新的一轮。打开：用过 100% 以后，要是你的 Claude 账号开了超额付费，就会扣钱")}</div></div><input type="checkbox" class="sw" id="claudepast"${d.claude_past?" checked":""}></label></div><div class="explain">${tr("Codex 用到 90% 停下，没有开关。Gemini、Copilot、Grok 的订阅 flow 拦不住：不想多花钱，就别在它们的账号里打开超额付费。")}</div>`;
+function bindPast(el,d){const b=$("#claudepast",el);b.onchange=async()=>{b.disabled=true;try{d.claude_past=(await api("/api/claude-past",{on:b.checked})).on}catch(e){toast(e.message)}b.checked=d.claude_past;b.disabled=false}}
 function allBody(L,P,left){const K=S.home?.paid||[],keyed=f=>P.map((a,i)=>f(a)?row(a,i,"key"):"").join("");
   return `<div class="explain" style="margin-top:0">${tr("flow 自己不带 AI，用的是你的。有一家能用就够；有两家，可以一家开发、一家检查。")}</div>
   <div class="sec">${tr("用你的订阅登录")}</div><div class="group">${L.map((a,i)=>row(a,i,"login")).join("")}</div><div class="explain">${tr("{names} 不对中国大陆提供服务。在国内，用下面的国内套餐。",{names:L.filter(a=>!a.in_china).map(a=>a.name).join(tr("、"))})}</div>
