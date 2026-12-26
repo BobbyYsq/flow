@@ -48,15 +48,15 @@ When two principles conflict, the order set on the rules page decides.
 
 **Why it matters when AIs build.** AIs both copy freely and generalise eagerly. This principle sets a clear point: share the code at the third occurrence, not before and not later.
 
-**How it protects the project.** Repetition is easy to remove. A wrong shared component is costly, because everything depends on it ("duplication is far cheaper than the wrong abstraction").
+**How it protects the project.** Repetition is easy to remove. A wrong shared component is costly, because everything depends on it ("duplication is far cheaper than the wrong abstraction"). This is about lines that merely look alike: a part that does the same job as one already there falls under principle 6 and is never made a second time.
 
 ## 6
 
-**What goes wrong without it.** Each AI invents its own version of the same thing. flow's kinds of things grew to 12 separate roots before anyone noticed; most were the same few ideas under different names.
+**What goes wrong without it.** Each AI invents its own version of the same thing. flow's kinds of things grew to 12 separate roots before anyone noticed; most were the same few ideas under different names. It happens on the screen too: a plan once gave the chat its own model picker and left the settings page the old one, so every later change would have been made twice, and the two would have looked and behaved differently.
 
-**Why it matters when AIs build.** An AI does not know which kinds earlier AIs created unless they are written down and it is told to look there first.
+**Why it matters when AIs build.** An AI does not know which parts and kinds earlier AIs created unless they are written down and it is told to look there first. Making a new one beside the old also feels safer, because nothing that works is touched; the cost comes later.
 
-**How it protects the project.** With few roots and many derived kinds, everything of one kind behaves the same way, and a rule set once on a parent applies to all of its children.
+**How it protects the project.** With few roots and many derived kinds, everything of one kind behaves the same way, and a rule set once on a parent applies to all of its children. With one set of parts, improving a part improves every place that uses it.
 
 ## 7
 

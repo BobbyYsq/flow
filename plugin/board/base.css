@@ -1,6 +1,9 @@
 /* the look of everything: colours, bars, rows, cards, buttons, the overview (one of the files index.html links in this order: a later one wins) */
 :root{--bg:#f2f2f7;--card:#fff;--text:#000;--sub:#6c6c70;--line:rgba(60,60,67,.18);--blue:#007aff;--green:#34c759;--orange:#ff9500;--red:#ff3b30;--gray:#8e8e93;--fill:rgba(120,120,128,.12);--press:rgba(120,120,128,.2);--bar:rgba(249,249,249,.94);--bubble:#e9e9eb;--split:#d1d1d6;
---safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);--ease:cubic-bezier(.32,.72,0,1)}
+--safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);--ease:cubic-bezier(.32,.72,0,1);--spring:var(--ease);--settle:var(--ease)}
+/* how everything that opens moves, written here alone: a spring that goes a little past and comes to rest (a small panel), and one that
+   comes to rest without going past (whatever reaches the edge of the screen: past it a gap would show). A browser without linear() keeps --ease */
+@supports (transition-timing-function:linear(0,1)){:root{--spring:linear(0,0.059,0.195,0.362,0.528,0.675,0.796,0.889,0.954,0.997,1.023,1.035,1.038,1.036,1.031,1.025,1.018,1.013,1.008,1.004,1.002,1,0.999,0.999,0.999,0.999,0.999,0.999,1);--settle:linear(0,0.043,0.141,0.259,0.378,0.489,0.586,0.669,0.738,0.794,0.84,0.876,0.904,0.926,0.944,0.957,0.967,0.975,0.981,0.986,0.989,0.992,0.994,0.996,0.997,0.998,0.998,0.999,1)}}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--text:#fff;--sub:#98989f;--line:rgba(84,84,88,.6);--blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--fill:rgba(120,120,128,.24);--press:rgba(120,120,128,.34);--bar:rgba(22,22,24,.94);--bubble:#26252a;--split:#2c2c2e}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;-webkit-text-size-adjust:100%}
@@ -67,6 +70,8 @@ button.row:active,label.row:active,button.needs:active,.card:active{background:v
 .app.kb .tabbar{position:absolute;left:0;right:0;bottom:0;transform:translateY(100%);visibility:hidden;transition:transform .3s var(--ease),visibility 0s .3s}  /* typing on a phone: only the composer above the keyboard */
 .tabbar button:active svg{transform:scale(.9)}
 .tabbar svg{width:26px;height:26px;transition:transform .1s}
+/* one gauge of a small panel: the ring, what it measures, a line under it */
+.row.dial svg{flex:none;color:var(--text)}
 /* overview */
 .card{display:block;width:calc(100% - 32px);margin:0 16px 10px;background:var(--card);border-radius:12px;padding:12px 16px;text-align:left;transition:background-color .25s}
 .card .t{font-size:17px;font-weight:600;overflow-wrap:anywhere}.card .s{font-size:14px;color:var(--sub);margin-top:3px}
@@ -91,7 +96,7 @@ details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{trans
 /* an alert drawn like iOS's, instead of the browser's own box with the address on top */
 .alert-bg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s}
 .alert-bg.show{opacity:1}
-.alert{width:270px;max-width:calc(100% - 48px);background:rgba(242,242,247,.96);border-radius:14px;overflow:hidden;text-align:center;transform:scale(1.15);transition:transform .25s var(--ease);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.alert{width:270px;max-width:calc(100% - 48px);background:rgba(242,242,247,.96);border-radius:14px;overflow:hidden;text-align:center;transform:scale(1.15);transition:transform .4s var(--spring);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 @media (prefers-color-scheme:dark){.alert{background:rgba(44,44,46,.96)}}
 .alert-bg.show .alert{transform:none}
 .alert .am{white-space:pre-line;padding:18px 16px 16px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}

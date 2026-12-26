@@ -16,7 +16,7 @@ export function orig(x){return x&&x.src==="original"?`<span class="orig">${tr("�
 export let STATE,MSTATE,TABS,DOCNAME;
 function labels(){
 STATE={planning:[tr("写方案中"),"p-blue"],"awaiting-approval":[tr("等你看方案"),"p-orange"],queued:[tr("排队中"),"p-gray"],"in-progress":[tr("进行中"),"p-blue"],paused:[tr("暂停了"),"p-gray"],stuck:[tr("卡住了"),"p-red"],"awaiting-acceptance":[tr("等你验收"),"p-orange"],done:[tr("完成"),"p-green"],stopped:[tr("停了"),"p-gray"]};
-MSTATE={ok:[tr("可用"),"p-gray"],broken:[tr("有问题"),"p-red"],stale:[tr("过时"),"p-gray"]};
+MSTATE={ok:[tr("可用"),"p-gray"],broken:[tr("有毛病，在修"),"p-red"],stale:[tr("过时"),"p-gray"]};
 TABS=[["overview",tr("概览")],["chat",tr("对话")],["structure",tr("结构")],["docs",tr("文档")]];
 DOCNAME={decisions:tr("决策记录"),lessons:tr("经验教训"),how:tr("开发规范"),overview:tr("项目总览"),"flow-rules":tr("flow 规则"),"flow-principles":tr("flow 原则解释"),"CHANGELOG.md":tr("版本历史")};}
 labels();

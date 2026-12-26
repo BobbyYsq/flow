@@ -34,7 +34,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from health_cards import CLASS, IF_CHANGED, OPEN, REPAIRED, class_rows, counted, faults, field, files_of, judged, module_classes, owners_of, proven, reports, tracked, uses_of, verdict, waits
+from health_cards import CLASS, IF_CHANGED, OPEN, REPAIRED, class_rows, counted, faults, field, files_of, harms, judged, module_classes, owners_of, proven, reports, tracked, uses_of, verdict, waits
 from health_code import CODE, VENDOR, calls, cycles, dups, ext_of, lines_of, size_of
 
 LIMIT = 500  # lines; principle 9 ("small files"): an AI must read a file whole before changing it
@@ -115,11 +115,13 @@ def measure(root, files=None):
 
 
 def stands(root, card, files, kept):
-    """What is said of a module or a class: {fits, gap, waits} as its card has them, and judged. A checker's no that still holds
+    """What is said of a module or a class: {fits, gap, harm, waits} as its card has them, words (whose the gap is: card or report), and judged. A checker's no that still holds
     counts, whatever the card says; so does a gap that names principles it breaks."""
-    x = {"fits": verdict(field(card, "fits")), "gap": field(card, "gap"), "waits": waits(card), "judged": judged(root, card, files, kept)}
+    x = {"fits": verdict(field(card, "fits")), "gap": field(card, "gap"), "harm": harms(field(card, "harm")), "words": "card", "waits": waits(card), "judged": judged(root, card, files, kept)}
     if x["judged"] and x["judged"]["holds"] and x["judged"]["says"] == "not":
-        x["fits"], x["gap"] = "no", x["judged"]["gap"]
+        if x["fits"] != "no" or not broken_principles(x["gap"]):  # a card that says no itself may say it in plainer words; it never says less than no
+            x["gap"], x["harm"], x["words"] = x["judged"]["gap"], x["judged"]["harm"] or None, "report"
+        x["fits"] = "no"
     elif x["fits"] == "yes" and broken_principles(x["gap"]):
         x["fits"] = "no"
     return x
@@ -132,14 +134,14 @@ def reason(text):
 
 
 # the reasons a label gives; health_watch tells by them how a fault went, so they are written once, here
-CALLS, GHOSTS, BROKEN, SHOWN_TRUE = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("卡上标了有问题"), reason("有证实过的毛病，还没修")
-MENDED, NOTED, ONCE_CHANGED = reason("修好了，等没参与的 AI 确认"), reason("AI 看出的隐患"), reason("照说明加新功能会坏")
+CALLS, GHOSTS, SHOWN_TRUE = reason("卡上没写的调用"), reason("卡上写了不存在的模块"), reason("有证实过的毛病，还没修")
+MENDED, NOTED, ONCE_CHANGED = reason("修好了，等没参与的 AI 确认"), reason("AI 看出的，不急着修"), reason("照说明加新功能会坏")
 MISCLASSED, KIND = reason("卡上的类和文件对不上"), reason("种类用错")
 TOO_BIG, CYCLE, DUPS, UNREAD, UNOWNED = reason("太大"), reason("互相调用"), reason("重复的代码"), reason("没法全量"), reason("有文件不归任何模块")
 NEW_ROOT = reason("新加的根类")
 NEVER_SEEN, CHANGED, NO_REPORT = reason("从没查过"), reason("改过，待复查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy; the first two are the page's own words for the two gray kinds
 OF_THE_CARD = (GHOSTS, MISCLASSED, KIND, UNOWNED)  # goes away by changing a card only
-THE_AIS_WORD = (BROKEN, SHOWN_TRUE, MENDED, NOTED, ONCE_CHANGED)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
+THE_AIS_WORD = (SHOWN_TRUE, MENDED, NOTED, ONCE_CHANGED)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
 # the call on its card: health_watch.gone looks which); a new reason: decide here which it is, and, if the comparison has better words for it than the label, take it into health_say.TOLD (else it is said by the label)
 
 
@@ -152,16 +154,17 @@ def unseen(x):
 def label(h):
     """Each module's and class's label and reasons: the one place a colour is decided (his yes: 2026-12-24, and 2026-12-25 for the hazards, which were green before). In words it is in
     skill health (skills/health/SKILL.md, Labels) and on the page (LABELS in board/health.js): the three are changed together. problem: a fault somebody really brought about, until an
-    AI that did not repair it saw it gone (health_cards.faults), or a card marked broken; warn, a hazard: what is counted here, what a
+    AI that did not repair it saw it gone (health_cards.faults); warn, a hazard: what is counted here, what a
     checker or its card says does not fit (NOTED), and what breaks once a feature is added (ONCE_CHANGED). How many small things a report lists is
     only said beside it. A hazard comes before "changed": what is known counts for more than that it was not looked at again. The reasons are short words the board translates. NEW_ROOT is added by the board's half (health_board.board), which knows the last version's roots."""
     def put(x, red, orange):
         x["reasons"] = [w for w, yes in (*red, *orange) if yes]
         x["label"] = "problem" if any(yes for _, yes in red) else "warn" if x["reasons"] else "ok"
         x["unjudged"] = unseen(x)
+        x["problems"] = problems(x)
         x["shown"] = x["label"] if x["label"] != "ok" or not x["unjudged"] else "changed" if x["unjudged"] == CHANGED else "unseen"
     def red(x):  # health_cards.faults, which the first sentence counts too: another kind of red goes in there
-        return (SHOWN_TRUE, any(p["what"] and p["state"] == OPEN for p in x["faults"])), (MENDED, any(p["state"] == REPAIRED for p in x["faults"])), (BROKEN, any(not p["what"] for p in x["faults"]))
+        return (SHOWN_TRUE, any(p["state"] == OPEN for p in x["faults"])), (MENDED, any(p["state"] == REPAIRED for p in x["faults"]))
     def hazards(x):  # what an AI said, of a module and a class alike
         return (NOTED, x["fits"] == "no"), (ONCE_CHANGED, any(p["state"] == IF_CHANGED for p in x["proven"]))
     for mid, m in h["modules"].items():
@@ -171,6 +174,28 @@ def label(h):
     for c in h["classes"].values():
         put(c, red(c), [(KIND, c["kind_problem"]), (UNOWNED, c["unowned"]), *hazards(c)])
     return h
+
+
+BREAKS = {CALLS: [3], GHOSTS: [3], CYCLE: [3], DUPS: [5], TOO_BIG: [9], KIND: [6], NEW_ROOT: [6]}  # which principle a thing the ruler counts breaks; the rest (a card that does not match, code it cannot read) breaks none
+
+
+def counted_problem(why):
+    """What the ruler counted, as one of problems()."""
+    return {"state": "counted", "principles": BREAKS.get(why, []), "harm": [], "what": why, "proof": ""}
+
+
+def problems(x):
+    """Every known fault of a module or class in one form, for the page and for each principle's count alike: [{state (open, repaired,
+    if-changed; noted: an AI's word; counted: the ruler's), principles, harm (None: not written down), what, proof; words: noted alone, "card" when the sentence is the card's, which
+    has a translation the page takes instead}], the red ones first. A card whose gap names
+    principles and says no more (`4, 7：-`) leaves the words to its lines in proven.md: not told twice."""
+    out = [p for s in (OPEN, REPAIRED, IF_CHANGED) for p in x["proven"] if p["state"] == s]
+    if x["fits"] == "no":
+        nums = broken_principles(x["gap"])
+        what = re.split("[：:]", x["gap"], maxsplit=1)[1].strip().strip("-") if nums else x["gap"]  # not shown to him
+        if what or not nums <= {n for p in out for n in p["principles"] or []}:
+            out.insert(sum(p["state"] in (OPEN, REPAIRED) for p in out), {"state": "noted", "principles": sorted(nums) or None, "harm": x["harm"], "words": x["words"], "what": what, "proof": (x["judged"] or {}).get("report", "")})
+    return out + [counted_problem(why) for why in x["reasons"] if why not in THE_AIS_WORD]
 
 
 def who(x):

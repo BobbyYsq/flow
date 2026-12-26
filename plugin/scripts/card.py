@@ -3,8 +3,8 @@
   card.py start   (SessionStart)      the status card, then the rules page (in a chat project: the chat rules, his
                                       instructions and what the AI remembers, never the rules page)
   card.py turn    (UserPromptSubmit)  the short status card, every turn
-  card.py step    (PostToolUse)       after every tool call (Claude, Codex): his language, and the step this chat is
-                                      on with its skill (steps.py)
+  card.py step    (PostToolUse)       after every tool call (Claude, Codex): his language, the rules page until it was
+                                      read, and the step this chat is on with its skill (steps.py)
   card.py compacted (PostCompact)     Codex only (Claude says it at SessionStart): prints nothing; its skills are to be
                                       opened again
 """
@@ -20,6 +20,7 @@ import ais_models  # noqa: E402
 import cardtext  # noqa: E402
 import chatlength  # noqa: E402
 import flowfiles  # noqa: E402
+import flowtexts  # noqa: E402
 import health_board  # noqa: E402
 import projectlist  # noqa: E402
 import home  # noqa: E402
@@ -97,8 +98,10 @@ def language_line():
 
 
 def step_line(root, chat, event=None):
-    """The step this chat is on and the skill it belongs to: to be opened, or (its text is in the chat) only named; ""
-    when no task of this chat is being built. event: what the AI's tool told the hook just now (steps.given)."""
+    """The rules page, while it is not in the chat; then the step this chat is on and the skill it belongs to: to be opened,
+    or (its text is in the chat) only named. No task of this chat being built: skill plan before anything is changed, until
+    it was opened. event: what the AI's tool told the hook just now (steps.given); None: the board puts the card before an
+    AI's words, and flow may never see what that AI reads (Gemini; Codex until he trusts flow's hooks), so it is not told "not read yet"."""
     try:
         p = projectlist.project_at(root)
         sess = sessions.session(p["id"]) if p else {}
@@ -107,8 +110,13 @@ def step_line(root, chat, event=None):
         s = steps.now(root, chat, sess)
     except store.Broken as e:
         return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
+    page = "" if set(steps.RULES) <= set(has) else word("规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
+    return page + _step(s, has)
+
+
+def _step(s, has):
     if not s:
-        return ""
+        return "" if {"plan", "quick"} & set(has) else word("这个对话没有正在做的任务：要改项目里的东西，先打开技能 plan 写方案（只有一处的小改用 quick）")
     if not s["skill"]:  # a task written before steps named their skill
         return word("现在：{task} 第 {n} 步「{name}」，没写归哪个技能：照规则表挑，先打开它", task=s["task"], n=s["n"], name=s["name"])
     if s["skill"] in has:
@@ -193,7 +201,8 @@ def main(mode):
         # The same lines as the card's, put next to each result (the context Claude and Codex add after a tool): his
         # language, and the step's skill, which was lost the same way (steps.py).
         if root:
-            lines = [language_line(), "" if is_chat(root) else step_line(root, chat, given)]
+            helper = given.get("agent_id")  # a helper this chat started (Claude): it builds nothing, and what it reads is not in the chat
+            lines = [language_line(), "" if helper or is_chat(root) else step_line(root, chat, given).strip()]
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "\n".join(x for x in lines if x)}}, ensure_ascii=False))
         return 0
     if mode == "compacted" or given.get("source") == "compact":
@@ -212,8 +221,8 @@ def main(mode):
     if mode == "start" and root and is_chat(root):
         print("\n" + chat_start(root))
     elif mode == "start":
-        print("\n[flow] " + word("规则页全文在 {path}；这里显示不全就去那里读。", path=PLUGIN / "RULES.md") + "\n")
-        print((PLUGIN / "RULES.md").read_text(encoding="utf-8"))
+        print("\n[flow] " + word("规则页全文在 {path}；这里显示不全就去那里读。", path=flowtexts.plugin() / "RULES.md") + "\n")
+        print((flowtexts.plugin() / "RULES.md").read_text(encoding="utf-8"))
     return 0
 
 

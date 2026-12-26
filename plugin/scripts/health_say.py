@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 
 import health_look
-from health import BROKEN, CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MENDED, MISCLASSED, NOTED, SHOWN_TRUE, TOO_BIG, UNREAD, at, measure, who
+from health import CALLS, CYCLE, DUPS, GHOSTS, LETTERS, LIMIT, MENDED, MISCLASSED, NOTED, SHOWN_TRUE, TOO_BIG, UNREAD, at, measure, who
 from health_cards import CLASS, class_kinds, count, module_classes, tracked
 from health_code import CHECKS
 
-TOLD = {BROKEN, CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, NOTED, TOO_BIG, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
+TOLD = {CALLS, CYCLE, DUPS, GHOSTS, MISCLASSED, NOTED, TOO_BIG, UNREAD}  # a module's reasons compare() has better words for than the label's; any other is said as it is
 
 
 def compare(old, new):
@@ -34,8 +34,6 @@ def compare(old, new):
             worse.append(f"{mid}: does not fit now: {n['gap']}")
         if n["fits"] != "no" and o.get("fits") == "no":
             better.append(f"{mid}: no longer: does not fit: {o['gap']}")
-        if BROKEN in n["reasons"] and BROKEN not in o.get("reasons", ()):
-            worse.append(f"{mid}: its card is marked broken now")
         for other in sorted(set(n["extra"]) - set(o["extra"])):
             worse.append(f"{mid} now uses {other}, not in its card: {', '.join(n['extra'][other][:3])}")
         for other in sorted(set(o["extra"]) - set(n["extra"])):

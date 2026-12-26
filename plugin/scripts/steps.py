@@ -4,18 +4,23 @@ Measured 2026-12-22: a chat that worked 3 hours without the owner's words, compa
 its only reminder came with his words. The line told after every tool call kept his language; so the step's skill is
 told there too, urgent until the skill is opened, short afterwards. The step and its skill are copied from the task
 file ("8. [health] ..."). A skill is in the chat once a tool gave the AI its text (however it was read, whichever AI),
-or a command of the owner's did, until the chat is compacted: nothing here judges, and nothing blocks."""
+or a command of the owner's did, until the chat is compacted: nothing here judges, and nothing blocks.
+The rules page is kept the same way (2026-12-26: Claude Code shows an AI only the start of a long page at the chat's
+start; after 14 of 67 compactions nobody opened it)."""
 import re
 
 import ais
 import flowfiles
 import flowhome
+import flowtexts
 import store
 
-SEEN = flowhome.HOME / "steps.json"  # {chat id: [skills whose text is in the chat]}, the newest KEEP chats; lost, they are only opened once more
+SEEN = flowhome.HOME / "steps.json"  # {chat id: [skills whose text is in the chat, and RULES]}, the newest KEEP chats; lost, they are only opened once more
 KEEP = 50
 TEXT = re.compile(r"(?:^|\n)\s*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:\s*(?:\d+\t)?[\w-]+: .*\n)*?\s*(?:\d+\t)?description: ")  # how every skill's file starts, with or without line numbers
 COMMAND = re.compile(r"\s*[/$]flow[:-]([\w-]+)")
+
+RULES = ("rules page: top", "rules page: principles")  # its two ends, which may come in two readings; both: the page is in the chat
 
 
 def now(root, chat, session):
@@ -38,12 +43,26 @@ def _texts(x):
 
 def given(event):
     """The flow skills a hook's event put into the chat: the skill command (Claude), the skill's text in what a tool
-    gave back (any AI), or the owner's own command."""
+    gave back (any AI), or the owner's own command. A helper's (Claude: agent_id) are in the helper's chat, not in this one."""
+    if event.get("agent_id"):
+        return []
     if event.get("tool_name") == "Skill":
         name = str((event.get("tool_input") or {}).get("skill") or "")
         return [name[5:]] if name.startswith("flow:") else []
     said = COMMAND.match(str(event.get("prompt") or ""))
-    return [n for t in _texts(event.get("tool_response")) for n in TEXT.findall(t)] + ([said.group(1)] if said else [])
+    got = event.get("tool_response")
+    texts = [] if isinstance(got, dict) and got.get("persistedOutputPath") else list(_texts(got))  # too long for Claude Code: the AI was shown only its start
+    return [n for t in texts for n in TEXT.findall(t)] + ([said.group(1)] if said else []) + _rules(texts)
+
+
+def _rules(texts):
+    """Which ends of the rules page these texts hold: its first line, and every row of its table of principles."""
+    texts = [t for t in texts if "**" in t]
+    if not texts:  # nearly every call: the page is not even read
+        return []
+    page = (flowtexts.plugin() / "RULES.md").read_text(encoding="utf-8")
+    ends = (page.split("\n", 1)[0], [m[0] for m in flowtexts.ROW.finditer(page)])
+    return [mark for mark, there in zip(RULES, (any(ends[0] in t for t in texts), any(all(r in t for r in ends[1]) for t in texts))) if there]
 
 
 def opened(chat, new=()):

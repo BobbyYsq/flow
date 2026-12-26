@@ -7,7 +7,7 @@ import {closeSheet, sheet} from "./sheet.js";
 import {askSetup, sayTo, sayWhy} from "./say.js";
 import {openBackup} from "./backup.js";
 import {openPaid} from "./paid.js";
-import {bindRoles, canTable, rolePick, withAIs} from "./roles.js";
+import {canTable, whoRow, withAIs} from "./roles.js";
 
 export async function removeProject(id){const p=(S.home?.projects||[]).find(x=>x.id===id);
   if(!await ask(tr("从看板上移除「{p}」？电脑上的文件都不会删，以后能再添加回来。",{p:p?p.name:id}),tr("移除"),true))return false;
@@ -30,13 +30,11 @@ export function openAdd(){
         if(r.kind){openPage(r.id,"overview");return}  /* a chat project, new or added again, has nothing to set up: its page at once */
         await askSetup(r.id)}
       catch(err){toast(err.message);e.target.disabled=false;e.target.textContent=tr("添加")}}})}
-/* the project's settings. Each role: which AI (only one that can run here: installed, signed in), which of the models
-   that AI offers his account (each with its last probe and 「测一下」), which effort that model takes. What each AI can
-   do is asked when the page opens (/api/ais), and once more after a probe. */
+/* the project's settings. Who develops and who reviews: a line each, picked with the same part as in the chat (roles.js openPick).
+   What each AI can do is asked when the page opens (/api/ais). */
 export function openPSettings(){return withAIs(tr("项目设置"),psettings)}
 function psettings(page){const P=S.proj,again=()=>withAIs(tr("项目设置"),psettings,page);
-  sheet(tr("项目设置"),rolePick("developer",tr("谁来开发"),tr("和你对话、出方案、写代码的 AI。一家的额度用完了，就换另一家：它会先读项目文件，从任务记录里接着做。"))+
-  rolePick("checker",tr("谁来做代码审查"),tr("做完以后只读不改、做代码审查的 AI。和开发的不是同一家，更容易看出问题。"))+`
+  sheet(tr("项目设置"),`<div class="sec">${tr("谁来做")}</div><div class="group">${whoRow("developer")}${whoRow("checker")}</div><div class="explain">${tr("额度用完了，就换另一家来开发：它会先读项目文件，接着做。审查的和开发的不是同一家，更容易看出问题。")}</div>
   <div class="sec">${tr("位置")}</div><div class="explain" style="margin-top:0;overflow-wrap:anywhere">${esc(P.path)}</div>
   <button class="btn plain" id="pbackup">${tr("备份到别处（可选）")}</button><button class="btn danger" id="premove">${tr("从看板上移除（不删任何文件）")}</button>
   <details class="more" id="pcan"><summary><div class="sec"><span>${tr("功能对照表")}</span><span class="chev">›</span></div></summary>${canTable()}</details>
@@ -45,7 +43,6 @@ function psettings(page){const P=S.proj,again=()=>withAIs(tr("项目设置"),pse
   <div class="group"><div class="row"><input class="field" id="webport" type="number" min="1" max="65535" inputmode="numeric" value="${esc(P.web?.port||"")}" placeholder="8787" autocomplete="off"></div></div><button class="btn" id="websave">${tr("保存")}</button>
   <div class="sec">${tr("项目程序要用的密钥")}</div><div class="explain" style="margin-top:0">${tr("跟选哪家 AI 来开发无关。只有这个项目自己的程序要用付费 AI 接口时才需要，比如你在做一个会调用 AI 的 App。打开哪一条，看板就把那把密钥写进这个项目的密钥文件 {f}（只有你能读，不在项目文件夹里），程序不管是 AI 运行还是你自己打开，都从那里读；开发的 AI 不会拿它去登录。用了会花那家的钱；flow 数不到程序用了多少，你设的每天上限管不到它。这里的密钥和「看板设置 → AI 账号」里的是同一份，在哪边加都行。",{f:esc(P.key_file||"")})}</div>
   <div class="group">${(P.keys||[]).map(e=>`<label class="row"><div class="main"><div class="t">${esc(e.name)}</div><div class="s">${tr("程序用这个名字读它：{n}",{n:esc(e.env)})}</div></div><input type="checkbox" class="sw" data-pk="${esc(e.id)}"${(P.project_keys||[]).includes(e.id)?" checked":""}></label>`).join("")}<button class="row" id="pkadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div></details>`,sh=>{
-    bindRoles(sh,again);
     sh.querySelectorAll("[data-pk]").forEach(c=>c.onchange=async()=>{const on=c.checked,e=(P.keys||[]).find(x=>x.id===c.dataset.pk)||{};
       try{const set=instead=>api("/api/projectkey",{p:S.pid,id:c.dataset.pk,on,instead}),r=await set(false);
         if(r.result==="same"){  /* the program reads both by one name: it can only have one */

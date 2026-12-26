@@ -12,7 +12,8 @@ import flowhome
 import health_verdict
 import health_watch
 import store
-from health import LETTERS, LIMIT, NEW_ROOT, RULERS, at, broken_principles, measure, numbers, who
+from health_cards import CLASS, OPEN, REPAIRED
+from health import LETTERS, LIMIT, NEW_ROOT, RULERS, at, counted_problem, measure, numbers, who
 
 def tags(root, n=6):
     """The newest n version tags on this computer (versions he accepted or that went out), newest first."""
@@ -204,9 +205,10 @@ def _shown(root, stamp, rules, explain):
     new_roots = {c for c, x in h["classes"].items() if x["root"] and last and last["roots"] and c not in last["roots"]}
     classes = {}
     for cid, c in h["classes"].items():
-        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "judged", "fits", "gap", "reasons", "unowned", "proven")}
+        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "judged", "fits", "gap", "reasons", "unowned", "proven", "problems")}
         if cid in new_roots:
             x["reasons"] = x["reasons"] + [NEW_ROOT]
+            x["problems"] = x["problems"] + [counted_problem(NEW_ROOT)]
             x["label"] = "warn" if x["label"] == "ok" else x["label"]
             x["shown"] = "warn" if x["shown"] != "problem" else x["shown"]
         x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
@@ -217,20 +219,23 @@ def _shown(root, stamp, rules, explain):
     roots = sum(NEW_ROOT in x["reasons"] for x in classes.values())
     found = {n: sum({**now, "roots": roots}[k] for k in keys) for n, keys in RULERS.items()}
     unseen = sum(bool(x["unjudged"]) for x in [*h["modules"].values(), *h["classes"].values()])
+    def breaks(n, red):  # who breaks a principle: [id], a class written class:<id>; one with a red fault against it is not counted among the orange again
+        all_ = {**h["modules"], **{CLASS + c: x for c, x in classes.items()}}
+        by = {i: {p["state"] in (OPEN, REPAIRED) for p in x["problems"] if n in (p["principles"] or [])} for i, x in all_.items()}
+        return sorted(i for i, s in by.items() if s and (True in s) == red)
     ex, since = explained(explain), kept.get("since") or {}
     untold = since.get("cannot") or ("" if last or pending or not hist else "；".join(hist[0].get("cannot", [])))  # why it cannot be told what went since the last version: said, never an empty list
     gone = health_watch.gone(last["faults"], h, since["moved"]) if last and not untold and since.get("tag") == last["tag"] else []
     return {"gone": gone, "untold": untold, "unplanned": since.get("unplanned") or {}, "since": since.get("tag", ""), "modules": {mid: {"uses": m["uses"], "lines": m["lines"], "files": m["files"], "oversize": m["oversize"],
                               "extra": {k: v[:3] for k, v in m["extra"].items()}, "matches": m["matches"],
                               "unread": m["unread"], "ghosts": m["ghosts"], "misclassed": m.get("misclassed", []), "label": m["shown"], "reasons": m["reasons"],
-                              "fits": m["fits"], "proven": m["proven"], "unjudged": m["unjudged"], "judged": m["judged"],
+                              "fits": m["fits"], "proven": m["proven"], "problems": m["problems"], "unjudged": m["unjudged"], "judged": m["judged"],
                               "waits": m["waits"], "who": who(m)}
                         for mid, m in h["modules"].items()},
             "classes": classes, "cycles": h["cycles"], "dups": h["dups"][:20],
             "unproven": h["unproven"], "homeless": {"unmapped": h["unmapped"][:20], "twice": dict(list(h["twice"].items())[:20]), "noclass": h["noclass"][:20]},
             "explain": {k: v for k, v in ex.items() if k != "why"},
-            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "found": found.get(p["n"], 0), "unjudged": unseen, "modules": sorted(mid for mid, m in h["modules"].items() if m.get("fits") == "no" and p["n"] in broken_principles(m.get("gap"))),
-                            "classes": sorted(cid for cid, c in h["classes"].items() if c.get("fits") == "no" and p["n"] in broken_principles(c.get("gap")))}
+            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "found": found.get(p["n"], 0), "unjudged": unseen, "red": breaks(p["n"], True), "orange": breaks(p["n"], False)}
                            for p in principles(rules)] if rules else [], "rulers": RULERS, "limits": {"lines": LIMIT, "letters": LETTERS}, "check": last_check(root), "now": now, "history": [{k: x[k] for k in ("tag", "numbers", "cannot") if k in x} for x in hist],
             "measuring": measuring}
 

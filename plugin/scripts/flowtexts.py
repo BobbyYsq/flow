@@ -1,7 +1,9 @@
 """flow's own texts that exist in more than one language: the pages he reads and the skills, where the English originals are,
-and putting what an AI reads of them (the rules page, the chat rules, the skills) into every installed copy of flow. Module
-flow-texts. Which translation is current is module translations'."""
+and putting what an AI reads of them (the rules page, the chat rules, the skills) into every installed copy of flow, the
+principles written into the skills that need them. Module flow-texts. Which translation is current is module translations'."""
+import re
 import shutil
+import sys
 from pathlib import Path
 
 import flowhome
@@ -11,6 +13,20 @@ from documents import CHAT_RULES, PLUGIN_DOCS, RULES
 SKILL = "flow-skill-"  # a skill's id: flow-skill-plan is skills/plan/SKILL.md
 ORIGINALS = "originals"  # in an installed copy of flow: the English files an AI reads, before put() laid his language in their place
 PLUGIN_LANGUAGE = "English"  # flow's own files (the rules page, skills) are written in it; a project's records are in its own language; not shown to him
+
+HERE = re.compile(r"^<!-- principles -->.*$", re.M)  # a skill's line that the principles take the place of; what is written behind the mark says where they are, should it ever stay
+ROW = re.compile(r"\|\s*(\d+)\s*\|\s*(\*\*.+?)\s*\|")  # a principle in the rules page's table, whatever the page's language: its number, its name and what it says
+
+
+def principles(rules):
+    """The engineering principles as a skill holds them, copied from the rules page (rules: its text): each with its number and
+    what it says, without why and who checks it, then the paragraph under the table (which one wins); "" when no table is found."""
+    lines = rules.splitlines()
+    rows = [(i, m) for i, m in ((i, ROW.match(x)) for i, x in enumerate(lines)) if m]
+    if not rows:
+        return ""
+    after = next((x for x in lines[rows[-1][0] + 1:] if x.strip()), "")
+    return "\n".join([f"{m[1]}. {m[2]}" for _, m in rows] + (["", after] if after.startswith("**") else []))
 
 
 def plugin():
@@ -52,11 +68,13 @@ def delivered():
 
 def put(text_of):
     """Put flow's files an AI reads in his language into every installed copy, so what surrounds an AI is his language,
-    whichever AI it is (not a reminder to write in it). text_of(rel, original) gives a file's text in his language, None:
+    whichever AI it is (not a reminder to write in it); a skill with the mark HERE gets the principles of the same copy's
+    rules page (one text, in RULES.md: the skills hold copies made here, never typed). text_of(rel, original) gives a file's text in his language, None:
     it stays in English; the English originals are kept in the copy's originals/ (the source of the translations'
     fingerprints). Mechanical: copying files. Returns how many files are in his language."""
     n = 0
     for copy in delivered():
+        list_ = None  # the principles of this copy, read once its rules page is written (first in ai_files)
         for doc, rel in ai_files(flow_files()).items():
             dest, orig = copy / rel, copy / ORIGINALS / rel
             if not orig.is_file():
@@ -67,6 +85,12 @@ def put(text_of):
             text = text_of(rel, orig)
             want = text if text is not None else orig.read_text(encoding="utf-8")
             n += text is not None
+            if doc == RULES:
+                list_ = principles(want)
+            elif HERE.search(want):
+                want = HERE.sub(lambda _: list_, want) if list_ else want
+                if not list_:
+                    print(f"{copy / rel}: no table of principles found in the rules page beside it, so the skill only says where they are", file=sys.stderr)
             if dest.read_text(encoding="utf-8") != want:
                 dest.write_text(want, encoding="utf-8")
     for folder, name in intoais.copied_skills().items():  # the other AIs' links show it by themselves, a copy does not

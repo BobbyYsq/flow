@@ -1,8 +1,9 @@
 /* the one viewer: whatever file he opens anywhere on the board (one of his documents, something an AI made for him, an
-   attachment in a chat, a file in a chat project) is drawn as one page and laid on the module map's canvas
-   (gestures.js): one finger drags, two pinch, a double tap zooms in there and back, －/适合屏幕/＋, 全屏. Only how the
-   page is drawn depends on the kind: a PDF page by page (pdf.js), a spreadsheet or CSV as a table (SheetJS), Word as
-   Word lays it out (docx-preview), a web page or markdown at reading width, plain text, a picture. Sound and video
+   attachment in a chat, a file in a chat project) is drawn as one page. A picture is laid on the module map's canvas
+   (gestures.js): one finger drags, two pinch, a double tap zooms in there and back. Everything else is read as any web page is
+   (reading.js): it scrolls, and its words can be selected and copied. －/适合屏幕/＋ and 全屏 are the same for all. How the
+   page is drawn depends on the kind: a PDF page by page (pdf.js, pdfpages.js), a spreadsheet or CSV as a table (SheetJS), Word as
+   words folded to the window (docx-preview), a web page or markdown at reading width, plain text, a picture. Sound and video
    play in the phone's own player. A kind nothing here can draw says so; it can still be kept.
    The icon at the top right keeps a file as it is; one of his documents opens a box there instead, to keep it in any
    version, language and format (docview.js). The parts that draw a kind are loaded only when such a file is opened. */
@@ -11,9 +12,11 @@ import {tr} from "./words.js";
 import {toast} from "./bits.js";
 import {md} from "./md.js";
 import {kindOf} from "./kinds.js";
-import {SH, sheet} from "./sheet.js";
+import {EDGE, SH, sheet, STANDALONE} from "./sheet.js";
 import {clean} from "./clean.js";
 import {gestures} from "./gestures.js";
+import {reading} from "./reading.js";
+import {pdfPages} from "./pdfpages.js";
 
 const base=f=>(f||"").split("/").pop();
 export const docUrl=id=>`/api/doc-file?p=${encodeURIComponent(S.pid)}&f=${encodeURIComponent(id)}`;
@@ -40,33 +43,36 @@ export function show(o){const media=o.kind==="audio"||o.kind==="video";
     sh.querySelectorAll("[data-vpic]").forEach(b=>b.onclick=()=>viewFile("doc-file",b.dataset.vpic,base(b.dataset.vpic)));
     if(!media)canvas(sh,o)},{over:o.over,act:`<button class="navbtn" data-keep aria-label="${tr("存下来")}" title="${tr("存下来")}" style="padding:0 10px">${ICON}</button>`})}
 
-/* the canvas: the page drawn for the file, fitted to the width (a short one: whole), dragged and zoomed as the map is */
+/* the window: the page drawn for the file, read or (a picture) on the canvas; the buttons above it ask whichever it is */
 async function canvas(sh,o){const view=sh.querySelector(".vview"),inner=view.firstChild;let page;
   try{page=await draw(o,sh);if(!page)throw 0}
   catch(e){view.outerHTML=`<div class="explain">${e&&e.message?tr("打不开：")+esc(e.message):tr("这种文件在这里看不了；点右上角的图标存下来，用手机或电脑上的 App 打开。")}</div>`;sh.querySelector(".zoom")?.remove();return}
-  inner.replaceChildren(page);let gz=null,box=null;
-  /* fitted: as wide as the window (a short page: whole); a page of words or a table never larger than it is written */
-  const fitT=()=>{const vw=view.clientWidth,vh=view.clientHeight,{w,h}=box,k=Math.min(vw/w,h*vw/w>vh*1.2?9:vh/h,o.kind==="image"?9:1);
+  inner.replaceChildren(page);
+  /* as tall as what is left of the page under what stands above it */
+  const tall=()=>{const pg=sh.getBoundingClientRect(),strip=sh.querySelector(".vpics")?.offsetHeight||0;
+    view.style.height=Math.max(160,Math.floor(pg.bottom-view.getBoundingClientRect().top-strip-(strip?20:12)))+"px"};
+  tall();const at=(o.kind==="image"?picture:reading)(view,page,inner);
+  const layout=()=>{if(!view.isConnected)return removeEventListener("resize",layout);tall();at.layout?.()};addEventListener("resize",layout);
+  sh.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const z=b.dataset.z;
+    if(z==="full"){const on=!sh.dataset.full;if(on)sh.dataset.full="1";else delete sh.dataset.full;SH.root.classList.toggle("vfull",on);
+      b.textContent=on?tr("退出全屏"):tr("全屏");return setTimeout(()=>dispatchEvent(new Event("resize")),320)}
+    if(z==="fit")at.fit();else at.step(z==="in")})}
+/* a picture on the canvas: fitted to the width (a short one: whole), dragged and zoomed as the map is */
+function picture(view,page,inner){let box,gz;
+  const fitT=()=>{const vw=view.clientWidth,vh=view.clientHeight,{w,h}=box,k=Math.min(vw/w,h*vw/w>vh*1.2?9:vh/h,9);
     return {x:Math.max(0,(vw-w*k)/2),y:h*k>vh?0:(vh-h*k)/2,k}};
   /* never dragged off: smaller than the window, it stays in the middle; larger, its edges stay outside the window */
   const clamp=t=>{const vw=view.clientWidth,vh=view.clientHeight,cw=box.w*t.k,ch=box.h*t.k;
     return {k:t.k,x:cw<=vw?(vw-cw)/2:Math.min(0,Math.max(vw-cw,t.x)),y:ch<=vh?(vh-ch)/2:Math.min(0,Math.max(vh-ch,t.y))}};
-  const layout=()=>{if(!view.isConnected)return removeEventListener("resize",layout);
-    const pg=sh.getBoundingClientRect(),strip=sh.querySelector(".vpics")?.offsetHeight||0;
-    view.style.height=Math.max(160,Math.floor(pg.bottom-view.getBoundingClientRect().top-strip-(strip?20:12)))+"px";
-    box={w:page.offsetWidth||1,h:page.offsetHeight||1};const f=fitT();
+  const layout=()=>{box={w:page.offsetWidth||1,h:page.offsetHeight||1};const f=fitT();
     if(!gz)gz=gestures(view,inner,{t:f,min:Math.min(f.k,view.clientHeight/box.h)*.9,max:Math.max(4,f.k*6),clamp,wheel:"pan"});else gz.set(f)};
-  page.addEventListener("vsize",()=>{box={w:page.offsetWidth||1,h:page.offsetHeight||1};gz&&gz.set(fitT())});  /* a page that grew (a web page's pictures loaded, another sheet) */
-  layout();addEventListener("resize",layout);
-  const fit=()=>fitT().k,flip=(x,y)=>gz.get().k>fit()*1.3?gz.set(fitT()):gz.zoomAt(x,y,fit()*2.5);
+  layout();
+  const flip=(x,y)=>gz.get().k>fitT().k*1.3?gz.set(fitT()):gz.zoomAt(x,y,fitT().k*2.5);
   const at=c=>{const r=view.getBoundingClientRect();return [c.clientX-r.left,c.clientY-r.top]};
   let tap=0;view.addEventListener("touchend",e=>{if(e.touches.length||e.changedTouches.length!==1)return;const now=Date.now();
     if(now-tap<300){tap=0;flip(...at(e.changedTouches[0]))}else tap=now});
   view.addEventListener("dblclick",e=>flip(...at(e)));
-  sh.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const z=b.dataset.z,vw=view.clientWidth,vh=view.clientHeight;
-    if(z==="full"){const on=!sh.dataset.full;if(on)sh.dataset.full="1";else delete sh.dataset.full;SH.root.classList.toggle("vfull",on);
-      b.textContent=on?tr("退出全屏"):tr("全屏");return setTimeout(layout,320)}
-    if(z==="fit")return gz.set(fitT());gz.zoomAt(vw/2,vh/2,gz.get().k*(z==="in"?1.4:1/1.4))})}
+  return {layout,fit:()=>gz.set(fitT()),step:up=>gz.zoomAt(view.clientWidth/2,view.clientHeight/2,gz.get().k*(up?1.4:1/1.4))}}
 
 /* ---------- drawing each kind as one page ---------- */
 const loaded={};
@@ -75,7 +81,6 @@ export const bytes=url=>fetch(url).then(r=>r.ok?r.arrayBuffer():Promise.reject(n
 /* written html as an element: read where nothing runs and cleaned before it is any page's, so a kind may wait (for a picture) before it hands it over */
 const el=(html,cls)=>{const d=document.createElement("div");d.className="vpage "+(cls||"");d.append(...clean(new DOMParser().parseFromString(html,"text/html").body).childNodes);return d};
 const textOf=async o=>o.text??new TextDecoder().decode(await bytes(o.url));  /* a document's text came with it; an attachment's is fetched */
-const READ=()=>Math.min(760,Math.max(320,(SH.root?.clientWidth||400)-24));  /* a page in words: as wide as the sheet, at most a reading width */
 /* one sheet as a table: only the table, its words and its links to web pages come out of it */
 const CELL=new Set("TABLE THEAD TBODY TR TD TH A BR SPAN B I U S SUB SUP".split(" ")),KEEP=new Set("colspan rowspan style href".split(" "));
 export function sheetHtml(ws){const d=new DOMParser().parseFromString(XLSX.utils.sheet_to_html(ws,{header:"",footer:""}),"text/html").body;clean(d);
@@ -90,33 +95,26 @@ export async function workbook(url,file){await script(lib("xlsx.js"));const buf=
    n=>an element not on the page}: the tabs above the canvas and the turning are made here, never by the kind itself */
 export async function draw(o,sh){const got=await DRAW[o.kind]?.(o,sh);if(!got?.drawOne)return got&&clean(got);
   const d=el("",got.cls),tabs=sh.querySelector(".vtabs");let now=0;
-  const turn=async n=>{now=n;const p=clean(await got.drawOne(n));if(now===n){d.replaceChildren(...p.childNodes);d.dispatchEvent(new Event("vsize"))}};
+  const turn=async n=>{now=n;const p=clean(await got.drawOne(n));if(now===n){d.replaceChildren(...p.childNodes);sh.querySelector(".vview").scrollTo(0,0)}};
   if(got.names.length>1){tabs.innerHTML=got.names.map((n,i)=>`<button class="${i?"":"on"}" data-vt="${i}">${esc(n)}</button>`).join("");
     tabs.querySelectorAll("[data-vt]").forEach(b=>b.onclick=()=>{tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));turn(+b.dataset.vt).catch(e=>toast(tr("打不开：")+e.message))})}
   await turn(0);return d}
 const DRAW={
   image:o=>new Promise((ok,no)=>{const img=new Image();img.draggable=false;img.alt="";img.onload=()=>{img.style.width=img.naturalWidth+"px";img.style.height=img.naturalHeight+"px";const d=el("","vimg");d.append(img);ok(d)};img.onerror=()=>no(new Error(tr("图片打不开")));img.src=o.url}),
-  /* every page one under the other, each as sharp as the screen; only the pages near the window are drawn (a phone has
-     memory for a few, not a hundred) and the ones far away are let go again */
-  pdf:async(o,sh)=>{const pdfjs=await import(lib("pdf.js"));pdfjs.GlobalWorkerOptions.workerSrc=lib("pdf.worker.js");
-    const pdf=await pdfjs.getDocument({data:await bytes(o.url)}).promise;const d=el("","vpdf"),W=800,sharp=Math.min(2,devicePixelRatio||1)*1.25,n=Math.min(pdf.numPages,500);
-    for(let i=1;i<=n;i++){const p=await pdf.getPage(i);const vp=p.getViewport({scale:W/p.getViewport({scale:1}).width});
-      const c=document.createElement("canvas");c.style.width=W+"px";c.style.height=vp.height+"px";c._p=p;c._vp=vp.clone({scale:vp.scale*sharp});d.append(c)}
-    const io=new IntersectionObserver(es=>{for(const e of es){const c=e.target;
-      if(e.isIntersecting&&!c._task){c.width=Math.round(c._vp.width);c.height=Math.round(c._vp.height);c._task=c._p.render({canvas:c,viewport:c._vp});c._task.promise.catch(()=>{})}
-      else if(!e.isIntersecting&&c._task){c._task.cancel();c._task=null;c.width=c.height=1}}},{root:sh.querySelector(".vview"),rootMargin:"150% 150%"});
-    d.querySelectorAll("canvas").forEach(c=>io.observe(c));
-    if(pdf.numPages>n)d.append(el(tr("只显示前 {n} 页；整份存下来看。",{n}),"vnote"));return d},
+  pdf:async(o,sh)=>{const d=el("","vpdf"),{all,shown:n}=await pdfPages(await bytes(o.url),d,sh.querySelector(".vview"));
+    if(all>n)d.append(el(tr("只显示前 {n} 页；整份存下来看。",{n}),"vnote"));return d},
   /* a spreadsheet or CSV as a table, one sheet at a time */
   table:async o=>{const wb=await workbook(o.url,o.file);return {cls:"vtable",names:wb.SheetNames,drawOne:n=>el(sheetHtml(wb.Sheets[wb.SheetNames[n]]))}},
-  word:async o=>{await script(lib("jszip.js"));await script(lib("docx.js"));const d=el("","vword");
-    await docx.renderAsync(await bytes(o.url),d,null,{inWrapper:true,ignoreLastRenderedPageBreak:false,experimental:true,useBase64URL:true});return d},
-  /* a web page in a sealed frame (no scripts run in it), as tall as its content; the canvas moves it as a whole */
-  page:async o=>{const d=el("","vweb"),f=document.createElement("iframe");f.setAttribute("sandbox","allow-same-origin");f.style.width=READ()+"px";f.srcdoc=await textOf(o);d.append(f);
-    const size=()=>{try{f.style.height=f.contentDocument.documentElement.scrollHeight+"px"}catch(e){f.style.height="80vh"}d.dispatchEvent(new Event("vsize"))};
-    f.onload=()=>{size();setTimeout(size,600)};return d},  /* it loads once on the canvas; as tall as what it holds once loaded */
-  md:async o=>{const d=el(`<div class="doc md">${md(await textOf(o),true)}</div>`,"vmd");d.style.width=READ()+"px";return d},
-  plain:async o=>{const t=new TextDecoder().decode(await bytes(o.url));const d=el(`<pre>${esc(t.length>400000?t.slice(0,400000)+"\n…":t)}</pre>`,"vtext");d.style.width=READ()+"px";return d}};
+  /* read in the window: its words folded to the window's width; made into a file (docview.js: no window): page by page, as Word lays it out */
+  word:async(o,sh)=>{await script(lib("jszip.js"));await script(lib("docx.js"));const d=el("","vword");
+    await docx.renderAsync(await bytes(o.url),d,null,{inWrapper:true,ignoreLastRenderedPageBreak:false,ignoreWidth:!!sh,ignoreHeight:!!sh,breakPages:!sh,experimental:true,useBase64URL:true});return d},
+  /* a web page in a sealed frame (no scripts run in it): the frame is the window and the page scrolls in it, as in a browser, so a page laid out by
+     the height of the screen has one. Its links lead nowhere (one would take the frame away). The left edge stays the board's where a finger there goes back (sheet.js) */
+  page:async o=>{const d=el("","vweb"+(STANDALONE?" vedge":"")),f=document.createElement("iframe");d.style.setProperty("--edge",EDGE+"px");f.setAttribute("sandbox","allow-same-origin");f.srcdoc=await textOf(o);d.append(f);
+    d._size=k=>{f.contentDocument.documentElement.style.zoom=k===1?"":k};
+    f.onload=()=>f.contentDocument.querySelectorAll("a,area").forEach(a=>a.style.setProperty("pointer-events","none","important"));return d},
+  md:async o=>{const d=el(`<div class="doc md">${md(await textOf(o),true)}</div>`,"vmd");return d},
+  plain:async o=>{const t=new TextDecoder().decode(await bytes(o.url));const d=el(`<pre>${esc(t.length>400000?t.slice(0,400000)+"\n…":t)}</pre>`,"vtext");return d}};
 
 /* ---------- keeping a file ---------- */
 /* one small share icon at the top right, as Apple's own apps have it. A computer downloads it. A phone only ever opens

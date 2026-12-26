@@ -8,17 +8,17 @@ import {focusTask, go, setTab, showStructure} from "./nav.js";
 import {openDoc, openFile} from "./docview.js";
 import {openAccounts} from "./accounts.js";
 import {openCls, openMod} from "./cards.js";
-import {handOver, openChatInfo} from "./chatinfo.js";
+import {handOver, openChatInfo, openLength} from "./chatinfo.js";
 import {dropAtt, dropChip, openPlus, pickSkill, placeSlash, sayNow, send, slashAll, stopAI, unqueue, viewAtt} from "./compose.js";
 import {setGuide} from "./connect.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {firstAI, openStart} from "./firstrun.js";
-import {openPrinciple, openPrinciples} from "./health.js";
+import {openHealth, openPrinciple, openPrinciples} from "./health.js";
 import {openCap} from "./paid.js";
 import {openAdd, openPSettings, removeProject} from "./psettings.js";
 import {openQuota} from "./quota.js";
 import {openRemote, phoneLater} from "./remote.js";
-import {openModel} from "./roles.js";
+import {openPick} from "./roles.js";
 import {openSettings} from "./settings.js";
 import {foldClass, foldClasses} from "./structure.js";
 import {copyTurn, TURNS} from "./talk.js";
@@ -30,7 +30,9 @@ import {openUpdate, rulerBack, seenUpdate} from "./update.js";
 async function copyBox(el){if(!await copyText(el.parentNode.querySelector("pre").textContent))return copyFailed();
   el.textContent=tr("已复制");setTimeout(()=>{el.textContent=tr("复制")},1500)}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:phoneLater,accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:()=>{seenUpdate();render()},fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,model:openModel,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+  chatinfo:openChatInfo,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples()};
+/* a ring under the box he writes in: its small panel */
+const LOOKS={length:openLength,health:openHealth};
 document.addEventListener("touchstart",()=>{},{passive:true});  /* lets :active show a press on iOS */
 /* the page itself never zooms (Safari ignores the viewport's user-scalable=no): only the module map zooms, by itself */
 document.addEventListener("gesturestart",e=>e.preventDefault());
@@ -44,7 +46,7 @@ const TAPS={
   act:v=>{if(!ACTS[v])throw new Error("no such action: "+v);return ACTS[v]()},
   tab:v=>setTab(v),
   open:(v,d)=>v===S.pid?d.task&&openTask(d.task):openPage(v,"overview",d.task),
-  task:v=>openTask(v),mod:v=>openMod(v),cls:v=>openCls(v),doc:v=>openDoc(v),file:v=>openFile(v),quota:v=>openQuota(+v),cap:v=>openCap(v),
+  task:v=>openTask(v),mod:v=>openMod(v),cls:v=>openCls(v),doc:v=>openDoc(v),file:v=>openFile(v),quota:(v,d,el)=>openQuota(+v,el),who:(v,d,el)=>openPick(v,el),look:(v,d,el)=>LOOKS[v](el),cap:v=>openCap(v),
   sv:v=>{S.sview=v;go()},cf:v=>foldClass(v),cfall:v=>foldClasses(!v),
   hf:v=>{S.hfilter=v===S.hfilter?"":v;render()},pr:v=>openPrinciple(+v),
   of:v=>{S.ofocus=v;go()},sf:v=>{const [k,x]=v.split(":");S.sfilter=k==="task"?{task:x}:null;render()},
