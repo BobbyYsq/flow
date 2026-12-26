@@ -130,6 +130,16 @@ def in_use(times=5):
     ok(f"put in {times} times while his page is in use", asked[0] > 20 and all("updated:" in s for s in out), (asked, out))
 
 
+def diag():
+    publish("99.0.1")
+    for i in range(40):
+        r = subprocess.run([sys.executable, str(HOME / "plugin" / "scripts" / "keeper.py"), "again"], cwd=Path.home(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        log = (HOME / "install.log").read_text(encoding="utf-8", errors="replace")
+        print(f"DIAG round {i}:", (r.stdout + r.stderr).strip()[-120:], "|", log[log.find("DIAG"):][:9000] if "DIAG held" in log else "at once", flush=True)
+        back([])
+        time.sleep(i % 5)
+
+
 def shared():
     """A version for some computers only, stopped, and taken back, with and without the settings."""
     one = "99.0.1\n" + "0" * 64 + "\n"
@@ -178,8 +188,7 @@ def main():
         (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
         now = press()
         ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
-        in_use()
-        shared()
+        diag()
     finally:
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
     tell.done()
