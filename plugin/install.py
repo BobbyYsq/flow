@@ -55,17 +55,20 @@ def copy_plugin():
             if flowhome.OLD.exists():
                 shutil.rmtree(flowhome.OLD)
             import subprocess, time  # DIAGNOSIS ONLY, never merged
+            def note(*a, **k):
+                with open(Path.home() / "diag.txt", "a", encoding="utf-8") as o:
+                    o.write(time.strftime("%H:%M:%S ") + " ".join(map(str, a)) + "\n")
             began = time.time()
             for n in range(200):
                 try:
                     DEST.rename(flowhome.OLD)
-                    print(f"DIAG renamed at try {n}, {time.time() - began:.2f} s")
+                    note(f"DIAG renamed at try {n}, {time.time() - began:.2f} s")
                     break
                 except OSError as e:
                     if n in (0, 5, 20):
-                        r = subprocess.run([r"C:\\handle\\handle64.exe", "-accepteula", "-nobanner", "-a", str(DEST)], capture_output=True, text=True, errors="replace")
+                        r = subprocess.run([r"C:\\handle\\handle64.exe", "-accepteula", "-nobanner", str(DEST)], capture_output=True, text=True, errors="replace")
                         ps = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*flow3*' } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }"], capture_output=True, text=True, errors="replace")
-                        print(f"DIAG held at try {n}, {time.time() - began:.2f} s: {e}\n{(r.stdout + r.stderr)[-3000:]}\nDIAG PS\n{ps.stdout[-3000:]}", flush=True)
+                        note(f"DIAG held at try {n}, {time.time() - began:.2f} s: {e}\n{(r.stdout + r.stderr)[-3000:]}\nDIAG PS\n{ps.stdout[-3000:]}", flush=True)
                     time.sleep(0.1)
             else:
                 raise SystemExit("DIAG never let go")

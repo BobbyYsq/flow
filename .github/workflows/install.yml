@@ -9,6 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env: {FLOW_SOURCE: "http://127.0.0.1:8000"}

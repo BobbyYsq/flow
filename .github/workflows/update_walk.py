@@ -131,13 +131,13 @@ def in_use(times=5):
 
 
 def diag():
-    publish("99.0.1")
-    for i in range(40):
-        r = subprocess.run([sys.executable, str(HOME / "plugin" / "scripts" / "keeper.py"), "again"], cwd=Path.home(), capture_output=True, text=True, encoding="utf-8", errors="replace")
-        log = (HOME / "install.log").read_text(encoding="utf-8", errors="replace")
-        print(f"DIAG round {i}:", (r.stdout + r.stderr).strip()[-120:], "|", log[log.find("DIAG"):][:9000] if "DIAG held" in log else "at once", flush=True)
-        back([])
-        time.sleep(i % 5)
+    one = "99.0.1\n" + "0" * 64 + "\n"
+    for i in range(12):
+        v = f"99.{10 + i}.0"
+        publish(v, latest=one + "next {v} {mark} 100\n")
+        print("DIAG", v, by_itself(v), flush=True)
+        publish("99.0.1", latest="{v}\n{mark}\nback " + v + "\n")
+        print("DIAG back", by_itself("99.0.1"), flush=True)
 
 
 def shared():
@@ -188,8 +188,10 @@ def main():
         (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
         now = press()
         ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
+        shared()
         diag()
     finally:
+        print("DIAGFILE\n" + (Path.home() / "diag.txt").read_text(encoding="utf-8"), flush=True)
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
     tell.done()
 
