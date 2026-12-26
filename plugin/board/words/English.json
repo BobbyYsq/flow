@@ -1334,5 +1334,7 @@
  "Codex 用到 90% 停下，没有开关。Gemini、Copilot、Grok 的订阅 flow 拦不住：不想多花钱，就别在它们的账号里打开超额付费。": "Codex stops at 90%; there is no switch for it. flow cannot stop Gemini, Copilot or Grok subscriptions: to avoid extra cost, leave paid overage off in those accounts.",
  "到了每天上限就停，正在做的也停，写出来的都留着，第二天恢复。一次回答的用量要等它答完才知道，所以可能超出一点；Gemini 格式的密钥要整轮做完才说用了多少，那一轮停不下来。花了多少钱以这家网站上的账单为准。": "At the daily limit it stops, the turn being worked on too; what it wrote is kept, and it resumes the next day. What one answer used is known only once it is given, so it can go over a little; a key of Gemini format says what it used only when the whole turn is done, so that turn cannot be stopped. What it cost is what the bill on the vendor's site says.",
  "用到 {n}% 时，flow 不再开始新的一轮，免得花钱。": "At {n}% flow starts no new turn, so it costs you nothing extra.",
- "这一家用完时 flow 拦不住：不想多花钱，就别在它的账号里打开超额付费。": "flow cannot stop this one when it runs out: to avoid extra cost, leave paid overage off in its account."
+ "这一家用完时 flow 拦不住：不想多花钱，就别在它的账号里打开超额付费。": "flow cannot stop this one when it runs out: to avoid extra cost, leave paid overage off in its account.",
+ "方案等你看，还没动手": "Plan to review, nothing changed yet",
+ "{task} 的方案还在等负责人批：没说好之前，别动手改。负责人说好了，就先打开技能 do，把文件头改成 in-progress（前面有任务在做就是 queued），再动手": "The plan of {task} still waits for the owner's yes: change nothing before it. Once the owner said yes, first open skill do and set the header to in-progress (queued when another task is being built), then begin"
 }

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from msg import msg
-from tools.base import Tool, home, json_lines, lines_from, mtime, obj, tokens_of, utc, window
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, opened, tokens_of, utc, window
 
 
 class Codex(Tool):
@@ -39,7 +39,7 @@ class Codex(Tool):
             if it in ("agent_message", "assistant_message") and item.get("text"):
                 return [{"say": item["text"]}]
             if it == "command_execution":
-                return [{"do": msg("运行：{t}", t=str(item.get("command", ""))[:120])}]
+                return [{"do": msg("运行：{t}", t=str(item.get("command", ""))[:120])}, *opened(item.get("aggregated_output"))]
             if it == "file_change":
                 return [{"do": msg("修改文件")}]
         elif kind == "error":

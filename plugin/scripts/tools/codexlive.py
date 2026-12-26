@@ -155,7 +155,7 @@ def turn(server, sid, first, model, effort, pictures, unread):
             item = p["item"]
             name = {"agentMessage": "agent_message", "commandExecution": "command_execution", "fileChange": "file_change"}.get(item.get("type"))
             if name:
-                out(type="item.completed", item={"type": name, "text": item.get("text"), "command": item.get("command")})
+                out(type="item.completed", item={"type": name, "text": item.get("text"), "command": item.get("command"), "aggregated_output": item.get("aggregatedOutput")})
         elif kind == "thread/tokenUsage/updated" and p.get("turnId") == now:
             total, last = (p["tokenUsage"][k]["totalTokens"] for k in ("total", "last"))
             base = total - last if base is None else base

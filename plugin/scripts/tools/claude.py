@@ -15,7 +15,7 @@ import flowhome
 import store
 from tools import typed
 from msg import msg
-from tools.base import Tool, began, home, json_lines, lines_from, mtime, obj, tokens_of, utc, without_keys
+from tools.base import Tool, began, home, json_lines, lines_from, mtime, obj, opened, tokens_of, utc, without_keys
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
@@ -54,6 +54,11 @@ def run(args, timeout=30, cwd=None):
         return r.stdout + r.stderr
     except (OSError, subprocess.SubprocessError) as e:
         return str(e)
+
+
+def results(content):
+    """What its tools gave back, in a row of its record or output that carries it (type user, blocks tool_result)."""
+    return [b.get("content") for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] if isinstance(content, list) else []
 
 
 def step(name, inp):
@@ -110,6 +115,8 @@ class Claude(Tool):
                         out.append({"say": b["text"].strip()})
                     elif b.get("type") == "tool_use":
                         out.append({"do": step(b.get("name"), b.get("input"))})
+        elif kind == "user":
+            out += opened(results(m.get("content")))
         elif kind == "result":
             if ev.get("is_error") or ev.get("subtype") != "success":
                 out.append({"failed": ev.get("result") or ev.get("subtype")})
@@ -305,6 +312,8 @@ class Claude(Tool):
         if ev.get("isSidechain") or ev.get("isMeta"):
             return []
         kind, c = ev.get("type"), (ev.get("message") or {}).get("content")
+        if kind == "user" and results(c):
+            return opened(results(c))
         if kind == "user":
             text = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
             cmd = COMMAND.match(text.strip())

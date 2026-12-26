@@ -29,6 +29,8 @@
    keyboard covers it) */
 .composer{flex:none;padding:6px 10px 8px;background:var(--bg)}
 .wide .composer{padding-bottom:calc(var(--safe-b) + 8px)}  /* three columns: no tab bar below, the composer is bottom-most */
+.composer .asks{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 6px;padding:9px 12px;border-left:4px solid var(--orange);border-radius:12px;background:var(--card);font-size:13px;text-align:left}
+.asks b{flex:none}.asks span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}.asks .chev{flex:none;font-style:normal}
 .composer .box{border:.5px solid var(--line);background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.06)}
 .composer textarea{display:block;width:100%;box-sizing:border-box;resize:none;border:0;background:transparent;padding:11px 16px 4px;font-size:16px;line-height:1.35;max-height:140px;min-height:40px;outline:none}
 .composer .acts{display:flex;align-items:center;gap:8px;padding:4px 8px 8px}

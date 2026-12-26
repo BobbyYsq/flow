@@ -23,7 +23,7 @@ export function settle(){const p=pending.get();if(!p)return;const after=S.chat.f
 document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
    between pressing and lifting (the tab bar comes back when typing ends, which would move the button away) */
-document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
+document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.asks,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
 document.addEventListener("input",e=>{if(e.target.id==="say"){draft.set(e.target.value);grow(e.target);slashMenu()}});
 document.addEventListener("keydown",e=>{const t=e.target;if(t.id!=="say")return;if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();send()}
   if(e.key==="Backspace"&&!t.value&&compose.get().chip){dropChip()}});  /* backspace in an empty box removes the tag, as in Slack */
