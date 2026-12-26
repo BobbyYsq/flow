@@ -14,10 +14,10 @@ import flowfiles
 import flowhome
 import flowtexts
 import store
+from tools.base import skills_in, texts
 
 SEEN = flowhome.HOME / "steps.json"  # {chat id: [skills whose text is in the chat, and RULES]}, the newest KEEP chats; lost, they are only opened once more
 KEEP = 50
-TEXT = re.compile(r"(?:^|\n)\s*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:\s*(?:\d+\t)?[\w-]+: .*\n)*?\s*(?:\d+\t)?description: ")  # how every skill's file starts, with or without line numbers
 COMMAND = re.compile(r"\s*[/$]flow[:-]([\w-]+)")
 
 RULES = ("rules page: top", "rules page: principles")  # its two ends, which may come in two readings; both: the page is in the chat
@@ -33,12 +33,9 @@ def now(root, chat, session):
     return {"task": t["id"], "n": t["done"] + 1, "name": m.group(2), "skill": m.group(1) or ""}
 
 
-def _texts(x):
-    if isinstance(x, str):
-        yield x
-    elif isinstance(x, (dict, list)):
-        for y in x.values() if isinstance(x, dict) else x:
-            yield from _texts(y)
+def waiting(root, chat, session):
+    """The task whose plan this chat wrote and that still waits for his yes: its id, or ""."""
+    return next((t["id"] for t in flowfiles.tasks(root) if t["state"] == "awaiting-approval" and chat and ais.chat_of(t["chat"], session) == chat), "")
 
 
 def given(event):
@@ -51,18 +48,17 @@ def given(event):
         return [name[5:]] if name.startswith("flow:") else []
     said = COMMAND.match(str(event.get("prompt") or ""))
     got = event.get("tool_response")
-    texts = [] if isinstance(got, dict) and got.get("persistedOutputPath") else list(_texts(got))  # too long for Claude Code: the AI was shown only its start
-    return [n for t in texts for n in TEXT.findall(t)] + ([said.group(1)] if said else []) + _rules(texts)
+    return skills_in(got) + ([said.group(1)] if said else []) + _rules(texts(got))
 
 
-def _rules(texts):
+def _rules(parts):
     """Which ends of the rules page these texts hold: its first line, and every row of its table of principles."""
-    texts = [t for t in texts if "**" in t]
-    if not texts:  # nearly every call: the page is not even read
+    parts = [t for t in parts if "**" in t]
+    if not parts:  # nearly every call: the page is not even read
         return []
     page = (flowtexts.plugin() / "RULES.md").read_text(encoding="utf-8")
     ends = (page.split("\n", 1)[0], [m[0] for m in flowtexts.ROW.finditer(page)])
-    return [mark for mark, there in zip(RULES, (any(ends[0] in t for t in texts), any(all(r in t for r in ends[1]) for t in texts))) if there]
+    return [mark for mark, there in zip(RULES, (any(ends[0] in t for t in parts), any(all(r in t for r in ends[1]) for t in parts))) if there]
 
 
 def opened(chat, new=()):

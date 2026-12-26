@@ -27,6 +27,8 @@ Once the owner says yes, the owner should not have to watch. Two things go wrong
 
 **A web page on the owner's phone.** When the product is a web page, the board can open it on the owner's phone: project settings → Advanced → Web product takes the port it runs on, and the overview then shows "Open on phone" at an https address of its own (only the owner's own devices, or a browser signed in to the board, can open it). flow then opens that address once itself; when the product does not answer there, the owner can hand you the reason with one tap. For it to work the product must accept requests addressed to that name: a development server that checks the host (Vite's `server.allowedHosts`, Django's `ALLOWED_HOSTS`, Next.js `allowedDevOrigins`) must list it, or the page answers "blocked host". Set this when you build the web server, and tell the owner the port to enter.
 
+**A web page that is live the moment you change it** (a site people already use, served by this computer or by your own upload). Never change the live files first: make the change in a copy, serve the copy beside the live site on a port of its own (made-up data wherever the real data could be changed), and give the owner its address with "Open on phone" above; note the port that was set there and put it back afterwards. The owner tries it and says it may go public; only then change the live one and stop the copy. The same for a small change made with skill `quick`.
+
 ## Engineering principles
 <!-- principles --> The 12 engineering principles: the rules page (`~/.flow3/plugin/RULES.md`), section "Engineering principles".
 

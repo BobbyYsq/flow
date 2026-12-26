@@ -25,6 +25,33 @@ import sys
 import time
 from pathlib import Path
 
+from msg import msg
+
+
+SKILLS = Path(__file__).resolve().parents[2] / "skills"  # flow's own, one folder each
+SKILL_TEXT = re.compile(r"^[ \t]*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:[ \t]*(?:\d+\t)?[\w-]+: .*\n)*?[ \t]*(?:\d+\t)?description: ", re.M)  # how every skill's file starts, with or without line numbers
+
+
+def texts(got):
+    """Every text in what a tool gave back. None when it was too long for Claude Code: the AI was shown only its start."""
+    if isinstance(got, str):
+        return [] if got.startswith("<persisted-output>") else [got]
+    if isinstance(got, dict) and got.get("persistedOutputPath"):
+        return []
+    return [t for x in (got.values() if isinstance(got, dict) else got if isinstance(got, list) else ()) for t in texts(x)]
+
+
+def skills_in(got):
+    """The flow skills whose text a tool gave the AI: opened, however it was read. The one answer to that, for the
+    reminder of a step's skill (steps.py) and for what he sees the AI do (opened)."""
+    return [n for t in texts(got) if "description: " in t for n in SKILL_TEXT.findall(t) if (SKILLS / n).is_dir()]
+
+
+def opened(got):
+    """The same as steps he reads (see "do"): a skill read as a file looks like one opened with the skill command
+    (2026-12-26: he saw quick opened, and not that the AI had gone on to plan, which it had read with cat)."""
+    return [{"do": msg("使用技能：{t}", t="flow:" + n)} for n in dict.fromkeys(skills_in(got))]
+
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")  # what a model name may be: it goes onto a command line
 

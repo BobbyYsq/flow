@@ -1,6 +1,6 @@
 /* the chat page: his words, the AI's, what it is doing now */
 import {esc, pending, S} from "./core.js";
-import {effortName, said, tr, withName} from "./words.js";
+import {effortName, orig, said, tr, withName} from "./words.js";
 import {copyFailed, copyText} from "./bits.js";
 import {md} from "./md.js";
 import {outputTiles} from "./files.js";
@@ -20,6 +20,8 @@ export const TURNS=[];
 const COPY_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 /* how long it has been at it, so a long wait does not look like a standstill */
 export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
+/* above the box, while a plan waits for his yes: he once took a plan for work already done (2026-12-26); some steps done already: a plan written anew on the way */
+const asks=()=>(S.proj.tasks||[]).filter(t=>t.state==="awaiting-approval").map(t=>`<button class="asks" data-task="${esc(t.id)}"><b>${t.done?tr("方案改了，等你看"):tr("方案等你看，还没动手")}</b><span>${orig(t)}${esc(t.title)}</span><i class="chev">›</i></button>`).join("");
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
@@ -55,7 +57,7 @@ export function chatView(){
   if(S.queue.length)h+=`<div class="queue">`+S.queue.map((q,i)=>`${q.text?`<div class="msg him">${esc(q.text)}</div>`:""}${q.files?.length?`<div class="msg him-files">${tiles(q.files.map(f=>({f})))}</div>`:""}<div class="qline"><span>${why}</span><button data-unq="${esc(q.id)}">${tr("撤回")}</button></div>`).join("")+
     (S.running||W.waits==="asks"?`<button class="qnow" data-act="now">${tr("停下，先听这句")}</button>`:S.open&&W.waits?`<div class="msg note">${tr("不想等：点「撤回」，再在这里重新发，它会先问你要不要停掉占着它的事。")}</div>`:"")+`</div>`;
   h+=`</div><div class="tobottom"><button data-act="bottom" aria-label="${tr("回到最底部")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div><div class="slash" id="slash" hidden></div>
-  <div class="composer"><div class="box"><div id="catts">${attsHTML()}</div><div id="cchip">${chipHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
+  <div class="composer">${asks()}<div class="box"><div id="catts">${attsHTML()}</div><div id="cchip">${chipHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
   <div class="acts"><button class="plus" data-act="plus" aria-label="${tr("添加照片或文件")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>${chatP?"":`<button class="plus${S.slashAll?" on":""}" data-act="slash" aria-label="${tr("技能")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 4 9 20"/></svg></button>`}<span class="grow">${status({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),quota:q&&{i:qi,pct:used,low:low(used)},L:S.proj.length,health:chatP?null:hring()})}</span>
   ${S.running?`<button class="send stop" data-act="stop" aria-label="${tr("停下")}"><svg width="12" height="12" viewBox="0 0 14 14"><rect width="14" height="14" rx="2" fill="#fff"/></svg></button>`:""}
   <button class="send" data-act="send" aria-label="${S.running?((S.with||{}).interject?tr("插话"):tr("排队发送")):tr("发送")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></div></div>`;

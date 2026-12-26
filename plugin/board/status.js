@@ -9,7 +9,7 @@ import {parts, ring} from "./bits.js";
 
 /* a tap here opens a page over the chat: typing ends, or the phone's keyboard would cover it (the row's buttons do not
    take the focus by themselves, compose.js) */
-document.addEventListener("click",e=>{if(e.target.closest(".st-who,.st-ring"))$("#say")?.blur()},true);
+document.addEventListener("click",e=>{if(e.target.closest(".st-who,.st-ring,.asks"))$("#say")?.blur()},true);
 
 /* a ring with its number inside (no room beside it on a phone), the whole of it said to who cannot see it */
 const button=(act,share,what,warn)=>{const n=share==null?null:Math.round(share),says=[n==null?what:tr("{a}：{b}",{a:what,b:tr("用了 {p}%",{p:n})}),warn].filter(Boolean).join(" · ");
