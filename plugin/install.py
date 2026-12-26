@@ -33,6 +33,7 @@ import projectlist  # noqa: E402
 import shortcut  # noqa: E402
 import remote  # noqa: E402
 import signin  # noqa: E402
+import store  # noqa: E402
 import uninstall  # noqa: E402
 import update  # noqa: E402
 import words  # noqa: E402
@@ -54,7 +55,7 @@ def copy_plugin():
         if DEST.exists():  # the version before is kept there: what a keeper goes back to (flowhome.OLD: never leave this out)
             if flowhome.OLD.exists():
                 shutil.rmtree(flowhome.OLD)
-            DEST.rename(flowhome.OLD)
+            store.patient(lambda: DEST.rename(flowhome.OLD), 10)
         shutil.copytree(SRC, DEST, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         update.installed_from(SRC)
 
