@@ -8,8 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        os: [macos-15, ubuntu-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env: {FLOW_SOURCE: "http://127.0.0.1:8000"}
@@ -86,9 +85,7 @@ jobs:
           $bash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
           & $bash -lc 'command -v python3 && cd ~/code/first && python3 ~/.flow3/plugin/scripts/chats.py list .'
           if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory C:\handle | Out-Null; Invoke-WebRequest https://live.sysinternals.com/handle64.exe -OutFile C:\handle\handle64.exe -UseBasicParsing
           python3 .github\workflows\update_walk.py ..\pack
-          exit $LASTEXITCODE
           if ($LASTEXITCODE) { exit 1 }
           python3 .github\workflows\ai_setup.py
           if ($LASTEXITCODE) { exit 1 }

@@ -102,8 +102,9 @@ def by_itself(version):
 
 
 def in_use(times=5):
-    """The same version put in again and again while his page is open and asks for things all the time: a system that does not
-    let go of a folder with a file open in it (Windows) must not keep the new version out."""
+    """The same version put in again and again while his page is open and asks for things all the time, and some program has a
+    file of flow's open for a second at a time: Windows does not let a folder be renamed meanwhile (seen by itself 3 times in
+    256, for half a second, 2026-12-26), and that must not keep the new version out."""
     going, asked = True, [0]
 
     def page():
@@ -114,8 +115,17 @@ def in_use(times=5):
                     asked[0] += 1
                 except (OSError, ValueError):
                     time.sleep(0.05)  # the board is away for a moment
+
+    def holder():
+        while going:
+            try:
+                with open(HOME / "plugin" / "scripts" / "store.py", "rb"):
+                    time.sleep(1)
+            except OSError:
+                pass  # being put in just now
+            time.sleep(0.3)
     publish("99.0.1")
-    readers = [threading.Thread(target=page, daemon=True) for _ in range(4)]
+    readers = [threading.Thread(target=f, daemon=True) for f in (page, page, page, page, holder)]
     for t in readers:
         t.start()
     out = []
@@ -127,17 +137,7 @@ def in_use(times=5):
     going = False
     for t in readers:
         t.join(20)
-    ok(f"put in {times} times while his page is in use", asked[0] > 20 and all("updated:" in s for s in out), (asked, out))
-
-
-def diag():
-    one = "99.0.1\n" + "0" * 64 + "\n"
-    for i in range(12):
-        v = f"99.{10 + i}.0"
-        publish(v, latest=one + "next {v} {mark} 100\n")
-        print("DIAG", v, by_itself(v), flush=True)
-        publish("99.0.1", latest="{v}\n{mark}\nback " + v + "\n")
-        print("DIAG back", by_itself("99.0.1"), flush=True)
+    ok(f"put in {times} times while flow is in use", asked[0] > 20 and all("updated:" in s for s in out), (asked, out))
 
 
 def shared():
@@ -188,10 +188,9 @@ def main():
         (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
         now = press()
         ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
+        in_use()
         shared()
-        diag()
     finally:
-        print("DIAGFILE\n" + (Path.home() / "diag.txt").read_text(encoding="utf-8"), flush=True)
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
     tell.done()
 
