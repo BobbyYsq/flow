@@ -162,7 +162,10 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.authed()
         if not auth:
             return self.not_in(url)
-        extra = {"Set-Cookie": f"flow3={token()}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"} if auth == "new" else None
+        # a device is remembered for a year from the last time it opened the page, so one in use never scans again. Only one that
+        # brought the token itself: who comes in by the public door (login.py) is "ok" too, and is never handed it
+        knows = auth == "new" or f"flow3={token()}" in (self.headers.get("Cookie") or "")
+        extra = {"Set-Cookie": f"flow3={token()}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"} if knows else None
         q = parse_qs(url.query)
         pid = q.get("p", [""])[0]
         # one page per project: /p/<project> is the same page; the page reads the project from its address

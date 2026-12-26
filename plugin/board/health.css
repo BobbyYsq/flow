@@ -2,7 +2,7 @@
 /* health page: the verdict card, the four lines, the principle tiles (colour and word, never colour alone) */
 .hintro{display:block;margin:8px 20px 10px;font-size:15px;text-align:left}
 .hverdict{padding:16px}.hv-t{font-size:24px;font-weight:700;letter-spacing:-.3px;background:none!important}
-.hv-t.hc-bad{color:var(--red)}.hv-t.hc-warn{color:var(--orange)}.hv-t.hc-ok{color:var(--green)}
+.hv-t.hc-bad{color:var(--red)}.hv-t.hc-warn{color:var(--orange)}.hv-t.hc-ok{color:var(--green)}.hv-t.hc-none{color:var(--sub)}
 .hv-do{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px}
 .hdo{display:block;width:100%;text-align:left;font-size:15px;font-weight:600;color:var(--blue);background:var(--fill);border-radius:10px;padding:10px 12px}
 .hv-l{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:14px 0 6px;font-weight:600}.hv-l b{white-space:nowrap}
@@ -14,7 +14,15 @@
 @media (min-width:700px){.pgrid{grid-template-columns:repeat(3,1fr)}}
 .ptile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:var(--card);border-radius:12px;padding:12px;text-align:left;min-height:96px;transition:background-color .25s}
 .ptile:active{background:var(--press)}.pn{font-size:13px;color:var(--sub);font-weight:600}.pname{font-size:15px;font-weight:600;line-height:1.3;flex:1}
-.pfoot{display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px}.pby{font-size:12px;color:var(--sub)}
+.pfoot{display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px}.pby{font-size:12px;color:var(--sub);flex:none;white-space:nowrap}
 .hc{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap}
 .hc-ok{background:rgba(52,199,89,.16);color:var(--green)}.hc-warn{background:rgba(255,149,0,.16);color:var(--orange)}
 .hc-bad{background:rgba(255,59,48,.14);color:var(--red)}.hc-none{background:var(--fill);color:var(--sub)}
+/* 「健康」 of one module or class: the four lines, the label small above what it says, so nothing is squeezed on a phone */
+.hb{margin-top:8px}.hb.many{border-left:3px solid var(--fill);padding-left:10px;margin-top:12px}.hb-n{font-size:13px;font-weight:600;margin-bottom:4px}
+.hb-k{font-size:13px;color:var(--sub);margin-top:6px}.hb-v{overflow-wrap:anywhere}.hb-v .links{margin-top:3px}
+.htag{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--fill)}
+.hmore{margin-top:10px;font-size:14px}.hmore summary{color:var(--blue);min-height:32px;display:flex;align-items:center;cursor:pointer}
+.hcs{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.pfoot .hcs{justify-content:flex-start}
+/* the small panel of the health ring: four numbers beside each other */
+.hpanel{margin-bottom:0}.hcells{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:14px;text-align:center}.hcells b{display:flex;align-items:center;justify-content:center;gap:5px;font-size:20px}.hcells span{font-size:12px;color:var(--sub);line-height:1.25;display:block;margin-top:2px}

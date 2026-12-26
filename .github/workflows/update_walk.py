@@ -8,6 +8,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -100,6 +101,45 @@ def by_itself(version):
     return back([]) and api()["version"] == version
 
 
+def in_use(times=5):
+    """The same version put in again and again while his page is open and asks for things all the time, and some program has a
+    file of flow's open for a second at a time: Windows does not let a folder be renamed meanwhile (seen by itself 3 times in
+    256, for half a second, 2026-12-26), and that must not keep the new version out."""
+    going, asked = True, [0]
+
+    def page():
+        while going:
+            for path in ("/", "/api/update", "/api/projects"):
+                try:
+                    ask(path)
+                    asked[0] += 1
+                except (OSError, ValueError):
+                    time.sleep(0.05)  # the board is away for a moment
+
+    def holder():
+        while going:
+            try:
+                with open(HOME / "plugin" / "scripts" / "store.py", "rb"):
+                    time.sleep(1)
+            except OSError:
+                pass  # being put in just now
+            time.sleep(0.3)
+    publish("99.0.1")
+    readers = [threading.Thread(target=f, daemon=True) for f in (page, page, page, page, holder)]
+    for t in readers:
+        t.start()
+    out = []
+    for _ in range(times):
+        r = subprocess.run([sys.executable, str(HOME / "plugin" / "scripts" / "keeper.py"), "again"], cwd=Path.home(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+        said = (r.stdout + r.stderr).strip()[-300:]
+        out.append(said if "updated:" in said else said + "\n" + (HOME / "install.log").read_text(encoding="utf-8", errors="replace")[-700:])
+        back([])
+    going = False
+    for t in readers:
+        t.join(20)
+    ok(f"put in {times} times while flow is in use", asked[0] > 20 and all("updated:" in s for s in out), (asked, out))
+
+
 def shared():
     """A version for some computers only, stopped, and taken back, with and without the settings."""
     one = "99.0.1\n" + "0" * 64 + "\n"
@@ -148,6 +188,7 @@ def main():
         (PACK / "latest").write_text("99.0.3\n" + "0" * 64 + "\n")
         now = press()
         ok("a package that is not the one named is not used", now["version"] == "99.0.1", now)
+        in_use()
         shared()
     finally:
         print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")

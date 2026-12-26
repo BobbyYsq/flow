@@ -7,6 +7,7 @@ what the files hold.
   write(path, text)           the same for a file that is words, not JSON
   remove(path)                the file and its copy gone
   alone(path)                 hold this lock while several files are written from others
+  patient(do)                 do this, again for a moment while Windows refuses it
 
 A file is never half written: the new one is complete on the disk before it takes the old one's place. Beside it stays
 a second copy of the same (<name>.last), read when the file itself cannot be. When neither can be read: Broken, and
@@ -35,9 +36,10 @@ class Broken(OSError):
         self.path = Path(path)
 
 
-def _patient(do):
-    """Windows refuses a file for a moment while another program has it open."""
-    for left in range(40, -1, -1):
+def patient(do, wait=2):
+    """Windows refuses a file for a moment while another program has it open, and to rename a folder while one has a file in it
+    open. wait: the seconds after which it is refused for good."""
+    for left in range(wait * 20, -1, -1):
         try:
             return do()
         except PermissionError:
@@ -48,7 +50,7 @@ def _patient(do):
 
 def _parse(path, default):
     """What one file holds. FileNotFoundError: there is none; another OSError or ValueError: it cannot be read."""
-    raw = _patient(Path(path).read_bytes)
+    raw = patient(Path(path).read_bytes)
     try:
         text = raw.decode("utf-8-sig")
     except ValueError:
@@ -92,7 +94,7 @@ def write(path, text):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        _patient(lambda: os.replace(new, path))
+        patient(lambda: os.replace(new, path))
     finally:
         new.unlink(missing_ok=True)
 

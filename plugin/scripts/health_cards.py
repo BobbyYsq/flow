@@ -196,7 +196,7 @@ def fingerprint(root, card, files):
     """A module as it is now: the words of its card, but what is said of its health, and the content of its files, but
     flow's records. A class is its definition: the words of its card, the rules of every class above it, and which files are of
     it; what is in such a file is its module's, and whoever looks at a module holds it against its classes too."""
-    words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:"))]
+    words = [x for x in card.read_text(encoding="utf-8").splitlines() if not x.startswith(("judged:", "fits:", "gap:", "harm:"))]
     if key(card).startswith(CLASS):
         for up in above(card):
             words += [up.stem, field(up, "is"), field(up, "rules")]
@@ -217,16 +217,29 @@ SEAL = re.compile(r"\n<!-- flow ([0-9a-f]{12}) (.*) -->\s*$")  # a report's last
 
 def verdicts(answer, mids):
     """What a checker's answer says of each id asked: {id: (fits | not | unsure, "2, 4", why, how many
-    faults it lists; None: not counted)}. fits: it called none heavy; not: at least one. Read from its RESULT lines alone; no line, or two that differ, is unsure."""
+    faults it lists; None: not counted, how the heavy ones end: harms(), [] when it did not say)}. fits: it called none heavy; not: at least one. Read from its RESULT lines alone; no line, or two that differ, is unsure."""
     out = {}
     for mid in mids:
         rows = set()
         for m in SAID.finditer(answer):
             _, word, heavy, others, broken, why = m.groups()
             if m.group(1) == mid:
-                rows.add((word or ("not" if int(heavy) else "fits"), ", ".join(re.findall(r"\d+", broken)), why.strip().strip("*`").strip(), None if word else int(heavy) + int(others)))
-        out[mid] = rows.pop() if len(rows) == 1 else ("unsure", "", "", None)
+                first, cut, rest = why.partition("|")  # reports from before 2026-12-26 have no field for how it ends
+                end = harms(first) if cut else None
+                why = why if end is None else rest
+                rows.add((word or ("not" if int(heavy) else "fits"), ", ".join(re.findall(r"\d+", broken)), why.strip().strip("*`").strip(), None if word else int(heavy) + int(others), tuple(end or ())))
+        out[mid] = rows.pop() if len(rows) == 1 else ("unsure", "", "", None, ())
     return out
+
+
+HARMS = ("lost", "money", "leak", "locked", "guard", "silent")  # the six ways a heavy fault ends (health_look.WEIGHTS says each in words); the page has a word for each (HARM in board/health.js)
+
+
+def harms(text):
+    """The ends of a fault as a card's `harm:`, a line of proven.md or a checker writes them, comma-separated: [one of HARMS…];
+    "-" is none; None: something else stands there."""
+    said = [w for w in re.split(r"[\s,，、]+", re.sub(r"[(（][^)）]*[)）]", "", text).strip().strip("*`").lower()) if w and w != "-"]  # not shown to him
+    return None if any(w not in HARMS for w in said) or not text.strip() else sorted(set(said), key=HARMS.index)
 
 
 def sealed(words, now):
@@ -273,8 +286,8 @@ OPEN, REPAIRED, IF_CHANGED, FIXED, NOT_SEEN = "open", "repaired", "if-changed", 
 
 def proven(root):
     """The faults somebody really brought about, step by step (PROVEN, one line each: `PROVEN | <module or class:class> |
-    open, repaired, if-changed, fixed or not-seen | <what happens, one sentence> | <the file with the steps and what they showed>`):
-    ({id: [{state, what, proof}]}, [lines that do not count, and why]). A line without its file proves nothing: it makes nothing
+    open, repaired, if-changed, fixed or not-seen | <principles it breaks, or -> | <how it ends: HARMS, or -> | <what happens, one sentence> | <the file with the steps and what they showed>`):
+    ({id: [{state, principles, harm, what, proof}]}, [lines that do not count, and why]). principles: None when the line does not say (lines from before 2026-12-26 lack the two fields; they count all the same). A line without its file proves nothing: it makes nothing
     red, and a fault said to be fixed without one is still open."""
     out, bad = {}, []
     p, cards = Path(root) / PROVEN, all_cards(root)
@@ -282,10 +295,13 @@ def proven(root):
         if not line.startswith("PROVEN"):
             continue
         x = [w.strip().strip("`") for w in line.split("|")]
-        if len(x) != 5 or x[2] not in (OPEN, REPAIRED, IF_CHANGED, FIXED, NOT_SEEN):
-            bad.append(f"not of the form PROVEN | id | state | what | file: {line[:80]}")
-            continue
-        _, i, state, what, proof = x
+        nums, end = ([int(n) for n in re.findall(r"\d+", x[3])], harms(x[4])) if len(x) == 7 else (None, [])
+        if len(x) not in (5, 7) or x[2] not in (OPEN, REPAIRED, IF_CHANGED, FIXED, NOT_SEEN) or end is None:
+            bad.append(f"not of the form PROVEN | id | state | principles | harm | what | file: {line[:80]}")
+            if len(x) not in (5, 7) or x[2] not in (OPEN, REPAIRED):  # a wrong word for how it ends takes no red away
+                continue
+            end = []
+        i, state, what, proof = x[1], x[2], x[-2], x[-1]
         if i not in cards:
             bad.append(f"no card of a module or class named {i}")
             continue
@@ -294,31 +310,31 @@ def proven(root):
             if state not in (FIXED, REPAIRED):
                 continue
             state = OPEN
-        out.setdefault(i, []).append({"state": state, "what": what, "proof": proof})
+        out.setdefault(i, []).append({"state": state, "principles": nums, "harm": end, "what": what, "proof": proof})
     return out, bad
 
 
-def copy_verdict(card, says, gap):
-    """Copy a checker's verdict onto the card (`fits`, `gap`). A look puts a fault on the card and never takes one off: one
+def copy_verdict(card, says, gap, harm=()):
+    """Copy a checker's verdict onto the card (`fits`, `gap`, `harm`). A look puts a fault on the card and never takes one off: one
     look sees a part of what is there, so "none heavy this time" is no proof that a known fault went; who repaired it
     takes it off. What the board shows of the look itself is read from the report."""
     if says == "fits" and verdict(field(card, "fits")):
         return
     was = card.read_text(encoding="utf-8").splitlines()
-    lines = [x for x in was if not x.startswith(("judged:", "fits:", "gap:"))]
+    lines = [x for x in was if not x.startswith(("judged:", "fits:", "gap:", "harm:"))]
     at = next((i for i, x in enumerate(was) if x.startswith(("judged:", "fits:", "gap:", "state:"))), len(lines))  # where they stood
-    lines[at:at] = [f"fits: {'yes' if says == 'fits' else 'no'}", f"gap: {gap}"]
+    lines[at:at] = [f"fits: {'yes' if says == 'fits' else 'no'}", f"gap: {gap}", f"harm: {', '.join(harm) or '-'}"]
     card.write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def gap_of(says, broken, why, _=None):
+def gap_of(says, broken, why, *_):
     """A verdict as a card's `gap` holds it: the numbers of the principles first, as broken_principles reads them."""
     return "-" if says == "fits" else (f"{broken}：{why}" if broken else why) or "-"  # not shown to him
 
 
 def judged(root, card, files, kept):
     """What the checker that did not build this module or class last said of it (kept: reports()): {"by", "day", "report",
-    "whole", "holds", "says", "gap", "listed" (how many faults, None: not counted)}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
+    "whole", "holds", "says", "gap", "harm", "listed" (how many faults, None: not counted)}, or None when none has decided, or the last one was unsure where an older one said yes. holds: the report is whole, and is about the module as it is now."""
     i = key(card)
     seen = [r for r in kept if i in r["says"]]
     x = next((r for r in seen if r["says"][i][0] != "unsure"), None)
@@ -326,7 +342,7 @@ def judged(root, card, files, kept):
         return None
     says = x["says"][i][0]
     return {"by": x["by"], "day": x["day"], "report": x["report"], "whole": x["whole"], "says": says,
-            "gap": gap_of(*x["says"][i]), "listed": x["says"][i][3],
+            "gap": gap_of(*x["says"][i]), "harm": list(x["says"][i][4]), "listed": x["says"][i][3],
             "holds": x["whole"] and x["prints"][i] == fingerprint(root, card, files)}
 
 
@@ -376,13 +392,13 @@ def uses_of(card):
 
 
 def faults(root):
-    """What makes a module or class red, for its colour (health.label) and the first sentence (health_verdict) alike: ({id: [{what, proof, state}]},
-    [cards that cannot be read]): its lines that are open or repaired and not proven gone (proven), else its card marked `state: broken` (what: "")."""
-    out, unread = {i: [{"what": p["what"], "proof": p["proof"], "state": p["state"]} for p in ps if p["state"] in (OPEN, REPAIRED)] for i, ps in proven(root)[0].items()}, []
+    """What makes a module or class red, for its colour (health.label) and the first sentence (health_verdict) alike: ({id: [its lines of
+    proven() that are open or repaired]}, [cards that cannot be read]). A card marked `state: broken` is a plain bug some task is at: his decision 37
+    keeps those out of health; the map, the module's page and the task show it."""
+    out, unread = {i: [p for p in ps if p["state"] in (OPEN, REPAIRED)] for i, ps in proven(root)[0].items()}, []
     for i, card in all_cards(root).items():
         try:
-            if not out.get(i) and field(card, "state").startswith("broken"):
-                out[i] = [{"what": "", "proof": "", "state": OPEN}]
+            field(card, "state")
         except (OSError, ValueError):
             unread.append(card.relative_to(root).as_posix())
     return {i: ps for i, ps in out.items() if ps}, unread

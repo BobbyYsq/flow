@@ -1,7 +1,7 @@
 /* how much of each AI's quota is used: the rings and the page behind one */
 import {api, esc, S} from "./core.js";
 import {ago, said, tr} from "./words.js";
-import {ring} from "./bits.js";
+import {dial, ring} from "./bits.js";
 import {render} from "./data.js";
 import {sheet} from "./sheet.js";
 
@@ -17,9 +17,10 @@ export function ringOf(u,i){const [w,name]=tightest(u);const p=w?.used;
 export function quotaStrip(){const U=S.usage;if(!U)return "";return `<div class="quota">`+U.map(ringOf).join("")+`</div>`}
 /* what a daily limit does, in the one sentence every page says it with */
 export const capRule=()=>tr("到了每天上限就不再开始新的一轮，第二天恢复；正在做的那一轮会做完，所以可能超过上限，超多少要看那一轮做了多少。花了多少钱以这家网站上的账单为准。");
-export function openQuota(i){const u=S.usage[i];
+/* from: the ring he tapped */
+export function openQuota(i,from){const u=S.usage[i];
   const when=t=>t?new Date((typeof t==="number"?t*1000:Date.parse(t))).toLocaleString([], {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
-  const row=(name,w)=>w?`<div class="row"><div class="main"><div class="t">${tr("{a}：{b}",{a:name,b:tr("用了 {p}%",{p:Math.round(w.used)})})}</div>${w.resets_at?`<div class="s">${tr("{t} 恢复",{t:when(w.resets_at)})}</div>`:""}</div></div>`:"";
-  sheet(u.name,`<div class="group">`+(u.today?`<div class="row"><div class="main"><div class="t">${tr("今天用了 {u} 字，上限 {c}",{u:u.today.tokens,c:u.today.cap||tr("没设")})}</div><div class="s">${capRule()}</div></div></div><button class="btn plain" data-cap="${esc(u.ai.slice(4))}">${tr("改上限")}</button>`:
-    row(tr("5 小时"),u.five_hour)+row(tr("一周"),u.seven_day)+row(tr("用得最多的一项"),u.limit))+`</div>`+(u.today?"":`<div class="explain">${tr("圈上显示用得最多的那一格。")}</div>`)+(u.note?`<div class="explain">${esc(said(u.note))}</div>`:"")+(u.at?`<div class="explain">${tr("数字是 {t} 读到的。",{t:ago(u.at)})}</div>`:""))}
+  const row=(name,w)=>w?dial(w.used,colour(w.used),name,w.resets_at?tr("{t} 恢复",{t:when(w.resets_at)}):""):"";
+  sheet(u.name,`<div class="group">`+(u.today?dial(u.today.used,colour(u.today.used),tr("今天"),tr("今天用了 {u} 字，上限 {c}",{u:u.today.tokens,c:u.today.cap||tr("没设")}))+`<button class="row more" data-cap="${esc(u.ai.slice(4))}">${tr("改上限")}</button>`:
+    row(tr("5 小时"),u.five_hour)+row(tr("一周"),u.seven_day)+row(tr("用得最多的一项"),u.limit))+`</div>`+(u.today?`<div class="explain">${capRule()}</div>`:"")+(u.note?`<div class="explain">${esc(said(u.note))}</div>`:"")+(u.at?`<div class="explain">${tr("数字是 {t} 读到的。",{t:ago(u.at)})}</div>`:""),null,{small:from})}
 export async function loadUsage(){try{const {rows,line}=await api("/api/usage");S.quotaLine=line;if(JSON.stringify(rows)!==JSON.stringify(S.usage)){S.usage=rows;render()}}catch(e){}}

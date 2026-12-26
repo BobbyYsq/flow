@@ -1,14 +1,21 @@
 /* sheets, documents in words, chips, filters, fields and buttons (one of the files index.html links in this order: a later one wins) */
 /* sheets: a stack of pages, like a navigation stack inside an iOS sheet */
-.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;opacity:0;transition:opacity .4s var(--ease)}
-.sheet-bg.show{opacity:1}
-.sheet{position:fixed;left:0;right:0;bottom:0;top:calc(var(--safe-t) + 12px);background:var(--bg);border-radius:12px 12px 0 0;z-index:21;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .5s var(--ease);max-width:760px;margin:0 auto;overflow:hidden}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;opacity:0;transition:opacity .4s var(--ease),background-color .3s}.sheet-bg.light{background:rgba(0,0,0,.2)}
+.sheet-bg.show{opacity:1}.sheet-bg:not(.show),.sheet:not(.show){pointer-events:none}  /* on its way out it takes no tap */
+.sheet{position:fixed;left:0;right:0;bottom:0;top:calc(var(--safe-t) + 12px);background:var(--bg);border-radius:12px 12px 0 0;z-index:21;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .55s var(--settle);max-width:760px;margin:0 auto;overflow:hidden}
 .sheet.show{transform:none}
+/* the same sheet, small: as high as what is in it, beside the button it grows out of (sheet.js place) */
+.sheet.small{right:auto;top:auto;bottom:auto;margin:0;max-width:none;border-radius:20px;opacity:0;transform:scale(.12);transition:transform .32s var(--ease),opacity .2s .06s}
+.sheet.small.show{opacity:1;transform:none;transition:transform .6s var(--spring),opacity .16s}
+.sheet.small .spages{flex:0 1 auto;display:flex;flex-direction:column}.sheet.small .spage{position:relative;inset:auto;flex:0 1 auto;min-height:0}
+.sheet.small .scroll{flex:0 1 auto}.spage.sm .pad{padding:0 0 14px}
+.phead{flex:none;padding:18px 20px 8px}.phead h1{margin:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead [data-close]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}  /* no 「完成」 to see: there for who hears the page */
 html{touch-action:manipulation}  /* no double-tap zoom: iOS ignores user-scalable=no */
 .sheet .grab{position:absolute;top:0;left:0;right:0;height:22px;z-index:3;touch-action:none}
 .sheet .grab::after{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--fill);margin:6px auto 0}
 .spages{position:relative;flex:1;min-height:0}
-.spage{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);transition:transform .45s var(--ease),filter .45s var(--ease);will-change:transform}
+.spage{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);transition:transform .5s var(--settle),filter .5s var(--settle),opacity .2s;will-change:transform}
 .spage+.spage{box-shadow:-6px 0 24px rgba(0,0,0,.14)}
 .spage.behind{transform:translateX(-30%);filter:brightness(.92)}
 .sheet .nav{padding-top:14px;background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom-color:var(--line)}

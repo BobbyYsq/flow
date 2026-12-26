@@ -35,7 +35,7 @@ export function foldClass(id){const o=S.cfold.open;o.has(id)?o.delete(id):o.add(
 export function foldClasses(shut){S.cfold.open=new Set(shut?[]:(S.proj.classes||[]).map(c=>c.id));render()}
 function classesView(){
   const C=S.proj.classes;
-  let h=`<div class="explain">${tr("项目里最基本的几种「东西」（母类），以及从它们派生出来的东西：点 ▸ 展开它的子类，左边的竖线连着同一个母类。派生的东西保留母类的全部规矩，只能再加，不能删。「抽象」的类只是一份定义，自己不装东西，下面至少派生一个具体的；「具体」的类下面是项目里真有的东西。蓝色的 ↔ 是另一种关系：不是「是一种」，而是「由谁来当」「用到谁」。右边的标签和「健康」页一样：要先修、有隐患、改过待复查、从没查过、没发现隐患；点开看差在哪（改要你批）。")}</div>`;
+  let h=`<div class="explain">${tr("项目里最基本的几种「东西」（母类），以及从它们派生出来的东西：点 ▸ 展开它的子类，左边的竖线连着同一个母类。派生的东西保留母类的全部规矩，只能再加，不能删。「抽象」的类只是一份定义，自己不装东西，下面至少派生一个具体的；「具体」的类下面是项目里真有的东西。蓝色的 ↔ 是另一种关系：不是「是一种」，而是「由谁来当」「用到谁」。右边的标签和「健康」页一样：要先修、不急着修、改过待复查、从没查过、没发现问题；点开看差在哪（改要你批）。")}</div>`;
   if(!C.length)return h+`<div class="empty">${tr("还没有类说明。到「对话」里说「整理一下模块和类」。")}</div>`;
   const kids={};C.forEach(c=>{const p=(c.parent||"-").trim();(kids[p&&p!=="-"&&C.some(x=>x.id===p)?p:"-"]??=[]).push(c)});
   const tasks=S.proj.tasks.filter(t=>OPEN(t)&&t.classes?.length);const f=S.sfilter?.task&&tasks.find(t=>t.id===S.sfilter.task);
@@ -53,4 +53,4 @@ function classesView(){
   /* the same task filter as the module map: the task's classes say how far it got, the others fade */
   h+=tasks.length?`<div class="filters"><button class="fchip${!f?" on":""}" data-sf="">${tr("全部")}</button>`+tasks.map(t=>`<button class="fchip${f?.id===t.id?" on":""}" data-sf="task:${esc(t.id)}">${tr("任务：{t}",{t:esc(t.title)})}</button>`).join("")+`</div>`:"";
   const tr2=tree("-",0);
-  return h+`<div class="legend">${TC?tr("这件任务要动 {n} 个类：{s}。别的类变淡。",{n:f.classes.length,s:Object.entries(f.classes.reduce((a,x)=>(a[x.st]=(a[x.st]||0)+1,a),{})).map(([k,v])=>tr(k)+" "+v).join("，")}):tr("母类 {a} 个，派生 {b} 个，要先修或有隐患的 {c} 个",{a:roots,b:C.length-roots,c:bad})+(S.proj.health?.now?` <button class="linkbtn" data-sv="health">${tr("看健康页")} ›</button>`:"")}</div>${parents.length?`<div class="legend"><button class="linkbtn" data-cfall="${all?"":"1"}">${all?tr("全部收起"):tr("全部展开")}</button></div>`:""}<div style="height:8px"></div><div class="group tree">${tr2}</div>`}
+  return h+`<div class="legend">${TC?tr("这件任务要动 {n} 个类：{s}。别的类变淡。",{n:f.classes.length,s:Object.entries(f.classes.reduce((a,x)=>(a[x.st]=(a[x.st]||0)+1,a),{})).map(([k,v])=>tr(k)+" "+v).join("，")}):tr("母类 {a} 个，派生 {b} 个，要先修或不急着修的 {c} 个",{a:roots,b:C.length-roots,c:bad})+(S.proj.health?.now?` <button class="linkbtn" data-sv="health">${tr("看健康页")} ›</button>`:"")}</div>${parents.length?`<div class="legend"><button class="linkbtn" data-cfall="${all?"":"1"}">${all?tr("全部收起"):tr("全部展开")}</button></div>`:""}<div style="height:8px"></div><div class="group tree">${tr2}</div>`}
