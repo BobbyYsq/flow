@@ -100,7 +100,7 @@ def language_line():
 def step_line(root, chat, event=None):
     """The rules page, while it is not in the chat; then the step this chat is on and the skill it belongs to: to be opened,
     or (its text is in the chat) only named. No task of this chat being built: skill plan before anything is changed, until
-    it was opened. event: what the AI's tool told the hook just now (steps.given); None: the board puts the card before an
+    it was opened. Then a plan of this chat that waits for his yes, beside a task being built too: he may say yes to it at any time. event: what the AI's tool told the hook just now (steps.given); None: the board puts the card before an
     AI's words, and flow may never see what that AI reads (Gemini; Codex until he trusts flow's hooks), so it is not told "not read yet"."""
     try:
         p = projectlist.project_at(root)
@@ -108,13 +108,11 @@ def step_line(root, chat, event=None):
         chat = ais.chat_of(chat, sess) or chat
         has = steps.opened(chat, steps.given(event or {}))
         s = steps.now(root, chat, sess)
-        asked = "" if s else steps.waiting(root, chat, sess)
+        asked = steps.waiting(root, chat, sess)
     except store.Broken as e:
         return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
     page = "" if set(steps.RULES) <= set(has) else word("规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
-    if asked:
-        return page + word("{task} 的方案还在等负责人批：没说好之前，别动手改。负责人说好了，就先打开技能 do，把文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)
-    return page + _step(s, has)
+    return page + "\n".join(x for x in (_step(s, has), asked and word("{task} 的方案还在等负责人批：没说好之前，别动手做它。负责人说好了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
 
 
 def _step(s, has):

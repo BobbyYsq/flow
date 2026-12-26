@@ -29,7 +29,7 @@ from msg import msg
 
 
 SKILLS = Path(__file__).resolve().parents[2] / "skills"  # flow's own, one folder each
-SKILL_TEXT = re.compile(r"(?:^|\n)\s*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:\s*(?:\d+\t)?[\w-]+: .*\n)*?\s*(?:\d+\t)?description: ")  # how every skill's file starts, with or without line numbers
+SKILL_TEXT = re.compile(r"^[ \t]*(?:\d+\t)?name: (?:flow-)?([\w-]+)\n(?:[ \t]*(?:\d+\t)?[\w-]+: .*\n)*?[ \t]*(?:\d+\t)?description: ", re.M)  # how every skill's file starts, with or without line numbers
 
 
 def texts(got):

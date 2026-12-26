@@ -1336,5 +1336,6 @@
  "用到 {n}% 时，flow 不再开始新的一轮，免得花钱。": "At {n}% flow starts no new turn, so it costs you nothing extra.",
  "这一家用完时 flow 拦不住：不想多花钱，就别在它的账号里打开超额付费。": "flow cannot stop this one when it runs out: to avoid extra cost, leave paid overage off in its account.",
  "方案等你看，还没动手": "Plan to review, nothing changed yet",
- "{task} 的方案还在等负责人批：没说好之前，别动手改。负责人说好了，就先打开技能 do，把文件头改成 in-progress（前面有任务在做就是 queued），再动手": "The plan of {task} still waits for the owner's yes: change nothing before it. Once the owner said yes, first open skill do and set the header to in-progress (queued when another task is being built), then begin"
+ "方案改了，等你看": "Changed plan to review",
+ "{task} 的方案还在等负责人批：没说好之前，别动手做它。负责人说好了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手": "The plan of {task} still waits for the owner's yes: do not begin it before that. Once the owner said yes, first open skill do and set its header to in-progress (queued when another task is being built), then begin"
 }

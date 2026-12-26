@@ -20,8 +20,8 @@ export const TURNS=[];
 const COPY_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 /* how long it has been at it, so a long wait does not look like a standstill */
 export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
-/* above the box, while a plan waits for his yes: he once took a plan for work already done (2026-12-26) */
-const asks=()=>(S.proj.tasks||[]).filter(t=>t.state==="awaiting-approval").map(t=>`<button class="asks" data-task="${esc(t.id)}"><b>${tr("方案等你看，还没动手")}</b><span>${orig(t)}${esc(t.title)}</span><i class="chev">›</i></button>`).join("");
+/* above the box, while a plan waits for his yes: he once took a plan for work already done (2026-12-26); some steps done already: a plan written anew on the way */
+const asks=()=>(S.proj.tasks||[]).filter(t=>t.state==="awaiting-approval").map(t=>`<button class="asks" data-task="${esc(t.id)}"><b>${t.done?tr("方案改了，等你看"):tr("方案等你看，还没动手")}</b><span>${orig(t)}${esc(t.title)}</span><i class="chev">›</i></button>`).join("");
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
