@@ -14,6 +14,7 @@ import {setGuide} from "./connect.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
 import {firstAI, openStart} from "./firstrun.js";
 import {answer, course, demo, goOf, HEALTH, openFeatures} from "./guide.js";
+import {openNotices} from "./notices.js";
 import {openHealth, openPrinciple, openPrinciples} from "./health.js";
 import {openBackup} from "./backup.js";
 import {openCap} from "./paid.js";
@@ -32,7 +33,7 @@ import {openNews, openUpdate, rulerBack, seenUpdate} from "./update.js";
 async function copyBox(el){if(!await copyText(el.parentNode.querySelector("pre").textContent))return copyFailed();
   el.textContent=tr("已复制");setTimeout(()=>{el.textContent=tr("复制")},1500)}
 const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:()=>{answer("phone","no");phoneLater()},accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:seenUpdate,news:openNews,fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
-  chatinfo:openChatInfo,now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples(),backup:()=>openBackup(),features:openFeatures,demo:()=>{if(!draft.get().trim())fillBox(demo())},courseend:()=>course(false),courseon:()=>course(true).then(()=>toast(tr("好。到一个项目的对话里，看输入框上方"))),
+  chatinfo:openChatInfo,notices:()=>openNotices(),asknotices:()=>openNotices(true),now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples(),backup:()=>openBackup(),features:openFeatures,demo:()=>{if(!draft.get().trim())fillBox(demo())},courseend:()=>course(false),courseon:()=>course(true).then(()=>toast(tr("好。到一个项目的对话里，看输入框上方"))),
   askhealth:async()=>{const h=HEALTH();if(!await ask(h.ask,h.ok))return;if(!WIDE.matches)await setTab("chat");return sayFor(h.text)}};
 /* a ring under the box he writes in: its small panel */
 const LOOKS={length:openLength,health:openHealth};

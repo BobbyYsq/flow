@@ -39,7 +39,8 @@ def flows(code):
 
 def his():
     """What he set, as the flow that is installed now reads it."""
-    return flows("import ais,language,store;print(sorted((e['id'],e['key'],e['daily_tokens']) for e in ais.paid_of(store.load(ais.KEYS))),language.language())"), [
+    return flows("import ais,language\nif hasattr(ais,'paid_of'):\n import store;rows=ais.paid_of(store.load(ais.KEYS))\nelse:rows=ais.paid()  # 3.27 and before\n"
+                 "print(sorted((e['id'],e['key'],e['daily_tokens']) for e in rows),language.language())"), [
         p["name"] for p in json.loads(tell.ask("/api/home"))["projects"]]
 
 

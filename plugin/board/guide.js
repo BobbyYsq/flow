@@ -9,6 +9,7 @@ import {render} from "./data.js";
 import {sheet} from "./sheet.js";
 import {low, tightest} from "./quota.js";
 import {phoneState} from "./remote.js";
+import {canNotice, noticesOn} from "./notices.js";
 
 const L=()=>S.proj?.learn||S.home?.learn||{tips:{},accepted:0,course:null};
 const got=l=>{for(const x of [S.proj,S.home])if(x)x.learn={...x.learn,...l};render()};
@@ -30,11 +31,12 @@ export const HEALTH=()=>({text:tr("查健康：请没参与的 AI 查一次。�
 
 /* ---------- the features ----------
    level: must (the course) | often (a tip, once, when due) | more (only in 「功能一览」). go: what a tap does (events.js TAPS), [name, value].
-   here: it needs no project open. due: is it of use to him now; now: it is about this very moment, so it does not wait its turn.
+   here: it needs no project open. yes: its button on the tip, when 「试一次」 says too little. due: is it of use to him now; now: it is about this very moment, so it does not wait its turn.
    set: he has it already */
 const mine=()=>(S.usage||[]).findIndex(u=>u.ai===S.proj?.ai),used=()=>tightest(S.usage?.[mine()]||{})[0]?.used;
 const chat=()=>S.proj?.kind==="chat";
 export const FEATURES=[
+  {id:"notices",level:"often",here:true,name:()=>tr("电脑提醒"),what:()=>tr("做完了要不要提醒你？AI 做完，或者在等你时，电脑上弹一条，不用一直盯着。"),when:()=>tr("AI 要做一阵，你去忙别的时候"),where:()=>tr("看板设置 → 电脑提醒"),yes:()=>tr("要"),go:["act","asknotices"],now:true,set:noticesOn,due:()=>canNotice()&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
   {id:"phone",level:"often",here:true,name:()=>tr("在手机上用"),what:()=>tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。"),when:()=>tr("AI 要做一阵，你想离开电脑的时候"),where:()=>tr("看板设置 → 在手机上用"),go:["act","remote"],set:()=>phoneState()==="on",due:()=>phoneState()==="off"&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
   {id:"versions",level:"often",name:()=>tr("退回以前的版本"),what:()=>tr("每收下一件，AI 就记一个版本。不满意，跟它说「退回到某个版本」就行，退回去还能再回来。"),when:()=>tr("改坏了，或者想看看以前改过什么的时候"),where:()=>tr("概览 → 版本"),go:()=>S.proj?.release?["doc","CHANGELOG.md"]:null,due:()=>!!S.proj?.release&&L().accepted>=1},
   {id:"backup",level:"often",name:()=>tr("备份"),what:()=>tr("你的代码现在只在这台电脑上。多放一份在别处，电脑坏了、丢了，还能拿回来。"),when:()=>tr("项目有了你舍不得丢的东西的时候"),where:()=>tr("项目设置 → 备份"),go:["act","backup"],set:()=>S.proj?.learn?.backed===true,due:()=>L().accepted>=2&&S.proj?.learn?.backed===false},
@@ -50,11 +52,11 @@ export const FEATURES=[
 const at=id=>FEATURES.find(f=>f.id===id);
 /* what a tap on a feature does; null: it needs a project and none is open, or what it shows is not there yet */
 export const goOf=id=>{const f=at(id);return !f||!f.here&&(!S.proj||chat()&&!["quota","length"].includes(id))?null:typeof f.go==="function"?f.go():f.go};
-/* at most one tip, none while a task waits for something from him. One about this moment first; the others one for each task he accepts, or one a day: who had flow long before
+/* at most one tip, none while a task waits for something from him. Those about this moment do not wait; the others come one for each task he accepts, or one a day: who had flow long before
    it had tips is not shown five in a row */
-function next(){const l=L();if(!l.tips||(S.proj?.tasks||[]).some(t=>t.state==="stuck"))return null;const last=Object.values(l.tips).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
+function next(){const l=L();if(!l.tips||(S.proj?.tasks||[]).some(t=>t.state==="stuck"))return null;const last=Object.entries(l.tips).filter(([id])=>!at(id)?.now).map(([,t])=>t).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
   return FEATURES.find(f=>f.level==="often"&&(f.now||turn)&&(!l.tips[f.id]||l.tips[f.id].how==="tried"&&f.again?.()&&l.accepted-l.tips[f.id].n>=EVERY)&&!f.set?.()&&f.due()&&goOf(f.id))}
-export function tip(){const f=next();return f?`<div class="tip"><div><b>${f.name()}</b> <span>${f.what()}</span></div><div class="tipb"><button data-learn="${f.id}" class="go">${tr("试一次")}</button><button data-skip="${f.id}">${tr("不用了")}</button></div></div>`:""}
+export function tip(){const f=next();return f?`<div class="tip"><div><b>${f.name()}</b> <span>${f.what()}</span></div><div class="tipb"><button data-learn="${f.id}" class="go">${f.yes?.()||tr("试一次")}</button><button data-skip="${f.id}">${tr("不用了")}</button></div></div>`:""}
 
 /* ---------- the course ---------- */
 const GATES=[
