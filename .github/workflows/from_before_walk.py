@@ -83,7 +83,7 @@ try:
         ok("a task half built, a plan waiting, one accepted", there[0] == {"half": ("in-progress", 1), "plan": ("awaiting-approval", 0), "first": ("done", 1)}, there[0])
         ok("he set a key, a limit, a language and a project there", set_there == ("[('before', 'key.one.before', 4321)] English", [NAME]), set_there)
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
-    publish("99.1.0", broken=True)
+    publish("99.1.0", broken=True, spoils=flows("import flowhome;print(hasattr(flowhome,'BEFORE'))") == "True")  # the one from before puts itself back: 3.27 and before did not keep his settings aside yet
     now = press()
     ok("this one does not start: the one from before is back, as it was", now["version"] == BEFORE and now["failed"] == "99.1.0" and len(running("keeper.py")) == KEEPS,
        (now, running("keeper.py")))
@@ -98,7 +98,10 @@ try:
         after, chat = work(), hook("x")
         ok("the tasks go on where they were, their files untouched", after[:2] == there[:2], after[:2])
         ok("he accepted one before: no course", after[2]["learn"]["accepted"] == 1 and after[2]["learn"]["course"] is None, after[2]["learn"])
-        ok("he is told what is new, of every version since", after[2]["news"] == "page" and BEFORE not in (new := json.loads(tell.ask("/api/notes"))["new"]) and new, after[2]["news"])
+        # where a real browser has the board open (Windows opens one), the page came up by itself there and is already noted as seen: then what it said is asked as before that
+        seen = json.loads(flows("import json,update;s=update.state();print(json.dumps((s.get('seen') or {}).get('at')==s['done']['at']))"))
+        news, new = json.loads(flows("import json,update,versionnotes;update.state(seen={});print(json.dumps([versionnotes.news(),versionnotes.about('English')['new']]))"))
+        ok("he is told what is new, of every version since" + (" (a browser here showed it already)" if seen else ""), (seen or after[2]["news"] == "page") and news == "page" and new and BEFORE not in new, (after[2]["news"], news, new))
         ok("the open chat is told to read the new rules before it goes on", "RULES.md" in chat and "half" in chat, chat)
 finally:
     print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")

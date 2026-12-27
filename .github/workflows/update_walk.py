@@ -29,8 +29,8 @@ def whole():
     return (PACK / "flow.zip").read_bytes()
 
 
-def publish(version, broken=False, latest="{v}\n{mark}\n"):
-    """latest: what the list says; {mark} is this package's fingerprint."""
+def publish(version, broken=False, latest="{v}\n{mark}\n", spoils=True):
+    """latest: what the list says; {mark} is this package's fingerprint. spoils: a broken one also damages his settings on its way."""
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(whole())) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
         for n in old.namelist():
@@ -38,7 +38,7 @@ def publish(version, broken=False, latest="{v}\n{mark}\n"):
             if n == "flow/plugin/.claude-plugin/plugin.json":
                 data = json.dumps({**json.loads(data), "version": version}).encode()
             if broken and n == "flow/plugin/board/server.py":
-                data = b"import pathlib; (pathlib.Path.home() / '.flow3' / 'settings.json').write_text('spoilt on purpose')\nraise SystemExit('broken on purpose')\n"
+                data = (b"import pathlib; (pathlib.Path.home() / '.flow3' / 'settings.json').write_text('spoilt on purpose')\n" if spoils else b"") + b"raise SystemExit('broken on purpose')\n"
             new.writestr(n, data)
     (PACK / "flow.zip").write_bytes(out.getvalue())
     (PACK / "latest").write_text(latest.format(v=version, mark=hashlib.sha256(out.getvalue()).hexdigest()))
