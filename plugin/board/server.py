@@ -31,7 +31,6 @@ import answers_project  # noqa: E402
 import ais_setup  # noqa: E402
 import chatjobs  # noqa: E402
 import chatproj  # noqa: E402
-import conversation  # noqa: E402
 import documents  # noqa: E402
 import feedback  # noqa: E402
 import flowhome  # noqa: E402
@@ -251,7 +250,7 @@ def serve():
     turns.resume_all()
     threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-uploads)
     threading.Thread(target=feedback.watch, daemon=True).start()
-    threading.Thread(target=update.watch, args=(conversation.quiet,), daemon=True).start()
+    threading.Thread(target=update.watch, args=(answers_flow.at_rest,), daemon=True).start()
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module chat-jobs)
     on, awake = set(), False
     if not listen("127.0.0.1"):

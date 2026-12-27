@@ -59,7 +59,7 @@ function goOn(p){return [tr("这个项目刚从旧电脑搬到这台电脑。先
   p.trees.length&&tr("旧电脑上这个项目还有放在别处的工作副本，没有搬过来：{x}",{x:p.trees.join(tr("、"))})].filter(Boolean).join("\n")}
 function arrived(r){const P=r.projects,lost=P.reduce((n,p)=>n+p.missed.length,0)+r.missed.length,login=!(S.home?.ready||[]).length;
   const notes=[!r.keys&&tr("密钥没有搬：付费密钥、备份用的密钥，还有项目里装着密钥的文件，要用时重新填。"),P.some(p=>p.backup)&&tr("备份原来放在旧电脑的文件夹里，要在项目设置里重新选一个地方。"),r.beside.length&&tr("你给 AI 定的规矩，这台电脑上已经有一份不一样的：这边的没动，旧电脑的放在旁边：{x}",{x:esc(r.beside.join(tr("、")))}),
-    P.some(p=>p.unread.length)&&tr("有的 AI 的聊天记录 flow 还读不了，没有搬：{x}",{x:esc([...new Set(P.flatMap(p=>p.unread))].join(tr("、")))}),r.missed.length&&tr("没能放过来的：{x}",{x:few(r.missed)})].filter(Boolean);
+    P.some(p=>p.unread.length)&&tr("有的 AI 的聊天记录没能搬过来：{x}",{x:esc([...new Set(P.flatMap(p=>p.unread))].join(tr("、")))}),r.missed.length&&tr("没能放过来的：{x}",{x:few(r.missed)})].filter(Boolean);
   return [`<div class="group">${row(lost?tr("搬好了，有 {n} 个没能放过来",{n:lost}):tr("都到齐了"),lost?tr("别的都逐个核对过。没放过来的，接着做时 AI 会看要不要紧。"):tr("每个文件都逐个核对过，和旧电脑上的一样"),`<span class="pill ${lost?"p-orange":"p-green"}">${lost?tr("看一下"):tr("好了")}</span>`)}</div>
     ${login?`<div class="sec">${tr("先做这一步")}</div><div class="group">${step(0,0,tr("登录你自己的 AI"),tr("账号的登录搬不过来，要在这台电脑上再登录一次"))}</div><button class="btn" id="mvlogin">${tr("登录 AI")}</button>`:""}
     <div class="sec">${tr("搬来的项目")}</div><div class="group">${P.map((p,i)=>`<div class="row"><div class="main"><div class="t">${esc(p.name)}</div><div class="s wrap">${esc(p.path)}${p.missed.length?"<br>"+tr("没能放过来的：{x}",{x:few(p.missed)}):""}${p.left.length?"<br>"+tr("装着密钥，没有搬：{x}",{x:few(p.left)}):""}</div></div><button class="pill p-blue mvgo" data-mvgo="${i}">${tr("接着做")}</button></div>`).join("")}</div>
@@ -81,7 +81,7 @@ function formOut(d,at){const P=d.projects.filter(p=>!p.gone),on=p=>kept.off?!kep
   if(!P.length)return [`<div class="explain">${tr("还没有项目可以搬。")}</div>`];
   return [`<div class="explain">${tr("两台电脑连同一个 Wi-Fi 直接传，不经过网上。这台电脑上的东西一样都不会少。")}</div>
     <div class="sec">${tr("搬哪些项目")}</div><div class="group">${P.map(p=>`<button class="row lgp" data-mvp="${esc(p.id)}" aria-pressed="${on(p)}">${CK}<div class="main"><div class="t">${esc(p.name)}</div>${p.busy?`<div class="s">${tr("AI 正在做事，等它做完再搬")}</div>`:""}</div></button>`).join("")}</div>
-    <div class="explain">${tr("它们的聊天记录、AI 的记忆和你定的规矩、flow 的设置都跟着去。你在聊天里打过的密钥，就在聊天记录里。")}</div>
+    <div class="explain">${tr("它们的聊天记录、AI 的记忆和你定的规矩、flow 的设置都跟着去。你在聊天里打过的、存进过项目历史版本的密钥，会跟着那些记录一起过去。")}</div>
     <div class="group"><label class="row"><div class="main"><div class="t">${tr("密钥也搬过去")}</div><div class="s wrap">${tr("付费密钥、备份用的密钥，和项目里装着密钥的文件。不开就到那边重新填。AI 账号的登录搬不了。")}</div></div><input type="checkbox" class="sw" id="mvkeys"${kept.keys?" checked":""}></label></div>
     <div class="sec">${tr("新电脑屏幕上的配对码")}</div><div class="group"><div class="row"><input class="field mvtype" id="mvcode" maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"></div></div>
     <div class="explain">${tr("在新电脑上装好 flow，第一次打开时选「从旧电脑搬来」（用过了就在它的看板设置里点），屏幕上就有。")}</div>

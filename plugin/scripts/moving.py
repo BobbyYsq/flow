@@ -20,6 +20,7 @@ from pathlib import Path
 
 import ais
 import flowhome
+import movekeys
 import projectlist
 import tools
 import update
@@ -27,9 +28,6 @@ from msg import msg
 
 KIND, CHUNK = 1, 1 << 20
 AGAIN = {"node_modules": "", ".next": "", "__pycache__": "", ".venv": "pyvenv.cfg", "venv": "pyvenv.cfg"}  # folders a project's own programs fill again; what must lie in it to be one
-SECRET = re.compile(r"^\.env(\..+)?$|\.(pem|key|p12|pfx)$|^id_(rsa|dsa|ecdsa|ed25519)$|service[-_]?account.*\.json$|^credentials.*\.json$", re.I)
-SHOWN = re.compile(r"example|sample|template", re.I)  # a .env.example holds no key
-SIGNED = re.compile(rb"(https?://)[^/@\s]+@")  # a password or key inside an address
 LIVE = re.compile(r"\.lock$|^turn\.json|\.tmp$")  # of a chat that runs, on this computer
 
 
@@ -75,25 +73,30 @@ def under(top, name, leave=lambda rel, path: False):
 def _project(p, n, keys):
     """One project: ([(name, path or bytes)], what the manifest says of it)."""
     root = Path(p["path"]).expanduser().resolve()
-    kept = set(_git(root, "ls-files", "-z").split("\0")) - {""}  # what Git has is his project whatever it is called
+    trees = [Path(w[9:]) for w in _git(root, "worktree", "list", "--porcelain").splitlines() if w.startswith("worktree ")]
+    inside = [t.relative_to(root).as_posix() + "/" for t in trees if t != root and t.is_relative_to(root)]
+    kept = {at + f for at in ["", *inside] for f in _git(root / at, "ls-files", "-z").split("\0") if f}  # what Git has is his project whatever it is called
     holds = {"/".join(f.split("/")[:i]) for f in kept for i in range(1, f.count("/") + 1)}
     again, left = [], []
 
     def leave(rel, path):
         name = path.name
-        if name in AGAIN and rel not in holds and not rel.startswith(".git/") and path.is_dir() and (not AGAIN[name] or (path / AGAIN[name]).exists()):
+        ours = "/.git/" not in f"/{rel}"  # not Git's own files, here or of a project inside this one
+        if name in AGAIN and rel not in holds and ours and path.is_dir() and (not AGAIN[name] or (path / AGAIN[name]).exists()):
             again.append(rel)
             return True
-        if not keys and rel not in kept and not rel.startswith(".git/") and SECRET.search(name) and not SHOWN.search(name) and path.is_file():
+        if not keys and rel not in kept and ours and movekeys.holds(path):
             left.append(rel)
             return True
-        return name == ".DS_Store" or rel.startswith(".git/") and name.endswith(".lock")
+        return name == ".DS_Store" or not ours and name.endswith(".lock")
     items = under(root, f"p/{n}", leave)
-    if not keys:  # an address with a key in it: the address goes, the key does not
+    if not keys:  # Git's own settings go, the keys in them do not
+        own = len(f"p/{n}/")
         for i, (name, path) in enumerate(items):
-            if path and name == f"p/{n}/.git/config" and path.is_file() and SIGNED.search(raw := path.read_bytes()):
-                items[i] = (name, SIGNED.sub(rb"\1", raw))
-                left.append(".git/config")
+            if path and "/.git/" in name and "/objects/" not in name and (clean := movekeys.git(path)) is not None:
+                items[i] = (name, clean) if clean is not False else None
+                left.append(name[own:])
+        items = [x for x in items if x]
     titles, unread = {}, []
     for tool in tools.ALL.values():
         mine = tool.carried(root)
@@ -105,10 +108,13 @@ def _project(p, n, keys):
             unread.append(tool.name)
     for folder, mine in ((flowhome.CHATS, p["id"]), (flowhome.UPLOADS, p["id"]), (flowhome.REMOVED, root.name)):
         if (folder / mine).is_dir():
-            items += under(folder / mine, f"f/{folder.name}/{n}", lambda rel, path: bool(LIVE.search(path.name)))
-    trees = [w[9:] for w in _git(root, "worktree", "list", "--porcelain").splitlines() if w.startswith("worktree ")][1:]
+            for name, path in under(folder / mine, f"f/{folder.name}/{n}", lambda rel, path, folder=folder: folder == flowhome.CHATS and bool(LIVE.search(path.name))):
+                if not keys and folder != flowhome.CHATS and path and movekeys.holds(path):
+                    left.append(path.name)  # a key file he attached in a chat, or deleted on the board
+                else:
+                    items.append((name, path))
     entry = {k: v for k, v in p.items() if k not in ("web_port", *(() if keys else ("project_keys",)))}  # web_port: handed on by this computer
-    return items, {"entry": entry, "path": str(root), "crlf": _git(root, "config", "core.autocrlf").strip(), "again": again, "left": left, "titles": titles, "unread": unread, "trees": [t for t in trees if not Path(t).is_relative_to(root)]}
+    return items, {"entry": entry, "path": str(root), "crlf": _git(root, "config", "core.autocrlf").strip(), "again": again, "left": left, "titles": titles, "unread": unread, "trees": [str(t) for t in trees if not t.is_relative_to(root)]}
 
 
 def _entries(p):
@@ -131,7 +137,8 @@ def pack(pids, keys):
     for tool in tools.ALL.values():
         for place in tool.rules:
             if (Path.home() / place).exists():
-                items += under(Path.home() / place, f"m/{place}", lambda rel, path: path.is_symlink() or path.name.startswith("flow-") or path.name == ".DS_Store" or not keys and bool(SECRET.search(path.name)) and not SHOWN.search(path.name))
+                mine = under(Path.home() / place, f"m/{place}", lambda rel, path: path.is_symlink() or path.name.startswith("flow-") or path.name == ".DS_Store")
+                items += [(name, None if not keys and at and movekeys.holds(at) else at) for name, at in mine]  # None: said there that it did not come
     size = 0
     for _, at in items:
         with contextlib.suppress(OSError, AttributeError):  # AttributeError: None

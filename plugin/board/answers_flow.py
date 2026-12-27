@@ -33,6 +33,11 @@ from home import project, project_key, projects
 from msg import refusal, refused
 import projectkeys
 
+def at_rest():
+    """Nothing is cut off when flow restarts or goes now: no AI is answering, no move is on its way."""
+    return conversation.quiet() and not movelink.busy()
+
+
 USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()
 
 
@@ -187,7 +192,7 @@ def notes_do(h, pid, body):
 
 def uninstall_do(h, pid, body):
     """「卸载 flow」, after his yes."""
-    return h.send(200, uninstall.start(body.get("all") is True, conversation.quiet()))
+    return h.send(200, uninstall.start(body.get("all") is True, at_rest()))
 
 
 def learn_do(h, pid, body):

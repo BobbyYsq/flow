@@ -75,6 +75,11 @@ def state():
     return out
 
 
+def busy():
+    """A move is on its way or waited for: flow does not restart itself now."""
+    return bool(NOW and NOW.phase in ("looking", "moving", "checking"))
+
+
 def _start(role, run):
     """A new move, run(move) in the background; whatever ends it is said in its state."""
     global NOW
