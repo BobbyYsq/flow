@@ -8,7 +8,7 @@ g=lambda d,*a:subprocess.run(['git','-c','user.name=x','-c','user.email=x@x','-c
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();sid='11111111-2222-3333-4444-555555555555'
 if do=='pack':
     d=T/'Documents'/'我的 小店';(d/'sub').mkdir(parents=True);(d/'页面.html').write_bytes('<h1>店</h1>\n'.encode());(d/'sub/a.txt').write_bytes(b'a\n');g(d,'init','-q');g(d,'add','-A');g(d,'commit','-qm','one');(d/'新的.txt').write_bytes('没存档\n'.encode())
-    c=T/'.claude/projects'/re.sub(r'[^A-Za-z0-9]','-',str(d));c.mkdir(parents=True);(c/f'{sid}.jsonl').write_text(''.join(json.dumps({'type':'user','cwd':str(x),'sessionId':sid,'timestamp':'2026-12-01T00:00:00Z','message':{'role':'user','content':'hi'}},ensure_ascii=False)+'\n' for x in (d,d/'sub')),encoding='utf-8')
+    c=T/'.claude/projects'/re.sub(r'[^A-Za-z0-9]','-',str(d));c.mkdir(parents=True);(c/f'{sid}.jsonl').write_text(''.join(json.dumps({'type':'user','cwd':str(x),'sessionId':sid,'timestamp':'2026-12-01T00:00:00Z','message':{'role':'user','content':'hi'}},ensure_ascii=False,separators=(',',':'))+'\n' for x in (d,d/'sub')),encoding='utf-8')
     (T/'.flow3/projects.json').write_text(json.dumps([{'id':'shop','name':'我的 小店','path':str(d)}],ensure_ascii=False),encoding='utf-8')
     m,i=moving.pack(['shop'],False)
     with open(at,'wb') as f:moving.write(f,m,i)
