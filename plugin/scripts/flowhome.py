@@ -59,7 +59,7 @@ for _n in OTHERS:
 # One list, by name: a file he put there himself is his (not_ours), and a new one of flow's is a line here (tests/outcome_walk.py looks).
 ALWAYS, UNDONE, NEVER = "always", "undone", "never"
 SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json", "learned.json"), ALWAYS),
-          "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER}
+          "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER, "phones.json": NEVER}
 # the other single files flow writes there: what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
 FILES = (*(n + end for n in SINGLE for end in ("", ".last", ".new", ".was")), *(n + ".lock" for n in (*SINGLE, *OTHERS)), ".*.tmp", "board.log", "update.log", "install.log", "install.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
@@ -70,7 +70,7 @@ GOES, PROJECT, KEY, OWN, STAYS = "goes", "project", "key", "own", "stays"
 MOVES = {**dict.fromkeys(("settings.json", "guide.json", "feedback.json", "learned.json", WORDS.name, TRANSLATIONS.name, ISSUES.name, FEEDBACK.name), GOES),
          **dict.fromkeys((CHATS.name, UPLOADS.name, REMOVED.name), PROJECT), **dict.fromkeys(("apikeys.json", "backup-keys.json", USAGE.name), KEY),  # usage: what the paid keys spent today, so a daily limit does not begin anew
          **dict.fromkeys(("projects.json", "update.json"), OWN),
-         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", TOKEN.name, KEYS.name, HEALTH.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
+         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
@@ -120,6 +120,14 @@ def system(program):
         return found
     made_up = his.resolve() != Path.home().resolve() and (his / ".flow3" / "plugin" / "install.py").exists()
     return found if found and not (made_up and not Path(found).resolve().is_relative_to(Path.home().resolve())) else None
+
+
+def openssl():
+    """The system's own program for keys and certificates, None: there is none (Git for Windows brings one)."""
+    git = shutil.which("git")
+    roots = [Path(git).resolve().parents[i] for i in (1, 2)] if git and os.name == "nt" else []
+    found = [shutil.which("openssl"), "/usr/bin/openssl", *(str(r / x / "openssl.exe") for r in roots for x in ("usr/bin", "mingw64/bin"))]
+    return next((f for f in found if f and os.path.exists(f)), None)
 
 
 def outside(left):

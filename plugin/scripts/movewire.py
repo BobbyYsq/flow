@@ -3,14 +3,13 @@ certificate, the proof that both know the code, short lines, and the stream in p
 import hashlib
 import hmac
 import json
-import os
 import re
-import shutil
 import ssl
 import subprocess
 import tempfile
 from pathlib import Path
 
+import flowhome
 from moving import Failed
 from msg import msg
 
@@ -19,16 +18,9 @@ ROUNDS, MOST = 1_000_000, 1 << 24
 
 # ---------- they prove it ----------
 
-def _openssl():
-    git = shutil.which("git")
-    roots = [Path(git).resolve().parents[i] for i in (1, 2)] if git and os.name == "nt" else []  # Git for Windows brings its own
-    found = [shutil.which("openssl"), "/usr/bin/openssl", *(str(r / x / "openssl.exe") for r in roots for x in ("usr/bin", "mingw64/bin"))]
-    return next((f for f in found if f and os.path.exists(f)), None)
-
-
 def identity():
     """(the TLS side of the new computer, its certificate's fingerprint), made for this one time."""
-    program = _openssl()
+    program = flowhome.openssl()
     if not program:
         raise Failed(msg("这台电脑上没有加密要用的程序（openssl），不能无线传。可以改用「存成一个文件」。"))
     with tempfile.TemporaryDirectory(prefix="flow-move-") as d:

@@ -95,8 +95,9 @@ try:
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.1")
     now = press()
-    ok("updated from the one before, kept by a keeper", now["version"] == "99.1.1" and len(running("keeper.py")) == 1 and len(running("server.py", "keeper.py")) == 1,
-       (now, running("keeper.py"), running("server.py")))
+    keepers = running("keeper.py", "keeper.py update")  # not the one that put it in: it says it is done a moment before it has ended
+    ok("updated from the one before, kept by a keeper", now["version"] == "99.1.1" and len(keepers) == 1 and len(running("server.py", "keeper.py")) == 1,
+       (now, keepers, running("server.py")))
     ok("the home page answers", json.loads(tell.ask("/api/home"))["update"]["done"]["version"] == "99.1.1")
     if KEEPS:
         ok("this one reads all he set in the one before", his() == set_there, his())

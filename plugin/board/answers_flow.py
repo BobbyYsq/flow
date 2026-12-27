@@ -18,7 +18,9 @@ import learn
 import login
 import movelink
 import moving
+import notices
 import os
+import phones
 import quota
 import remote
 import signin
@@ -30,7 +32,7 @@ from boarddata import ai_states, board_words
 from flowhome import PORT
 from flowhome import token
 from home import project, project_key, projects
-from msg import refusal, refused
+from msg import msg, refusal, refused
 import projectkeys
 
 def at_rest():
@@ -144,12 +146,42 @@ def remote_do(h, pid, body):
         return h.send(200, {"url": at if remote.public() else f"{at}?token={token()}"})  # a public address asks for the password instead
     if do == "signout":
         login.sign_out_all()
+        phones.remove(*phones.ends())  # a lost phone is not told either
         return h.send(200, {"said": None})
     if do == "install":
         return h.send(200, {"said": remote.install()})
     if do in ("login", "https", "wake"):
         {"login": remote.login, "https": lambda: remote.allow_https(PORT), "wake": remote.wake}[do]()
         return h.send(200, {"said": None})
+    return h.send(400, {"error": "unknown"})
+
+
+def phone_key(h, pid, q):
+    """What his phone needs to sign up for notices."""
+    try:
+        return h.send(200, {"key": phones.public()})
+    except OSError as e:
+        return h.send(200, {"key": "", "said": msg("电脑上没准备好：{why}", why=str(e)[:160])})
+
+
+def phone(h, pid, body):
+    """His phone: wants to be told (on; new: only just now, so one is shown to try), no more (off), one to try, or it was woken and asks for the news."""
+    end, do = str(body.get("end") or ""), body.get("do")
+    if do == "off":
+        phones.remove(end)
+        return h.send(200, {"said": None})
+    if not phones.allowed(end):
+        return h.send(200, {"said": msg("这个浏览器的提醒 flow 还送不到。iPhone 从主屏幕的图标打开，安卓手机用 Chrome 打开看板。")})
+    if do == "news":
+        return h.send(200, {"news": notices.for_phone(end)})
+    if do == "on":
+        if end not in phones.ends():
+            phones.add(end)
+            notices.joined(end)
+        return h.send(200, {"said": None})
+    if do == "try":
+        notices.to_try(end)
+        return h.send(200, {"said": phones.wake(end)})
     return h.send(400, {"error": "unknown"})
 
 
@@ -242,6 +274,7 @@ def says(about):
 
 LOOK = {"/api/usage": usage,
         "/api/ais": ais_now,
+        "/api/phone": phone_key,
         "/api/remote": remote_step,
         "/api/language/preview": language_would,
         "/api/words": page_words,
@@ -254,6 +287,7 @@ DO = {"/api/probe": probe,
       "/api/claude-past": past_quota,
       "/api/projectkey": projectkey,
       "/api/account": account,
+      "/api/phone": phone,
       "/api/remote": remote_do,
       "/api/language": language_set,
       "/api/learn": learn_do,

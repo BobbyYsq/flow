@@ -36,7 +36,7 @@ export const HEALTH=()=>({text:tr("查健康：请没参与的 AI 查一次。�
 const mine=()=>(S.usage||[]).findIndex(u=>u.ai===S.proj?.ai),used=()=>tightest(S.usage?.[mine()]||{})[0]?.used;
 const chat=()=>S.proj?.kind==="chat";
 export const FEATURES=[
-  {id:"notices",level:"often",here:true,name:()=>tr("电脑提醒"),what:()=>tr("做完了要不要提醒你？AI 做完，或者在等你时，电脑上弹一条，不用一直盯着。"),when:()=>tr("AI 要做一阵，你去忙别的时候"),where:()=>tr("看板设置 → 电脑提醒"),yes:()=>tr("要"),go:["act","asknotices"],now:true,set:noticesOn,due:()=>canNotice()&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
+  {id:"notices",level:"often",here:true,name:()=>tr("提醒"),what:()=>tr("做完了要不要提醒你？AI 做完，或者在等你时，弹一条，不用一直盯着。电脑和手机各开各的。"),when:()=>tr("AI 要做一阵，你去忙别的时候"),where:()=>tr("看板设置 → 提醒"),yes:()=>tr("要"),go:["act","asknotices"],now:true,set:noticesOn,due:()=>canNotice()&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
   {id:"phone",level:"often",here:true,name:()=>tr("在手机上用"),what:()=>tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。"),when:()=>tr("AI 要做一阵，你想离开电脑的时候"),where:()=>tr("看板设置 → 在手机上用"),go:["act","remote"],set:()=>phoneState()==="on",due:()=>phoneState()==="off"&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
   {id:"versions",level:"often",name:()=>tr("退回以前的版本"),what:()=>tr("每收下一件，AI 就记一个版本。不满意，跟它说「退回到某个版本」就行，退回去还能再回来。"),when:()=>tr("改坏了，或者想看看以前改过什么的时候"),where:()=>tr("概览 → 版本"),go:()=>S.proj?.release?["doc","CHANGELOG.md"]:null,due:()=>!!S.proj?.release&&L().accepted>=1},
   {id:"backup",level:"often",name:()=>tr("备份"),what:()=>tr("你的代码现在只在这台电脑上。多放一份在别处，电脑坏了、丢了，还能拿回来。"),when:()=>tr("项目有了你舍不得丢的东西的时候"),where:()=>tr("项目设置 → 备份"),go:["act","backup"],set:()=>S.proj?.learn?.backed===true,due:()=>L().accepted>=2&&S.proj?.learn?.backed===false},

@@ -35,13 +35,14 @@ import documents  # noqa: E402
 import feedback  # noqa: E402
 import flowhome  # noqa: E402
 import login  # noqa: E402
+import notices  # noqa: E402
 import publicdoor  # noqa: E402
 import remote  # noqa: E402
 import store  # noqa: E402
 import turns  # noqa: E402
 import update  # noqa: E402
 import words  # noqa: E402
-from boarddata import BOARD, version  # noqa: E402
+from boarddata import BOARD, at_work, version  # noqa: E402
 from flowhome import PORT  # noqa: E402
 from flowhome import token  # noqa: E402
 from uploads import UPLOAD_MAX, cleaner, shown_name  # noqa: E402
@@ -62,6 +63,7 @@ DO = _together(answers_project.DO, answers_chat.DO, answers_flow.DO)  # what he 
 TAKE = _together(answers_project.TAKE, answers_chat.TAKE)  # where he sends a file (raw bytes): address → (who answers, what he is told when it is too big)
 STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/icon-180.png": ("icon-180.png", "image/png"), "/logo.svg": ("logo.svg", "image/svg+xml"), "/wordmark.svg": ("wordmark.svg", "image/svg+xml"), "/favicon.png": ("favicon.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
+          "/sw.js": ("sw.js", "text/javascript"),  # at the top, so it speaks for every page (notices)
           "/elk.js": ("vendor/elk.bundled.js", "text/javascript"),
           "/idiomorph.js": ("vendor/idiomorph.min.js", "text/javascript"),
           # what the viewer draws files with, loaded only when such a file is opened (viewer.js)
@@ -172,7 +174,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, chatproj.on_page((BOARD / "index.html").read_bytes().replace(b"{libs}", libs().encode())), "text/html; charset=utf-8", extra)
         if url.path == "/api/version":
             # page: the board page itself; an open page whose flow was updated reloads, so it never runs old code
-            return self.send(200, {"v": version(pid or None), "page": page_version()})
+            asks, since = (lambda k: q.get(k, [""])[0][:64]), q.get("since", [""])[0]
+            return self.send(200, {"v": version(pid or None), "page": page_version(), "told": notices.beat(asks("me"), asks("at"), int(since) if re.fullmatch(r"-?\d{1,18}", since) else None)})
         look = LOOK.get(url.path)
         return look(self, pid, q) if look else self.send(404, {"error": "not found"})
 
@@ -252,6 +255,7 @@ def serve():
     threading.Thread(target=feedback.watch, daemon=True).start()
     threading.Thread(target=update.watch, args=(answers_flow.at_rest,), daemon=True).start()
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module chat-jobs)
+    threading.Thread(target=notices.watch, args=(version, at_work), daemon=True).start()
     on, awake = set(), False
     if not listen("127.0.0.1"):
         return 1
