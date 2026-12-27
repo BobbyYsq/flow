@@ -108,6 +108,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           & $py ("$HOME\.flow3\plugin\install.py") remove all
           if ($LASTEXITCODE) { exit 1 }
+          for ($i = 0; (Test-Path "$HOME\.flow3") -and $i -lt 120; $i++) { Start-Sleep 1 }   # it is deleted after the program that asked has ended
+          if (Test-Path "$HOME\.flow3") { Get-ChildItem "$HOME\.flow3"; exit 1 }
           & $py .github\workflows\from_before_walk.py pack ..\pack ..\pack-whole 3.29.0-beta.7
           if ($LASTEXITCODE) { exit 1 }
           Invoke-Expression $script
@@ -116,6 +118,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           & $py ("$HOME\.flow3\plugin\install.py") remove all
           if ($LASTEXITCODE) { exit 1 }
+          for ($i = 0; (Test-Path "$HOME\.flow3") -and $i -lt 120; $i++) { Start-Sleep 1 }   # it is deleted after the program that asked has ended
+          if (Test-Path "$HOME\.flow3") { Get-ChildItem "$HOME\.flow3"; exit 1 }
           & $py .github\workflows\from_before_walk.py pack ..\pack ..\pack-whole 3.27.0-beta.1
           if ($LASTEXITCODE) { exit 1 }
           Invoke-Expression $script

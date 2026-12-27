@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -85,8 +86,11 @@ try:
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.0", broken=True, spoils=flows("import flowhome;print(hasattr(flowhome,'BEFORE'))") == "True")  # the one from before puts itself back: 3.27 and before did not keep his settings aside yet
     now = press()
-    ok("this one does not start: the one from before is back, as it was", now["version"] == BEFORE and now["failed"] == "99.1.0" and len(running("keeper.py")) == KEEPS,
-       (now, running("keeper.py")))
+    for _ in range(20):  # the board answers a moment before the keepers have changed over
+        if len(keepers := running("keeper.py")) == KEEPS:
+            break
+        time.sleep(1)
+    ok("this one does not start: the one from before is back, as it was", now["version"] == BEFORE and now["failed"] == "99.1.0" and len(keepers) == KEEPS, (now, keepers))
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.1")
     now = press()
