@@ -9,6 +9,7 @@ import {askSetup} from "./say.js";
 import {openAccounts} from "./accounts.js";
 import {guideAsk} from "./connect.js";
 import {phoneState} from "./remote.js";
+import {demo} from "./guide.js";
 
 export function firstRunView(){if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
   const at=(S.home.ready||[]).length?1:0,ph=phoneState();
@@ -18,9 +19,9 @@ export function firstRunView(){if(!S.home.guide)return `<div class="explain" sty
 export const firstAI=()=>openAccounts(async()=>{await closeSheet();whenRead(loadHome,openStart)});
 export function openStart(){
   sheet(tr("开始第一个项目"),`<div class="sec">${tr("项目的名字")}</div><div class="group"><div class="row"><input class="field" id="frname" placeholder="${tr("例如")} my-app" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
-    <div class="sec">${tr("你想做什么？")}</div><div class="group"><div class="row"><textarea class="field" id="frwhat" rows="5" style="resize:none" placeholder="${tr("例如：给我的小店做一个预约网页，客人选时间、留电话，我每天早上看当天的名单。")}"></textarea></div></div>
-    <div class="explain">${tr("说给谁用、用来干什么就行。AI 会先问你几个问题，再给你一份大白话方案；你说「做」它才开始做。")}</div><button class="btn" id="frstart">${tr("开始")}</button>`,el=>{
-    const b=$("#frstart",el);b.onclick=async()=>{const name=$("#frname",el).value.trim().replace(/\s+/g,"-"),what=$("#frwhat",el).value.trim();
+    <div class="sec">${tr("你想做什么？")}</div><div class="group"><div class="row"><textarea class="field" id="frwhat" rows="5" style="resize:none" placeholder="${tr("例如：给我的小店做一个预约网页，客人选时间、留电话，我每天早上看当天的名单。")}"></textarea></div></div><button class="btn plain" id="frdemo">${tr("没想好？先做个购物清单练手")}</button>
+    <div class="explain">${tr("说给谁用、用来干什么就行。AI 会先问你几个问题，再给你一份大白话方案；方案旁边有「开工」，你点了它才开始做。")}</div><button class="btn" id="frstart">${tr("开始")}</button>`,el=>{
+    const b=$("#frstart",el);$("#frdemo",el).onclick=()=>{const n=$("#frname",el),w=$("#frwhat",el);n.value=n.value||tr("购物清单");w.value=demo()};b.onclick=async()=>{const name=$("#frname",el).value.trim().replace(/\s+/g,"-"),what=$("#frwhat",el).value.trim();
       if(!name)return toast(tr("先起个名字"));if(!what)return toast(tr("说一句你想做什么"));
       b.disabled=true;b.textContent=tr("请稍等…");
       try{const r=await api("/api/add",{path:"",name});

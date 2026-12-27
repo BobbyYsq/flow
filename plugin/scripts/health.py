@@ -139,7 +139,7 @@ MENDED, NOTED, ONCE_CHANGED = reason("修好了，等没参与的 AI 确认"), r
 MISCLASSED, KIND = reason("卡上的类和文件对不上"), reason("种类用错")
 TOO_BIG, CYCLE, DUPS, UNREAD, UNOWNED = reason("太大"), reason("互相调用"), reason("重复的代码"), reason("没法全量"), reason("有文件不归任何模块")
 NEW_ROOT = reason("新加的根类")
-NEVER_SEEN, CHANGED, NO_REPORT = reason("从没查过"), reason("改过，待复查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy; the first two are the page's own words for the two gray kinds
+NEVER_SEEN, CHANGED, NO_REPORT = reason("从没查过"), reason("改过，还没复查"), reason("没有对得上的检查报告")  # why nothing found is not yet healthy; the first two are the page's own words for the two gray kinds
 OF_THE_CARD = (GHOSTS, MISCLASSED, KIND, UNOWNED)  # goes away by changing a card only
 THE_AIS_WORD = (SHOWN_TRUE, MENDED, NOTED, ONCE_CHANGED)  # goes away by what an AI says; the reasons in neither go away by changing the code (CALLS also by writing
 # the call on its card: health_watch.gone looks which); a new reason: decide here which it is, and, if the comparison has better words for it than the label, take it into health_say.TOLD (else it is said by the label)

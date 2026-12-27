@@ -30,7 +30,10 @@ import docversions  # noqa: E402
 import translations  # noqa: E402
 import remote  # noqa: E402
 import feedback  # noqa: E402
+import backup  # noqa: E402
+import learn  # noqa: E402
 import update  # noqa: E402
+import versionnotes  # noqa: E402
 import tools  # noqa: E402
 from chatlog import log_len  # noqa: E402
 from home import choices, project, projects  # noqa: E402
@@ -155,7 +158,12 @@ def home_data():
     rows = tools.running()  # his chat list, read once for this answer
     return {"projects": [summary(p, rows) for p in projects()], "settings": settings(),
             "paid": [{**ais.shown(e), "used_today": ais_usage.used_today(e["id"]), "turns": ais_usage.turns_estimate(e["id"])} for e in ais.metered_keys()],
-            "presets": ais.PRESETS, "new_cap": ais_keys.NEW_CAP, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about()}
+            "presets": ais.PRESETS, "new_cap": ais_keys.NEW_CAP, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about(), "news": versionnotes.news(), "learn": learned()}
+
+
+def learned():
+    """How far he has learned flow (learn.state), brief: he has made programs before, so the course says less."""
+    return {**learn.state(), "brief": ais_setup.guide() == "all"}
 
 
 def plugin_text(root, doc, lang):
@@ -222,8 +230,10 @@ def project_files(pid):
 def page_data(p):
     """What the page of every kind of project shows: something each project has is added here, never in one kind's own
     data (project_data for a software project, chatproj.data for a chat project). What says it changed: page_marks."""
-    sess = session(p["id"])
-    return {**summary(p, tools.running()),
+    sess, known = session(p["id"]), learned()
+    if "backup" not in known["tips"]:  # only while the page may still tell him of backups: Git is asked
+        known["backed"] = bool(backup.target(p["path"])[0])
+    return {**summary(p, tools.running()), "learn": known, "news": versionnotes.news(),
             "outputs": doc_rows(p["path"], [d for d in documents.docs(p["path"]) if d["group"] == "output"], langs(p)[0]),  # what AIs made for him: the page's shared file parts read this
             "length": chatlength.of_chat(tools.board_chat(sess.get("ai") or ""), sess)}  # the board's chat now: how long it is and whether to switch (the chat page's bar)
 
@@ -251,7 +261,7 @@ def _when(*files):
 
 def home_marks():
     """What says that home_data's own part changed (his AIs and keys, the settings, the update)."""
-    return _when(projectlist.PROJECTS, ais.KEYS, ais.READY, language.SETTINGS, feedback.SETTINGS, update.STATE, ais_usage.USAGE)
+    return _when(projectlist.PROJECTS, ais.KEYS, ais.READY, language.SETTINGS, feedback.SETTINGS, update.STATE, ais_usage.USAGE, learn.STATE, ais_setup.GUIDE)
 
 
 def page_marks(p, rows):

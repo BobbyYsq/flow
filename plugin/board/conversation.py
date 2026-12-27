@@ -32,7 +32,7 @@ import turns  # noqa: E402
 from msg import msg  # noqa: E402
 from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append, log_unsent  # noqa: E402
 from chatlist import running  # noqa: E402
-from home import efforts, models, project, projects  # noqa: E402
+from home import efforts, models, project, projects, roles  # noqa: E402
 from sessions import background_chat, boards_own, note_chat, queue_change, queued, session, session_update  # noqa: E402
 from uploads import IMAGES, upload_path  # noqa: E402
 
@@ -71,6 +71,29 @@ def free(pid, take=False, rows=None):
         tool.stop(sid)
         now = tools.state(tool, sid)
     return now
+
+
+def let_go(ai, take=False):
+    """Before he signs out of this AI: what of it is at work or held: projects (their names), others (how many chats of it he
+    opened outside the board). With take, his yes, those same ones are stopped and it is asked again, so what is told is what
+    really goes on (a chat in a terminal window ends only with that window). Both empty: its program behind the chats is ended too."""
+    tool = tools.of(ais.entries()[ai])
+    mine = [p for p in projects() if roles(p["id"])["developer"] == ai]
+    ours = {session(p["id"]).get(ais.sid_key(ai)) for p in mine}
+
+    def on(rows):
+        return [p for p in mine if state_now(p["id"], rows) in STAYS], [r for r in rows.get(tool.name) or [] if r["state"] in ("working", *HELD) and r["sid"] not in ours]
+    at, others = on(tools.running())
+    if take:
+        for p in at:
+            stop(p["id"])
+        for r in others:
+            if r["shared"]:
+                tool.stop(r["sid"])
+        at, others = on(tools.running())
+    if not at and not others:
+        tool.close()
+    return {"projects": [p["name"] for p in at], "others": len(others)}
 
 
 def quiet():

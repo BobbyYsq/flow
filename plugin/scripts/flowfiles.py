@@ -12,15 +12,16 @@ import translations
 import words  # a sentence this module writes itself, in his language
 
 # the lines of a task file's header as RULES.md describes them (Task file header) and templates/task.md starts them: a new line goes into all three
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "broke", "repairs", "chat", "modules", "classes", "updated")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "wishes", "broke", "repairs", "chat", "modules", "classes", "updated")
 # every state a task can be in and what it means for the board, in the order tasks are listed (the one being built first,
 # then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
 # its turn comes; "his": he must judge it.
 # Programs and pages ask the row (open, started, building, turn: tasks()), not the state's name, but for what only one state has:
-# paused (card.py: change nothing; board/task.js: the button to go on), queued (card.py: its turn), awaiting-approval
+# paused (card.py: change nothing; board/task.js: the button to go on), stuck (steps.py: in-progress again before work goes on), queued (card.py: its turn), awaiting-approval
 # (health_verdict.py: the repair task waits for him). A new state: here, its name for him (STATE in plugin/board/words.js), the header in RULES.md, which
 # tells the AIs what may be written, and those places when it is a kind of pause or of waiting for him.
-STATES = {"in-progress": "building", "paused": "held", "stuck": "held", "queued": "waiting", "awaiting-acceptance": "his",
+UNREADABLE = "unreadable"  # only a program says it, never a header: the file cannot be used as a task (_faulty)
+STATES = {"in-progress": "building", "paused": "held", "stuck": "held", UNREADABLE: "held", "queued": "waiting", "awaiting-acceptance": "his",
           "awaiting-approval": "his", "planning": "planned", "done": "closed", "stopped": "closed"}
 FOLLOW = tuple(STATES)
 BEGUN = ("building", "held")
@@ -85,13 +86,13 @@ def queue(value):
 
 
 # a task as every reader finds it (card.py, the board): a row that lacks something says it with these
-ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0,
+ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0, "wishes": 0,
        "broke": "", "repairs": "", "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
 
 
 def _faulty(p, why):
-    """A task file that cannot be used as one, as the board lists it: stuck, and why."""
-    return {**ROW, "id": p.stem, "title": p.stem, "state": "stuck", "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
+    """A task file that cannot be used as one, as the board lists it, and why."""
+    return {**ROW, "id": p.stem, "title": p.stem, "state": UNREADABLE, "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
 
 
 def chat_id(value):
@@ -124,7 +125,7 @@ def tasks(root, lang=None, own=None):
         live = is_open(h.get("state", ""))
         out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
-                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": checks(h.get("checks")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
+                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": count(h.get("checks")), "wishes": count(h.get("wishes")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
                     "problem": problem(own_parts.get("asked", "")),
                     "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
@@ -146,8 +147,9 @@ def problem(asked):
     return ""
 
 
-def checks(v):
-    """How many checks of built work a task has had (header `checks:`; none written: 0). Counted, never judged."""
+def count(v):
+    """A number a task's header keeps (none written: 0): `checks:`, how many checks of built work it has had; `wishes:`, how many of
+    his wishes are noted and not in the plan yet. The AI writes them; read here, never judged."""
     m = re.match(r"\s*(\d+)", v or "")
     return int(m.group(1)) if m else 0
 
@@ -200,7 +202,7 @@ def task(root, tid, lang=None, own=None):
     text, src = text_of(root, p.relative_to(root), lang, own)
     h = header(text, HEADER_KEYS)
     return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, read(p)), "src": src,
-            "done": step(h.get("step"))[0], "total": step(h.get("step"))[1], "checks": checks(h.get("checks"))}
+            "done": step(h.get("step"))[0], "total": step(h.get("step"))[1], "checks": count(h.get("checks"))}
 
 
 def rows_of(card):

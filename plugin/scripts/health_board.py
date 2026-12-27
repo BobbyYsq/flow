@@ -167,11 +167,35 @@ def _kept(root):
         return {}
 
 
+def _last(root, kept):
+    """The newest version as this ruler measured it, None before the first or while it is not measured: what `kept` is held against."""
+    tag = kept["key"][-1]
+    was = store.load(_store(root), {}, lost_ok=True).get(tag) or {}
+    return {"tag": tag, **was} if was.get("ruler") == RULER and "numbers" in was else None
+
+
+def _classes(root, kept):
+    """Each class as last measured, with what only the version before tells: a root is new against its class map; a version
+    with no class cards yet has none to compare with."""
+    last, out = _last(root, kept), {}
+    for cid, c in kept["h"]["classes"].items():
+        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "judged", "fits", "gap", "reasons", "unowned", "proven", "problems")}
+        if x["root"] and last and last["roots"] and cid not in last["roots"]:
+            x["reasons"] = x["reasons"] + [NEW_ROOT]
+            x["problems"] = x["problems"] + [counted_problem(NEW_ROOT)]
+            x["label"] = "warn" if x["label"] == "ok" else x["label"]
+            x["shown"] = "warn" if x["shown"] != "problem" else x["shown"]
+        x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
+        out[cid] = x
+    return out
+
+
 def first(root):
-    """The first sentence (health_verdict.verdict) with the number of modules that hold a hazard, as last measured: the page, the
-    overview and the status card say the same number."""
-    h = _kept(root).get("h") or {}
-    return health_verdict.verdict(root, None if not h or h.get("cannot") else numbers(h)["modules"]["warn"])
+    """The first sentence (health_verdict.verdict) with all the numbers the health page shows below it, as last measured: the page,
+    the overview and the status card say the same."""
+    kept = _kept(root)
+    h = kept.get("h") or {}
+    return health_verdict.verdict(root, None if not h or h.get("cannot") else numbers({**h, "classes": _classes(root, kept)}))
 
 
 def board(root, stamp="", rules="", explain=""):
@@ -200,19 +224,8 @@ def _shown(root, stamp, rules, explain):
     hist = history(root)
     pending = len(hist) < len(tags(root))  # old versions still being measured: which roots are new is not known yet
     measuring = measuring or pending
-    last = hist[0] if hist and not pending and "numbers" in hist[0] else None
-    # a root is new against the last version's class map; a version with no class cards yet has none to compare with
-    new_roots = {c for c, x in h["classes"].items() if x["root"] and last and last["roots"] and c not in last["roots"]}
-    classes = {}
-    for cid, c in h["classes"].items():
-        x = {k: c[k] for k in ("parent", "kind", "instances", "root", "label", "shown", "unjudged", "judged", "fits", "gap", "reasons", "unowned", "proven", "problems")}
-        if cid in new_roots:
-            x["reasons"] = x["reasons"] + [NEW_ROOT]
-            x["problems"] = x["problems"] + [counted_problem(NEW_ROOT)]
-            x["label"] = "warn" if x["label"] == "ok" else x["label"]
-            x["shown"] = "warn" if x["shown"] != "problem" else x["shown"]
-        x.update(waits=c["waits"], who=who({**x, "waits": c["waits"]}))
-        classes[cid] = x
+    last = _last(root, kept)
+    classes = _classes(root, kept)
     now = numbers({**h, "classes": classes})
     for x in classes.values():  # the page knows one label: what he sees
         x["label"] = x.pop("shown")

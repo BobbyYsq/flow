@@ -27,7 +27,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
    To use it on your phone: on the board's home page open settings (top right) → "Use on your phone", follow the steps, and at the end scan the code with your phone's camera.
 3. The board's home page takes you through three steps: connect your AI, name the project, say what you want to make.
 4. If you already have a project: click "I already have a project" and enter the folder location → the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
-5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); you say "do it", it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
+5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); say what you want changed bit by bit, it notes each, and rewrites the plan once when you say that's all; you press "Start building" (or send just those words), it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
 
 ## On a rented server (optional)
 

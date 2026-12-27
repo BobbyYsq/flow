@@ -5,7 +5,9 @@ import {copyFailed, copyText} from "./bits.js";
 import {md} from "./md.js";
 import {outputTiles} from "./files.js";
 import {tiles} from "./kinds.js";
-import {attsHTML, chipHTML, givenNow} from "./compose.js";
+import {attsHTML, chipHTML, givenNow, goText, onItsWay} from "./compose.js";
+import {route, tip} from "./guide.js";
+import {sheet} from "./sheet.js";
 import {status} from "./status.js";
 import {hring} from "./health.js";
 import {low, tightest} from "./quota.js";
@@ -20,8 +22,20 @@ export const TURNS=[];
 const COPY_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 /* how long it has been at it, so a long wait does not look like a standstill */
 export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
-/* above the box, while a plan waits for his yes: he once took a plan for work already done (2026-12-26); some steps done already: a plan written anew on the way */
-const asks=()=>(S.proj.tasks||[]).filter(t=>t.state==="awaiting-approval").map(t=>`<button class="asks" data-task="${esc(t.id)}"><b>${t.done?tr("方案改了，等你看"):tr("方案等你看，还没动手")}</b><span>${orig(t)}${esc(t.title)}</span><i class="chev">›</i></button>`).join("");
+/* above the box, what waits for his word: a plan for his yes (he once took one for work already done, 2026-12-26; some steps done already: a plan written anew on the
+   way), and what is built, for him to try. Its button says the word it waits for (goText in compose.js); while that is on its way, or the AI is at it, the button is gone.
+   Two or more of a kind are one line, and a page with each (openAsks) */
+const WAITS={plans:{is:t=>t.state==="awaiting-approval"||t.open&&t.wishes>0,all:n=>tr("{n} 份方案在等你",{n})},done:{is:t=>t.state==="awaiting-acceptance"&&!t.wishes,all:n=>tr("{n} 件做完了，等你试",{n})}};
+const waiting=k=>(S.proj.tasks||[]).filter(WAITS[k].is).sort((a,b)=>(a.queue||1e6)-(b.queue||1e6)||(a.updated||"").localeCompare(b.updated||""));
+const together=t=>{const ts=waiting(t.state==="awaiting-acceptance"&&!t.wishes?"done":"plans"),noted=ts.filter(x=>x.wishes);return noted.length?noted:ts};
+const word=t=>t.wishes?tr("记下了 {n} 条，还没写进方案",{n:t.wishes}):t.state==="awaiting-acceptance"?tr("做完了，等你试"):t.done?tr("方案改了，等你看"):tr("方案等你看，还没动手");
+/* gone once its words are on their way, also when they went with those of all */
+const button=(ts,all)=>onItsWay(goText(ts))||onItsWay(goText(together(ts[0])))?"":`<button class="go" data-go="${esc(ts.map(t=>t.id).join(","))}">${ts[0].wishes?all?tr("全部更新"):tr("说完了，更新方案"):ts[0].state==="awaiting-acceptance"?tr("没问题，收下"):all?tr("全部开工"):tr("开工")}</button>`;
+const both=t=>button([t])+(t.state==="awaiting-acceptance"?`<button class="no" data-wrong="${esc(t.id)}">${tr("有地方不对")}</button>`:"");
+const asks=()=>Object.keys(WAITS).map(k=>{const ts=waiting(k);if(!ts.length)return "";
+  if(ts.length===1)return `<div class="asks${k==="done"?" two":""}"><button data-task="${esc(ts[0].id)}"><b>${word(ts[0])}</b><span>${orig(ts[0])}${esc(ts[0].title)}</span><i class="chev">›</i></button>${both(ts[0])}</div>`;
+  return `<div class="asks"><button data-asks="${k}"><b>${WAITS[k].all(ts.length)}</b><span>${esc(ts.map(t=>t.title).join(tr("、")))}</span><i class="chev">›</i></button>${k==="done"?"":button(together(ts[0]),true)}</div>`}).join("");
+export const openAsks=k=>{const ts=waiting(k);return sheet(WAITS[k].all(ts.length),ts.map(t=>`<div class="group" style="margin-bottom:12px"><button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t wrap">${orig(t)}${esc(t.title)}</div><div class="s">${word(t)}</div></div><span class="chev">›</span></button><div class="row askb">${both(t)}</div></div>`).join(""))};
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */
@@ -57,7 +71,7 @@ export function chatView(){
   if(S.queue.length)h+=`<div class="queue">`+S.queue.map((q,i)=>`${q.text?`<div class="msg him">${esc(q.text)}</div>`:""}${q.files?.length?`<div class="msg him-files">${tiles(q.files.map(f=>({f})))}</div>`:""}<div class="qline"><span>${why}</span><button data-unq="${esc(q.id)}">${tr("撤回")}</button></div>`).join("")+
     (S.running||W.waits==="asks"?`<button class="qnow" data-act="now">${tr("停下，先听这句")}</button>`:S.open&&W.waits?`<div class="msg note">${tr("不想等：点「撤回」，再在这里重新发，它会先问你要不要停掉占着它的事。")}</div>`:"")+`</div>`;
   h+=`</div><div class="tobottom"><button data-act="bottom" aria-label="${tr("回到最底部")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div><div class="slash" id="slash" hidden></div>
-  <div class="composer">${asks()}<div class="box"><div id="catts">${attsHTML()}</div><div id="cchip">${chipHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
+  <div class="composer">${route()}${asks()||tip()}<div class="box"><div id="catts">${attsHTML()}</div><div id="cchip">${chipHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
   <div class="acts"><button class="plus" data-act="plus" aria-label="${tr("添加照片或文件")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>${chatP?"":`<button class="plus${S.slashAll?" on":""}" data-act="slash" aria-label="${tr("技能")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 4 9 20"/></svg></button>`}<span class="grow">${status({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),quota:q&&{i:qi,pct:used,low:low(used)},L:S.proj.length,health:chatP?null:hring()})}</span>
   ${S.running?`<button class="send stop" data-act="stop" aria-label="${tr("停下")}"><svg width="12" height="12" viewBox="0 0 14 14"><rect width="14" height="14" rx="2" fill="#fff"/></svg></button>`:""}
   <button class="send" data-act="send" aria-label="${S.running?((S.with||{}).interject?tr("插话"):tr("排队发送")):tr("发送")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></div></div>`;

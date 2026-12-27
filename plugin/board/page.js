@@ -2,7 +2,7 @@
 import {$, api, cut, draft, esc, ICON, openPage, S, WIDE} from "./core.js";
 import {ago, loadWords, orig, STATE, TABS, tr} from "./words.js";
 import {bar, seg} from "./bits.js";
-import {loadHome, loadProject, onPage, refresh, render, shows} from "./data.js";
+import {loadHome, loadProject, onPage, refresh, render, shows, wanted} from "./data.js";
 import {SH} from "./sheet.js";
 import {addr, OPEN} from "./nav.js";
 import {docsView} from "./docs.js";
@@ -16,7 +16,8 @@ import {phoneCard} from "./remote.js";
 import {structureView, SVIEWS} from "./structure.js";
 import {chatView, took} from "./talk.js";
 import {openTask} from "./task.js";
-import {updatedCard} from "./update.js";
+import {notice} from "./notices.js";
+import {tellNews, updatedCard} from "./update.js";
 import "./events.js";  /* its listeners: loaded with the page, named by nothing */
 
 /* a kind of project with its own page (a chat project: chat.js, his decision 38) registers it here: {page() the phone's
@@ -124,11 +125,12 @@ function heartbeat(){clearTimeout(beat);beat=setTimeout(()=>{tick();heartbeat()}
 async function tick(){
   if(S.ticking)return;S.ticking=true;/* one tick at a time; reads give up after 15 s, so it always ends */
   try{const pid=S.pid,was=S.online+S.trouble;let r;
-    try{r=await api(`/api/version${pid&&!shows("home")?`?p=${encodeURIComponent(pid)}`:""}`)}catch(e){cut(e);if(was!==S.online+S.trouble)render();return}
+    try{r=await api(`/api/version${pid&&!wanted()?`?p=${encodeURIComponent(pid)}`:""}`)}catch(e){cut(e);if(was!==S.online+S.trouble)render();return}
     if(r.page&&S.page&&r.page!==S.page)return location.reload();S.page=r.page;
     /* a version counts as seen only once everything of it was read. The first answer counts too: something may have changed between the page's own load and now */
     if(r.v!==S.ver){if(!await refresh())return;S.ver=r.v}
     if(!S.online){S.online=true;render()}
+    notice();tellNews()
   }finally{S.ticking=false}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick();heartbeat()});
 /* the address says which project (path) and which tab (hash); only the tab can change inside a page. A tab it does not

@@ -31,11 +31,11 @@ COMMAND = re.compile(r"^<command-message>[^<]*</command-message>\s*<command-name
 def trust(folder):
     """He added this folder to the board: that is his yes for Claude to work in it (approved 2026-12-11, task open-work).
     Claude keeps that yes in ~/.claude.json (projects.<folder>.hasTrustDialogAccepted); a background chat cannot be
-    started in a folder without it. Written only when missing; Claude writes the same file without a lock, so a write of
+    started in a folder without it. It looks the folder up letter by letter, on Windows with / (C:/…). Written only when missing; Claude writes the same file without a lock, so a write of
     Claude's in the same instant can still be lost: that is why the file as it was is kept (store.change, theirs; said in
     flow/overview.md). Damaged: left alone, Claude itself says so."""
     def yes(data):
-        entry = data.setdefault("projects", {}).setdefault(str(Path(folder).resolve()), {})
+        entry = data.setdefault("projects", {}).setdefault(Path(folder).resolve().as_posix(), {})
         if entry.get("hasTrustDialogAccepted") is True:
             return None
         entry["hasTrustDialogAccepted"] = True
@@ -176,6 +176,10 @@ class Claude(Tool):
                 return True
             time.sleep(0.25)
         return False
+
+    def close(self):
+        """Its chats run in one program behind them all, on the login that had when it began (see afar)."""
+        run(["daemon", "stop", "--any"])
 
     def remove(self, sid):
         run(["rm", sid[:8]])

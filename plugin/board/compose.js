@@ -1,7 +1,8 @@
 /* the box he writes in: words, a skill, attachments, sending, stopping, and what waits in the queue */
 import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING} from "./core.js";
 import {tr} from "./words.js";
-import {toast} from "./bits.js";
+import {ask, toast} from "./bits.js";
+import {closeSheet} from "./sheet.js";
 import {loadChat, render} from "./data.js";
 import {sayTo, sayWhy} from "./say.js";
 import {viewFile} from "./viewer.js";
@@ -10,20 +11,22 @@ import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
 /* what the board put into a chat at work and the chat does not show yet: its AI writes his words down where it reads them, after
    the step at hand. They are there, so they hold up nothing: he can send the next */
 export const givenNow=()=>(S.with?.given||[]).filter(g=>!S.chat.some(e=>e.who==="him"&&(e.t||0)>=g.t-1&&sameWords(e.text||"",g.text)));
+/* a button's words (goPlan) never were in the box, so they do not go back there */
+const lost=p=>p.words===""&&!p.chip&&!p.att?.length?tr("没送到，请再点一次按钮。"):tr("没送到，你的话放回输入框了。");
 export function settle(){const p=pending.get();if(!p)return;const after=S.chat.filter(e=>(e.t||0)>=p.t-1);
   if(givenNow().some(g=>sameWords(g.text,p.text))||after.some(e=>e.who==="him"&&sameWords(e.text,p.text))){pending.set(null);return}
   /* an error, or the turn stopped at his asking, before his line showed: it did not get there */
-  if(after.some(e=>e.who==="error")||(!S.running&&after.some(e=>e.stopped)))return giveBack(p,tr("没送到，你的话放回输入框了。"));
+  if(after.some(e=>e.who==="error")||(!S.running&&after.some(e=>e.stopped)))return giveBack(p,lost(p));
   /* what this waits for: a Claude chat's record and its state come from Claude's own files and list, which can lag
      behind its start, so "not answering and his line not there" is only final after a while; 120 s is far past that
      lag. It also settles a line whose answer the page never heard (reloaded while sending). Without it a line could
      wait forever and block the next one (one line on its way at a time). */
-  if(!S.running&&Date.now()/1000-p.t>120)after.some(e=>e.who==="him")?pending.set(null):giveBack(p,tr("没送到，你的话放回输入框了。"))}
+  if(!S.running&&Date.now()/1000-p.t>120)after.some(e=>e.who==="him")?pending.set(null):giveBack(p,lost(p))}
 /* the list the 「/」 button opened closes on a tap anywhere but the list and the button (like any popover) */
 document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
    between pressing and lifting (the tab bar comes back when typing ends, which would move the button away) */
-document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.asks,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
+document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.asks,.tip,.course,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
 document.addEventListener("input",e=>{if(e.target.id==="say"){draft.set(e.target.value);grow(e.target);slashMenu()}});
 document.addEventListener("keydown",e=>{const t=e.target;if(t.id!=="say")return;if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();send()}
   if(e.key==="Backspace"&&!t.value&&compose.get().chip){dropChip()}});  /* backspace in an empty box removes the tag, as in Slack */
@@ -113,12 +116,28 @@ export async function send(){
   if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));  /* one line on its way at a time, like the AI: one turn at a time */
   const text=c.chip?("/"+c.chip+(words?" "+words:"")):words;  /* as the chat will show it */
   const p={text,words,chip:c.chip,att:c.att,t:Date.now()/1000};
-  pending.set(p);draft.set("");compose.set(null);t.value="";grow(t);refreshCompose();render(true);  /* his own line: go to the end, as chat apps do */
-  try{const r=await sayTo(text,c.att.map(a=>a.f));
+  draft.set("");compose.set(null);t.value="";grow(t);refreshCompose();return deliver(p)}
+/* one line of his on its way: shown at once, given back when it did not get there */
+async function deliver(p){pending.set(p);render(true);  /* his own line: go to the end, as chat apps do */
+  try{const r=await sayTo(p.text,p.att.map(a=>a.f));
     if(r==="declined")return giveBack(p,"");
     if(r==="queued"){pending.set(null);await loadChat();return}
     if(r!=="ok"){giveBack(p,sayWhy(r));return loadChat()}
     S.running=true;render();await loadChat()}catch(e){giveBack(p,tr("没发出去：")+e.message)}}
+/* what the button beside what waits for him says for him: the words the rules know (RULES.md, the rows of skills do and plan; skill done). One task or
+   several of one kind, named in the order they are to be built. What he has begun to write stays in the box */
+export const goText=ts=>{const t=ts.map(x=>x.title).join(tr("」「"));return ts[0].wishes?tr("说完了，更新方案：「{t}」",{t}):ts[0].state==="awaiting-acceptance"?tr("收：「{t}」",{t}):tr("开工：「{t}」",{t})};
+/* on its way, or in the round being answered now, whatever he said after it (5 s: the round is seen a moment after his words) */
+export const onItsWay=x=>[pending.get(),...S.queue,...givenNow(),...(S.running?S.chat.filter(e=>e.who==="him"&&(e.t||0)*1000>=S.began-5000):[])].some(e=>e&&sameWords(e.text||"",x));
+export function goPlan(ids){const ts=ids.split(",").map(i=>S.proj.tasks.find(x=>x.id===i)).filter(Boolean);if(!ts.length)return;const [t]=ts;
+  return sayFor(goText(ts),t.wishes?null:t.state==="awaiting-acceptance"?[tr("收下「{t}」？AI 会把它合进主线，记一个版本；以后还能退回。",{t:t.title}),tr("收下")]:
+    ts.length>1?[tr("{n} 份都开工？照这个先后，一件做完再做下一件：",{n:ts.length})+ts.map((x,i)=>`\n${i+1}. ${x.title}`).join(""),tr("全部开工")]:[tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")])}
+/* a button's words, sent for him: after his yes (q: the question, its button) when there is one to ask */
+export async function sayFor(text,q){if(q&&!await ask(...q))return;
+  if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));
+  await closeSheet();if(!onItsWay(text))return deliver({text,words:"",att:[],t:Date.now()/1000})}
+/* 「有地方不对」: which task it is stands in the box, what is wrong he writes himself */
+export async function wrong(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;await closeSheet();fillBox(tr("「{t}」有地方不对：",{t:t.title}));toast(tr("写哪里不对，再发出去。它会先写好怎么改，你看过再开工。"))}
 export async function unqueue(i){const q=S.queue.find(x=>x.id===i);  /* back into the box, to change or send again */
   try{const r=await api("/api/queue",{p:S.pid,drop:i});if(r.result==="gone")toast(tr("已经交给它了，撤不回来"));else if(q)giveBack({text:q.text,att:(q.files||[]).map(f=>({f}))},"");await loadChat()}catch(e){toast(e.message)}}
 /* 「停下，先听这句」: stop this round; what is queued goes to it as soon as it has stopped */

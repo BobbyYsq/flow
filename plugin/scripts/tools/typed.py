@@ -8,14 +8,48 @@ import signal
 import struct
 import time
 
-try:
+if os.name == "nt":
+    from tools.conpty import CAN, Screen
+else:
     import fcntl
     import pty
     import termios
-except ImportError:  # Windows has none of these
-    pty = None
+    CAN = True
 
-CAN = pty is not None
+    class Screen:
+        """A program on a screen of its own (Mac, Linux; conpty.py is the one for Windows). An OSError: it closed."""
+
+        def __init__(self, cmd, cwd, env, rows, cols):
+            self._pid, self._fd = pty.fork()
+            if self._pid == 0:
+                try:
+                    os.chdir(cwd)
+                    os.execvpe(cmd[0], cmd, env)
+                finally:
+                    os._exit(127)
+            with contextlib.suppress(OSError):
+                fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+        def read(self, seconds):
+            """What it wrote; None: nothing for so long; b"": it is closed."""
+            if not select.select([self._fd], [], [], seconds)[0]:
+                return None
+            try:
+                return os.read(self._fd, 65536)
+            except OSError:
+                return b""
+
+        def write(self, data):
+            os.write(self._fd, data)
+
+        def close(self):
+            with contextlib.suppress(OSError):
+                os.close(self._fd)
+            with contextlib.suppress(OSError):
+                os.kill(self._pid, signal.SIGTERM)
+            with contextlib.suppress(OSError):
+                os.waitpid(self._pid, 0)
+
 STASH, NEWLINE, ENTER = b"\x13", b"\n", b"\r"  # Ctrl+S puts away what he had half typed there (Claude brings it back after the send); Ctrl+J: a new line, not sent
 PIECE = 300  # letters put in at once: a long or many-lined paste is marked by Claude as copied from elsewhere, not said by him
 
@@ -35,13 +69,10 @@ def type_into(cmd, cwd, env, text, ready, may, arrived, wait=15):
     say it takes keys; may(): asked right before Enter; arrived(): asked until it says yes or `wait` seconds passed.
     "in" (arrived), "no" (Enter was never pressed: nothing was said), "unsure" (sent, not seen arriving: never send it
     again by itself)."""
-    pid, fd = pty.fork()
-    if pid == 0:
-        try:
-            os.chdir(cwd)
-            os.execvpe(cmd[0], cmd, {**env, "TERM": "xterm-256color"})
-        finally:
-            os._exit(127)
+    try:
+        screen = Screen(cmd, cwd, {**env, "TERM": "xterm-256color"}, 50, 160)
+    except OSError:
+        return "no"
     seen, sent = b"", False
 
     def look(most, quiet):
@@ -49,34 +80,30 @@ def type_into(cmd, cwd, env, text, ready, may, arrived, wait=15):
         nonlocal seen
         end = time.time() + most
         while time.time() < end:
-            if not select.select([fd], [], [], quiet)[0]:
+            part = screen.read(quiet)
+            if part is None:
                 return True
-            try:
-                part = os.read(fd, 65536)
-            except OSError:
-                part = b""
             if not part:
                 return False
             seen = (seen + part)[-200_000:]
         return True
 
     try:
-        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
         end = time.time() + wait
         while ready not in seen:
             if time.time() > end or not look(1, 0.3):
                 return "no"
         look(1, 0.3)  # until it has drawn itself
-        os.write(fd, STASH)
+        screen.write(STASH)
         look(0.3, 0.3)
         for keys in pieces(text):
-            os.write(fd, keys)
+            screen.write(keys)
             look(0.03, 0.02)
         look(0.6, 0.3)
         if not may():
             return "no"
         sent = True
-        os.write(fd, ENTER)
+        screen.write(ENTER)
         end = time.time() + wait
         while time.time() < end:
             if arrived():
@@ -86,9 +113,4 @@ def type_into(cmd, cwd, env, text, ready, may, arrived, wait=15):
     except OSError:  # its screen closed under it
         return "unsure" if sent else "no"
     finally:
-        with contextlib.suppress(OSError):
-            os.close(fd)  # its screen goes away; the chat itself runs on
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGTERM)
-        with contextlib.suppress(OSError):
-            os.waitpid(pid, 0)
+        screen.close()  # its screen goes away; the chat itself runs on

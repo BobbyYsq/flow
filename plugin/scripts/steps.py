@@ -7,6 +7,7 @@ file ("8. [health] ..."). A skill is in the chat once a tool gave the AI its tex
 or a command of the owner's did, until the chat is compacted: nothing here judges, and nothing blocks.
 The rules page is kept the same way (2026-12-26: Claude Code shows an AI only the start of a long page at the chat's
 start; after 14 of 67 compactions nobody opened it)."""
+import hashlib
 import re
 
 import ais
@@ -16,7 +17,7 @@ import flowtexts
 import store
 from tools.base import skills_in, texts
 
-SEEN = flowhome.HOME / "steps.json"  # {chat id: [skills whose text is in the chat, and RULES]}, the newest KEEP chats; lost, they are only opened once more
+SEEN = flowhome.HOME / "steps.json"  # {chat id: {a skill whose text is in the chat, or one of RULES: which text it was (_text)}}, the newest KEEP chats; lost, they are only opened once more
 KEEP = 50
 COMMAND = re.compile(r"\s*[/$]flow[:-]([\w-]+)")
 
@@ -33,9 +34,9 @@ def now(root, chat, session):
     return {"task": t["id"], "n": t["done"] + 1, "name": m.group(2), "skill": m.group(1) or ""}
 
 
-def waiting(root, chat, session):
-    """The task whose plan this chat wrote and that still waits for his yes: its id, or ""."""
-    return next((t["id"] for t in flowfiles.tasks(root) if t["state"] == "awaiting-approval" and chat and ais.chat_of(t["chat"], session) == chat), "")
+def waiting(root, chat, session, state="awaiting-approval"):
+    """The task of this chat that waits for him in this state: a plan for his yes, or (stuck) one he must do something for: its id, or ""."""
+    return next((t["id"] for t in flowfiles.tasks(root) if t["state"] == state and chat and ais.chat_of(t["chat"], session) == chat), "")
 
 
 def given(event):
@@ -61,12 +62,33 @@ def _rules(parts):
     return [mark for mark, there in zip(RULES, (any(ends[0] in t for t in parts), any(all(r in t for r in ends[1]) for t in parts))) if there]
 
 
+def _text(name):
+    """Which text the installed flow has under this name now: another one after an update, and what a chat read before is old.
+    Told by flow's original: the same page in another language, or translated anew, says nothing new."""
+    f = flowtexts.original("RULES.md" if name in RULES else f"skills/{name}/SKILL.md")
+    return hashlib.sha256(f.read_bytes()).hexdigest()[:12] if f.is_file() else ""
+
+
+def _kept(d, chat):
+    """What this chat read. Kept as a list by flow before 3.31.0-beta.9: read, but not known which text."""
+    mine = d.get(chat) or {}
+    return mine if isinstance(mine, dict) else dict.fromkeys(mine, "old")
+
+
+def outdated(chat):
+    """The chat read the rules page, and flow has another one since (2026-12-27: a chat left open went on by the old rules)."""
+    mine = _kept(store.load(SEEN, {}, lost_ok=True), chat)
+    return any(mine.get(r, _text(r)) != _text(r) for r in RULES)
+
+
 def opened(chat, new=()):
-    """The skills in the chat, with those given to it just now."""
-    mine = store.load(SEEN, {}, lost_ok=True).get(chat, [])
-    if set(new) <= set(mine):
-        return mine
-    return store.change(SEEN, lambda d: dict([*((k, v) for k, v in d.items() if k != chat), (chat, sorted({*d.get(chat, []), *new}))][-KEEP:]), {}, lost_ok=True)[chat]
+    """The skills in the chat as they are now, with those given to it just now."""
+    mine = _kept(store.load(SEEN, {}, lost_ok=True), chat)
+    now_ = {n: _text(n) for n in new}
+    if any(mine.get(n) != t for n, t in now_.items()):
+        mine = {**mine, **now_}
+        store.change(SEEN, lambda d: dict([*((k, v) for k, v in d.items() if k != chat), (chat, {**_kept(d, chat), **now_})][-KEEP:]), {}, lost_ok=True)
+    return sorted(n for n, t in mine.items() if t == _text(n))
 
 
 def forget(chat):

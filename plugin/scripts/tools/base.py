@@ -129,6 +129,10 @@ class Tool:
         so, never "stopped")."""
         raise NotImplementedError(self.name)
 
+    def close(self):
+        """End everything of it that still runs in the background: he signs out, and a program that began before keeps the
+        login it began with."""
+
     def remove(self, sid):
         """Take the chat out of his list (its record stays)."""
 

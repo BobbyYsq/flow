@@ -14,6 +14,7 @@ import switching
 import conversation
 import feedback
 import language
+import learn
 import login
 import quota
 import remote
@@ -21,6 +22,7 @@ import signin
 import translations
 import uninstall
 import update
+import versionnotes
 from boarddata import ai_states, board_words
 from flowhome import PORT
 from flowhome import token
@@ -111,7 +113,16 @@ def projectkey(h, pid, body):
 
 
 def account(h, pid, body):
-    """「AI 账号」: install, sign in, or one real question (module ais-setup)."""
+    """「AI 账号」: install, sign in, one real question, or sign out (module ais-setup). Signing out ends what still runs on
+    that login, after his yes (take)."""
+    if body.get("do") == "logout" and (ais.entries().get(body.get("ai")) or {}).get("logout") and not body["ai"].startswith("api:"):
+        left = conversation.let_go(body["ai"], body.get("take") is True)
+        if left["projects"] or left["others"]:
+            return h.send(200, {"said": None, "line": "", "state": ais_setup.state(body["ai"]), "busy": left})
+        out = ais_setup.pressed(body)
+        if not out["said"]:
+            conversation.let_go(body["ai"], True)  # a line that waited may have begun a turn on the old login meanwhile
+        return h.send(200, out)
     return h.send(200, ais_setup.pressed(body))
 
 
@@ -161,9 +172,24 @@ def update_do(h, pid, body):
     return h.send(200, version(update.act(body.get("do"), body.get("on"))))
 
 
+def notes(h, pid, q):
+    """What every version brought, in his language, and which of them are new to him."""
+    return h.send(200, versionnotes.about(language.language()))
+
+
+def notes_do(h, pid, body):
+    """He was told of the update, or whether that page opens by itself (module version-notes)."""
+    return h.send(200, versionnotes.act(body.get("do"), body.get("on")))
+
+
 def uninstall_do(h, pid, body):
     """「卸载 flow」, after his yes."""
     return h.send(200, uninstall.start(body.get("all") is True, conversation.quiet()))
+
+
+def learn_do(h, pid, body):
+    """The course begun again or over, or what he answered to a feature shown to him (module learn)."""
+    return h.send(200, learn.act(body.get("do"), str(body.get("feature") or ""), body.get("on") is True))
 
 
 def says(about):
@@ -177,7 +203,7 @@ LOOK = {"/api/usage": usage,
         "/api/language/preview": language_would,
         "/api/words": page_words,
         "/api/accounts": says(lambda: {**ais_setup.accounts(), "claude_past": quota.goes_past()}), "/api/feedback": says(feedback.page), "/api/update": says(lambda: version(update.about())),
-        "/api/uninstall": says(uninstall.about)}
+        "/api/notes": notes, "/api/uninstall": says(uninstall.about)}
 DO = {"/api/probe": probe,
       "/api/apikey": apikey,
       "/api/cap": cap,
@@ -186,6 +212,8 @@ DO = {"/api/probe": probe,
       "/api/account": account,
       "/api/remote": remote_do,
       "/api/language": language_set,
+      "/api/learn": learn_do,
       "/api/feedback": feedback_do,
       "/api/update": update_do,
+      "/api/notes": notes_do,
       "/api/uninstall": uninstall_do}
