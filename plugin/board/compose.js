@@ -10,15 +10,17 @@ import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
 /* what the board put into a chat at work and the chat does not show yet: its AI writes his words down where it reads them, after
    the step at hand. They are there, so they hold up nothing: he can send the next */
 export const givenNow=()=>(S.with?.given||[]).filter(g=>!S.chat.some(e=>e.who==="him"&&(e.t||0)>=g.t-1&&sameWords(e.text||"",g.text)));
+/* a button's words (goPlan) never were in the box, so they do not go back there */
+const lost=p=>p.words===""&&!p.chip&&!p.att?.length?tr("没送到，请再点一次按钮。"):tr("没送到，你的话放回输入框了。");
 export function settle(){const p=pending.get();if(!p)return;const after=S.chat.filter(e=>(e.t||0)>=p.t-1);
   if(givenNow().some(g=>sameWords(g.text,p.text))||after.some(e=>e.who==="him"&&sameWords(e.text,p.text))){pending.set(null);return}
   /* an error, or the turn stopped at his asking, before his line showed: it did not get there */
-  if(after.some(e=>e.who==="error")||(!S.running&&after.some(e=>e.stopped)))return giveBack(p,tr("没送到，你的话放回输入框了。"));
+  if(after.some(e=>e.who==="error")||(!S.running&&after.some(e=>e.stopped)))return giveBack(p,lost(p));
   /* what this waits for: a Claude chat's record and its state come from Claude's own files and list, which can lag
      behind its start, so "not answering and his line not there" is only final after a while; 120 s is far past that
      lag. It also settles a line whose answer the page never heard (reloaded while sending). Without it a line could
      wait forever and block the next one (one line on its way at a time). */
-  if(!S.running&&Date.now()/1000-p.t>120)after.some(e=>e.who==="him")?pending.set(null):giveBack(p,tr("没送到，你的话放回输入框了。"))}
+  if(!S.running&&Date.now()/1000-p.t>120)after.some(e=>e.who==="him")?pending.set(null):giveBack(p,lost(p))}
 /* the list the 「/」 button opened closes on a tap anywhere but the list and the button (like any popover) */
 document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
@@ -123,7 +125,8 @@ async function deliver(p){pending.set(p);render(true);  /* his own line: go to t
     S.running=true;render();await loadChat()}catch(e){giveBack(p,tr("没发出去：")+e.message)}}
 /* what the button beside a waiting plan says for him: the words the rules know (RULES.md, the row of skill do). What he has begun to write stays in the box */
 export const goText=t=>t.wishes?tr("说完了，更新方案：「{t}」",{t:t.title}):tr("开工：「{t}」",{t:t.title});
-export const onItsWay=x=>[pending.get(),...S.queue,...givenNow(),...(S.running?S.chat.filter(e=>e.who==="him").slice(-1):[])].some(e=>e&&sameWords(e.text||"",x));
+/* on its way, or in the round being answered now, whatever he said after it (5 s: the round is seen a moment after his words) */
+export const onItsWay=x=>[pending.get(),...S.queue,...givenNow(),...(S.running?S.chat.filter(e=>e.who==="him"&&(e.t||0)*1000>=S.began-5000):[])].some(e=>e&&sameWords(e.text||"",x));
 export async function goPlan(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;const text=goText(t);
   if(!t.wishes&&!await ask(tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")))return;
   if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));

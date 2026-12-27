@@ -177,6 +177,10 @@ class Claude(Tool):
             time.sleep(0.25)
         return False
 
+    def close(self):
+        """Its chats run in one program behind them all, on the login that had when it began (see afar)."""
+        run(["daemon", "stop", "--any"])
+
     def remove(self, sid):
         run(["rm", sid[:8]])
 

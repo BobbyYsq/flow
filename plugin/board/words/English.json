@@ -128,6 +128,7 @@
  "模块图排不出来：": "Couldn't lay out the module map: ",
  "正在排版…": "Laying out…",
  "发送中…": "Sending…",
+ "没送到，请再点一次按钮。": "Not delivered; press the button again.",
  "没送到，你的话放回输入框了。": "Not delivered; your words are back in the box.",
  "把这个项目接入 flow（用技能 setup）。": "Bring this project into flow (use skill setup).",
  "上一句还在发送，等它出现在对话里再发。": "The last line is still on its way; send this once it shows in the chat.",
@@ -1344,5 +1345,16 @@
  "开工": "Start building",
  "说完了，更新方案：「{t}」": "That's all, update the plan: \"{t}\"",
  "开工：「{t}」": "Start building: \"{t}\"",
- "照现在这份方案开工？「{t}」": "Start building this plan as it is? \"{t}\""
+ "照现在这份方案开工？「{t}」": "Start building this plan as it is? \"{t}\"",
+ "退出登录": "Sign out",
+ "只退出这台电脑上的 {n}。你在浏览器里登录的网页版，要在它的网站上另外退出。": "Signs out of {n} on this computer only. If you are signed in on its website in a browser, sign out there too.",
+ "在这台电脑上退出 {n}？项目和聊天记录都留着；重新登录以前，它不能接着做。": "Sign out of {n} on this computer? Your projects and chats stay. It cannot go on working until someone signs in again.",
+ "正在退出…": "Signing out…",
+ "你自己开的 {n} 个对话": "{n} chats you opened yourself",
+ "{n} 还在用这个账号：{w}。先停掉它们，再退出？": "{n} is still using this account: {w}. Stop them, then sign out?",
+ "停掉并退出": "Stop and sign out",
+ "没停下来，所以没有退出。过一会儿再试": "They did not stop, so you are still signed in. Try again in a moment",
+ "已退出": "Signed out",
+ "{name} 没退出来：{why}": "{name} did not sign out: {why}",
+ "问不出 {name} 退出了没有。过一会儿再看一次。": "Could not tell whether {name} signed out. Look again in a moment."
 }

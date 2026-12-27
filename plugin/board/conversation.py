@@ -32,7 +32,7 @@ import turns  # noqa: E402
 from msg import msg  # noqa: E402
 from chatlog import ATTACHED, BOARD_MARK, HANDOVER, STOPPED, log_append, log_unsent  # noqa: E402
 from chatlist import running  # noqa: E402
-from home import efforts, models, project, projects  # noqa: E402
+from home import efforts, models, project, projects, roles  # noqa: E402
 from sessions import background_chat, boards_own, note_chat, queue_change, queued, session, session_update  # noqa: E402
 from uploads import IMAGES, upload_path  # noqa: E402
 
@@ -71,6 +71,24 @@ def free(pid, take=False, rows=None):
         tool.stop(sid)
         now = tools.state(tool, sid)
     return now
+
+
+def let_go(ai, take=False):
+    """Before he signs out of this AI: what of it is at work or held (projects: their names; others: chats of it he opened
+    outside the board). With take, his yes, it is ended, and what did not end is told. Both empty: nothing is in the way,
+    and its program behind the chats is ended too."""
+    tool, rows = tools.of(ais.entries()[ai]), tools.running()
+    mine = [p for p in projects() if roles(p["id"])["developer"] == ai]
+    at = [p for p in mine if state_now(p["id"], rows) in STAYS]
+    others = 0
+    if take:
+        at = [p for p in at if stop(p["id"]) == "not stopped"]
+    else:
+        ours = {session(p["id"]).get(ais.sid_key(ai)) for p in mine}
+        others = sum(r["state"] in ("working", *HELD) and r["sid"] not in ours for r in (rows.get(tool.name) or []))
+    if not at and not others:
+        tool.close()
+    return {"projects": [p["name"] for p in at], "others": others}
 
 
 def quiet():

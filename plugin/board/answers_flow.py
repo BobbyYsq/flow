@@ -111,7 +111,12 @@ def projectkey(h, pid, body):
 
 
 def account(h, pid, body):
-    """「AI 账号」: install, sign in, or one real question (module ais-setup)."""
+    """「AI 账号」: install, sign in, one real question, or sign out (module ais-setup). Signing out ends what still runs on
+    that login, after his yes (take)."""
+    if body.get("do") == "logout" and (ais.entries().get(body.get("ai")) or {}).get("logout") and not body["ai"].startswith("api:"):
+        left = conversation.let_go(body["ai"], body.get("take") is True)
+        if left["projects"] or left["others"]:
+            return h.send(200, {"said": None, "line": "", "state": ais_setup.state(body["ai"]), "busy": left})
     return h.send(200, ais_setup.pressed(body))
 
 

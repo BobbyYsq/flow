@@ -23,6 +23,14 @@ for ai in ("claude", "codex", "antigravity"):
 # 「try」 goes all the way to the AI and back: nobody is signed in and the key is made up, so each must say so itself
 said = ais_setup.act("claude", "try")["said"]
 ok("claude was really asked: it says nobody is signed in", "log" in str(said).lower() and "in" in str(said), said)
+# signing out: a made-up sign-in, then flow's button; the program itself must say both times where he is. Codex keeps a made-up key as a
+# login (Claude: after its chats, below)
+subprocess.run([shutil.which("codex"), "login", "--with-api-key"], input="sk-made-up", capture_output=True, text=True, timeout=60)
+asked = lambda: ais_setup.ais_models.signed_in(ais_setup.ais.entries()["codex"])  # noqa: E731  (False: surely nobody; a key reads as neither)
+before, r = asked(), ais_setup.act("codex", "logout")
+ok("codex: a login was there, then none", before is not False and asked() is False and r["said"] is None and r["state"] == "login" and "codex" not in ais_setup.ais.ready(), (before, r))
+r = ais_setup.act("antigravity", "logout")
+ok("antigravity: signing out when nobody is in does no harm", r["state"] == "login", r)
 ais_keys.save_entry({"id": "glm-plan", "vendor": "glm-plan", "format": "anthropic", "name": "", "url": "https://open.bigmodel.cn/api/anthropic", "model": "", "key": "not-a-key"})
 said = ais_setup.act("api:glm-plan", "try")["said"]
 ok("a coding plan was really asked: it refuses the made-up key", "不认" in str(said), said)
@@ -67,7 +75,17 @@ for name in ("plain", "我的 项目"):
     after = claude.row(claude.running() or [], row["short"]) if row else None
     ok(f"the chat runs on when that screen is closed: {name}", bool(after and after["held"]), after)
     subprocess.run([shutil.which("claude"), "stop", r.stdout.split()[2] if len(r.stdout.split()) > 2 else "-"], capture_output=True, timeout=60)
-subprocess.run([shutil.which("claude"), "daemon", "stop", "--any"], capture_output=True, timeout=60)  # or it holds the program that is moved below
+# signing out of Claude ends the program behind its chats too (it keeps the login it began with; it would also hold the program that is moved below)
+import conversation  # noqa: E402
+daemon = lambda: subprocess.run([shutil.which("claude"), "daemon", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout  # noqa: E731
+was, left = daemon(), conversation.let_go("claude", True)
+time.sleep(2)
+ok("signing out ends what runs behind claude's chats", left == {"projects": [], "others": 0} and daemon() != was, (left, was, daemon()))
+if sys.platform != "darwin":  # there its login is in the keychain
+    kept = Path.home() / ".claude" / ".credentials.json"
+    kept.write_text(json.dumps({"claudeAiOauth": {"accessToken": "made-up", "refreshToken": "made-up", "expiresAt": int(time.time() * 1000) + 3600_000, "scopes": ["user:inference", "user:profile"], "subscriptionType": "max"}}))
+    before, r = ais_setup.state("claude"), ais_setup.act("claude", "logout")
+    ok("claude: signed in, then out, its login gone", before == "in" and r["said"] is None and r["state"] == "login" and "made-up" not in (kept.read_text() if kept.exists() else ""), (before, r))
 where = shutil.which("claude")
 if where and Path(where).resolve().is_relative_to(Path.home()):
     os.rename(where, where + ".away")  # Windows does not delete a program while it runs
