@@ -141,7 +141,7 @@ def about():
     return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
             "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "", "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
             "kept": [flowhome.tilde(p) for p in sorted(flowhome.HOME.glob(flowhome.NOT_BACK.name))],
-            "busy": flowhome.waiting() in NOTES or time.time() - (s.get("began") or 0) < 900, "page": GITHUB + "/releases"}
+            "busy": flowhome.waiting() in NOTES or time.time() - (s.get("began") or 0) < 900}
 
 
 def settings_kept(here):

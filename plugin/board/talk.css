@@ -30,7 +30,7 @@
 .composer{flex:none;padding:6px 10px 8px;background:var(--bg)}
 .wide .composer{padding-bottom:calc(var(--safe-b) + 8px)}  /* three columns: no tab bar below, the composer is bottom-most */
 .composer .asks{display:flex;align-items:center;gap:8px;box-sizing:border-box;margin:0 0 6px;padding:5px 6px 5px 12px;border-left:4px solid var(--orange);border-radius:12px;background:var(--card);font-size:13px}
-.asks [data-task]{flex:1;min-width:0;min-height:32px;display:flex;align-items:center;gap:8px;text-align:left}
+.asks [data-task],.asks [data-asks]{flex:1;min-width:0;min-height:32px;display:flex;align-items:center;gap:8px;text-align:left}
 .asks .go{flex:none;min-height:32px;padding:0 12px;border-radius:16px;background:var(--blue);color:#fff;font-weight:600}
 .asks b{flex:0 1 auto;min-width:0}.asks span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}.asks .chev{flex:none;font-style:normal}
 .composer .box{border:.5px solid var(--line);background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.06)}
@@ -53,3 +53,14 @@
 /* 「松手就加进来」 over the chat while a file is dragged onto it (compose.js) */
 .dropmask{position:fixed;z-index:60;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:12px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--blue);font-size:20px;font-weight:600;pointer-events:none}
 @media (max-width:359px){.st-health{display:none}}  /* no room for a fourth on the narrowest phones: the health page has it */
+/* two buttons beside what is built: on a phone they go under the words */
+.asks .no,.tipb button:not(.go){flex:none;min-height:32px;padding:0 10px;border-radius:16px;background:var(--fill);color:var(--text)}
+.asks.two{flex-wrap:wrap}.asks.two [data-task]{flex:1 1 100%}
+.askb{justify-content:flex-end;gap:8px}.askb .go,.askb .no,.featb .go{min-height:32px;padding:0 12px;border-radius:16px;font-size:13px;background:var(--fill)}.askb .go{background:var(--blue);color:#fff;font-weight:600}
+/* a feature shown to him once, and the course: guide.js */
+.tip,.course{box-sizing:border-box;margin:0 0 6px;padding:8px 12px;border-radius:12px;background:var(--card);font-size:13px;line-height:1.4}
+.tip{border-left:4px solid var(--blue)}.tip span,.course .s{color:var(--sub)}
+.tipb{display:flex;gap:8px;margin-top:6px}.tipb .go{min-height:32px;padding:0 12px;border-radius:16px;background:var(--blue);color:#fff;font-weight:600}
+.cgs{display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--sub);font-size:12px}.cgs .past{color:var(--green)}.cgs .on{color:var(--blue);font-weight:700}
+.course .s{margin-top:4px}.course button{margin-top:4px;min-height:32px;color:var(--blue);font-weight:600}
+.featb{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}.wrap{white-space:normal!important;display:block!important;overflow:visible!important}

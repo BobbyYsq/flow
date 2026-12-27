@@ -1,4 +1,5 @@
-"""From an earlier flow to this one, and back when this one does not start; what he set in the earlier one is read by this one
+"""From an earlier flow to this one, and back when this one does not start; what he set in the earlier one is read by this one, and what was
+going on there goes on (2026-12-27, his aunt was in the middle of a project): a task half built, a plan waiting for a yes, an open chat, a task accepted
 (run by install.yml): from_before_walk.py pack | walk <the folder served> <the folder with this version's package>
 [which one before; without it: the one everyone gets now, asked where flow is published]"""
 import hashlib
@@ -41,12 +42,43 @@ def his():
         p["name"] for p in json.loads(tell.ask("/api/home"))["projects"]]
 
 
+WORK = {"half": "in-progress\nstep: 1/3", "plan": "awaiting-approval\nstep: 0/2", "first": "done\nstep: 1/1"}
+
+
+def folder():
+    return Path(json.loads(tell.ask("/api/home"))["projects"][0]["path"]).expanduser()
+
+
+def begun():
+    """What is going on when the update comes: three tasks, and a chat that read the rules of then."""
+    (folder() / "flow" / "tasks").mkdir(parents=True, exist_ok=True)
+    (folder() / "flow" / "decisions.md").write_text("# decisions\n", encoding="utf-8")
+    for tid, head in WORK.items():
+        (folder() / "flow" / "tasks" / f"{tid}.md").write_text(f"# {tid}\nstate: {head}\nline: x\nneeds-him: -\nchat: open-chat\n\n## Design\n1. [do] a\n2. [do] b\n3. [done] c\n", encoding="utf-8")
+    hook((HOME / "plugin" / "RULES.md").read_text(encoding="utf-8"))
+
+
+def hook(read):
+    """What the open chat is told after its AI read something."""
+    r = subprocess.run([sys.executable, str(HOME / "plugin" / "scripts" / "card.py"), "step"], cwd=folder(), capture_output=True, text=True, encoding="utf-8",
+                       input=json.dumps({"session_id": "open-chat", "tool_name": "Read", "tool_response": read}))
+    return r.stdout + r.stderr
+
+
+def work():
+    """The tasks as the board shows them, and their files."""
+    p = json.loads(tell.ask("/api/project?p=before"))
+    return {t["id"]: (t["state"], t["done"]) for t in p["tasks"]}, {f.name: f.read_text(encoding="utf-8") for f in sorted((folder() / "flow" / "tasks").glob("*.md"))}, p
+
+
 try:
     ok(f"the flow from before runs ({BEFORE})", api()["version"] == BEFORE and len(running("keeper.py")) == KEEPS, (api(), running("keeper.py")))
     if KEEPS:
         flows(f"import ais_keys,language;ais_keys.save_entry({HIS!r});language.set_language('English')")
         tell.ask("/api/add", {"name": "before", "path": ""})
-        set_there = his()
+        begun()
+        set_there, there = his(), work()
+        ok("a task half built, a plan waiting, one accepted", there[0] == {"half": ("in-progress", 1), "plan": ("awaiting-approval", 0), "first": ("done", 1)}, there[0])
         ok("he set a key, a limit, a language and a project there", set_there == ("[('before', 'key.one.before', 4321)] English", ["before"]), set_there)
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.0", broken=True)
@@ -60,6 +92,11 @@ try:
        (now, running("keeper.py"), running("server.py")))
     if KEEPS:
         ok("this one reads all he set in the one before", his() == set_there, his())
+        after, chat = work(), hook("x")
+        ok("the tasks go on where they were, their files untouched", after[:2] == there[:2], after[:2])
+        ok("he accepted one before: no course", after[2]["learn"]["accepted"] == 1 and after[2]["learn"]["course"] is None, after[2]["learn"])
+        ok("he is told what is new, of every version since", after[2]["news"] == "page" and BEFORE not in (new := json.loads(tell.ask("/api/notes"))["new"]) and new, after[2]["news"])
+        ok("the open chat is told to read the new rules before it goes on", "RULES.md" in chat and "half" in chat, chat)
 finally:
     print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
 tell.done()

@@ -53,7 +53,7 @@ Its keys come from a file outside the project that the owner switches keys into,
 state: planning | awaiting-approval | queued | in-progress | paused | stuck | awaiting-acceptance | done | stopped
 line: <one line: where it stands (not its turn: the board counts that from `queue:`)>
 needs-him: <what the owner must do, or - (always - while queued or in-progress; paused: say "go on" to continue)>
-queue: <its place in the order the owner approved several plans in: 1, 2, …; or ->
+queue: <its place in the order the owner approved several plans in: 1, 2, …; while several plans wait for the owner, the place you suggest (the button that starts them all names them in this order); or ->
 step: <n>/<total>
 ai: <vendor/model working on it>
 checks: <how many checks of built work this task has had; skill `check` writes it>
@@ -65,7 +65,7 @@ modules: <module ids the 设计 means to change, e.g. ais, turns; or ->
 classes: <class ids it means to change or create, a new one with what it derives from, e.g. task-file, queued-line (new, derives from record); or ->
 updated: <ISO time>
 ```
-The first two lines of `## 他要的` are the problem the task exists to solve and what the owner will see when it is solved, in the owner's words (`**要解决的问题**：`, `**解决了会看到**：`); every plan and handback answers to them, and the status card shows the first one every turn, so a long conversation does not drift to another question. Keep the header true every time you write the file. `chat:` lets the owner switch the board to the chat doing the task. `modules:` and `classes:` say what the plan means to change; how far each one got the board counts by itself from git and the module cards. Write these two lines with the plan and leave them.
+The first two lines of `## 他要的` are the problem the task exists to solve and what the owner will see when it is solved, in the owner's words (`**要解决的问题**：`, `**解决了会看到**：`); every plan and handback answers to them, and the status card shows the first one every turn, so a long conversation does not drift to another question. Keep the header true every time you write the file. `stuck` means only this: nothing is left that you can do until the owner does something (the board shows "Needs you"). Work goes on for the task, a step was added or the owner answered: `in-progress` first, then the work. Everything is built and only something from outside is missing (a link somebody else sends): hand the task back, and name what is missing in `needs-him:` and in `flow/overview.md`; it is no step of the task. `chat:` lets the owner switch the board to the chat doing the task. `modules:` and `classes:` say what the plan means to change; how far each one got the board counts by itself from git and the module cards. Write these two lines with the plan and leave them.
 
 ## How work is done: one line of skills
 Each skill owns one stage of the work and says what it leaves in the files and who comes next.

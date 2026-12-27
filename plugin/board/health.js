@@ -1,4 +1,5 @@
 /* the health page: how the modules stand, what to do now, the principles */
+import {healthAsk} from "./guide.js";
 import {esc, S} from "./core.js";
 import {MSTATE, orig, tr} from "./words.js";
 import {pill} from "./bits.js";
@@ -9,10 +10,10 @@ import {sheet} from "./sheet.js";
    line of the health page it is counted on, what that line means. Every page and the ring in the chat take word and colour from here;
    always the word beside the colour. tests/labels_walk.py fails when this and the ruler part */
 const LABELS={problem:{w:()=>tr("要先修"),col:"red",line:"red"},warn:{w:()=>tr("不急着修"),col:"orange",line:"orange"},
-  changed:{w:()=>tr("改过，待复查"),col:"gray",line:"gray"},unseen:{w:()=>tr("从没查过"),col:"gray",line:"gray"},ok:{w:()=>tr("没发现问题"),col:"green",line:"green"}};
+  changed:{w:()=>tr("改过，还没复查"),col:"gray",line:"gray"},unseen:{w:()=>tr("从没查过"),col:"gray",line:"gray"},ok:{w:()=>tr("没发现问题"),col:"green",line:"green"}};
 const ORDER=Object.keys(LABELS);
 const LINES={red:[LABELS.problem.w,()=>tr("真的出过事：有 AI 照步骤做出来过，或做任务时碰上了。还没修好，或修好了还没人确认")],orange:[LABELS.warn.w,()=>tr("违反了原则，但还没影响开发。不用清零：AI 改到那里会先处理")],
-  gray:[()=>tr("待查"),()=>tr("改过还没复查，或从没查过")],green:[LABELS.ok.w,()=>tr("没参与的 AI 看过现在的样子，没发现问题")]};
+  gray:[()=>tr("还没细看"),()=>tr("改过还没复查，或从没查过")],green:[LABELS.ok.w,()=>tr("没参与的 AI 看过现在的样子，没发现问题")]};
 /* a word of the ruler this page does not know yet is shown as it is, never an error: one would stop the whole page */
 const labelOf=k=>LABELS[k]||{w:()=>tr(k),col:"orange",line:"orange"};
 export const HM=id=>S.proj?.health?.modules?.[id],HC=id=>S.proj?.health?.classes?.[id];
@@ -54,7 +55,7 @@ const endsOf=p=>{const e=harmOf(p);return e.length?`<div class="links">${e.map(w
 /* what he has to do, one answer for the whole module or class */
 const hisPart=(h,ps)=>h.waits&&h.waits!=="-"?`<b>${tr("等你定：{w}",{w:esc(h.waits)})}</b>`:ps.some(p=>p.state==="open")?tr("不用你动手。AI 会先写修复方案，你点「开工」才修"):ps.some(p=>p.state==="repaired")?tr("不用做，等没参与的 AI 确认"):ps.length?tr("不用做。AI 改到这里会先处理；真惹了事会变红，写好方案给你"):tr("不用做");
 function healthBox(h,c,more){const ps=faultsOf(h,c),gray=h.label==="changed"||h.label==="unseen";
-  const none=h.label==="unseen"?tr("还没查过，说不准"):gray?tr("没有发现（改过，还没复查）"):tr("没有发现");
+  const none=h.label==="unseen"?tr("还没请 AI 细看"):gray?tr("没有发现（改过，还没复查）"):tr("没有发现");
   const one=(p,i)=>`<div class="hb${ps.length>1?" many":""}">${ps.length>1||isTold(p)?`<div class="hb-n">${ps.length>1?tr("第 {i} 处",{i:i+1}):""}${isTold(p)?(ps.length>1?" · ":"")+STATES[p.state]():""}</div>`:""}`+
     hrow(tr("违反的原则"),breaksOf(p))+hrow(tr("问题在哪"),esc(whatOf(p))+(p.state==="if-changed"?tr("（现在没事，照说明加新功能才会坏）"):""))+hrow(tr("会导致什么"),endsOf(p))+`</div>`;
   return `<div>${hpill(h)}</div>`+(ps.length?ps.map(one).join(""):`<div class="hb">${hrow(tr("违反的原则"),none)+hrow(tr("问题在哪"),none)+hrow(tr("会导致什么"),none)}</div>`)+
@@ -82,7 +83,9 @@ const onLine=(o,l)=>ORDER.reduce((n,k)=>n+(LABELS[k].line===l?o[k]||0:0),0);
 const say=m=>m?tr(m.key,m.vars):"";
 /* the colour of the one big sentence: how the whole project stands, by its red faults alone */
 const stands=V=>({red:"hc-bad",ok:"hc-ok",unknown:"hc-none"})[V.stands]||"";
-const first=(V,counted)=>(V?.line||[]).filter(m=>!counted||m.key!==V.noted?.key).map(say).join(tr("；"));
+/* nobody looked closely yet: that is how it begins, nothing he left undone */
+const calm=V=>V.stands==="unknown"&&!V.unread?.length&&!S.proj.health.cannot?`<div class="hv-n">${V.fresh?tr("新项目都这样，不影响开发，不用你做什么。"):tr("不影响开发，不用你做什么。")}</div>`:"";
+const first=(V,counted)=>(V?.line||[]).filter(m=>!counted||m.key!==V.noted?.key||m.vars.k).map(say).join(tr("；"));
 export function hsum(){const H=S.proj.health;if(!H?.verdict)return "";  /* the sentence needs no measuring: it is there also when that failed */
   return `${first(H.verdict,H.now)}${H.now?tr("；模块：{m}",{m:counts(H.now.modules)}):""}${H.measuring?tr("（正在量）"):""}`}
 /* the health page, from the top: the first sentence and the repair task; what is to be repaired; the principles; every module and
@@ -99,7 +102,7 @@ function pstate(p){const r=(p.red||[]).length,n=(p.orange||[]).length;
 /* the four lines on top: colour, word, how many modules (and classes), what it means; a tap shows only those below */
 function lines(n){const late=Object.values(S.proj.health.modules).filter(x=>x.label==="warn"&&x.unjudged).length;
   const mixed=[n.modules.changed&&tr("改过 {n}",{n:n.modules.changed}),n.modules.unseen&&tr("从没查过 {n}",{n:n.modules.unseen})].filter(Boolean).join(tr("、"));
-  return `<div class="hlines">${Object.entries(LINES).map(([l,[w,why]])=>`<button class="hline${S.hfilter===l?" on":""}" data-hf="${l}" aria-pressed="${S.hfilter===l}"><i class="hdot" style="background:var(--${l})"></i><span class="hlm"><b>${w()}</b><span class="s">${why()}${l==="gray"&&mixed?tr("（模块：{m}）",{m:mixed}):""}${l==="orange"&&late?tr("（模块：其中 {n} 个改过，也待复查）",{n:late}):""}</span></span><span class="hln"><b>${onLine(n.modules,l)}</b><span class="s">${tr("类 {n}",{n:onLine(n.classes,l)})}</span></span></button>`).join("")}</div>`}
+  return `<div class="hlines">${Object.entries(LINES).map(([l,[w,why]])=>`<button class="hline${S.hfilter===l?" on":""}" data-hf="${l}" aria-pressed="${S.hfilter===l}"><i class="hdot" style="background:var(--${l})"></i><span class="hlm"><b>${w()}</b><span class="s">${why()}${l==="gray"&&mixed?tr("（模块：{m}）",{m:mixed}):""}${l==="orange"&&late?tr("（模块：其中 {n} 个改过，也还没复查）",{n:late}):""}</span></span><span class="hln"><b>${onLine(n.modules,l)}</b><span class="s">${tr("类 {n}",{n:onLine(n.classes,l)})}</span></span></button>`).join("")}</div>`}
 /* the small ring in the chat (status.js draws it): how the modules stand, in the four colours, and how many faults are red.
    null: no health in this kind of project; segments null: not measured */
 export function hring(){const H=S.proj?.health;if(!H)return null;const n=Object.values(H.now?.modules||{}).some(Boolean)?H.now.modules:null,red=(H.verdict?.faults||[]).length;
@@ -107,7 +110,7 @@ export function hring(){const H=S.proj?.health;if(!H)return null;const n=Object.
   return {segments:Object.keys(LINES).map(l=>[onLine(n,l),`var(--${l})`]),red,says:Object.entries(LINES).map(([l,[w]])=>w()+" "+onLine(n,l)).join(tr("、"))}}
 /* the small panel of the health ring (from): the one conclusion, how many modules in each colour, and the way to the page itself */
 export function openHealth(from){const H=S.proj.health,V=H.verdict||{},n=H.now?.modules;
-  sheet(tr("项目健康"),`<div class="card hpanel"><div class="hv-t ${stands(V)}">${say(V.say)||tr("还没量出来")}</div>${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}
+  sheet(tr("项目健康"),`<div class="card hpanel"><div class="hv-t ${stands(V)}">${say(V.say)||tr("还没量出来")}</div>${calm(V)}${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}
     ${n?`<div class="hcells">${Object.entries(LINES).map(([l,[w]])=>`<div><b><i class="hdot" style="background:var(--${l})"></i>${onLine(n,l)}</b><span>${w()}</span></div>`).join("")}</div>`:""}</div>
     <button class="btn plain" data-act="tohealth">${tr("看是哪些模块")} ›</button>`,null,{small:from})}
 /* the ruler was changed on this computer: nothing below can be believed until flow is put in again (module update) */
@@ -120,14 +123,14 @@ function since(H,names){const rows=(a,f)=>`<div class="group">`+a.map(f).join(""
     (U.count?`<div class="sec">${tr("{v} 以来没写属于哪件任务的改动：{n} 次",{v:esc(H.since),n:U.count})}</div><div class="explain" style="margin-top:0">${tr("可能没经过方案。不认得的，问 AI「这次改动是什么，为什么没出方案」。")}</div>`+rows(U.newest.slice(0,5),c=>row(esc(c.what),esc(c.date+" · "+c.id))):"")}
 export function healthView(){const P=S.proj,H=P.health;
   let h=changedRuler(H)+`<button class="linkbtn hintro" data-act="hintro">${tr("这些原则是什么、为什么这样选？")}</button>`;
-  if(!H?.now)return h+(H?.verdict?`<div class="card hverdict"><div class="hv-t ${stands(H.verdict)}">${say(H.verdict.say)}</div><div class="s">${say(H.verdict.record)}</div></div>`:"")+`<div class="empty">${H?.cannot?tr("体检没量成：{e}",{e:esc(H.cannot.join("；"))}):H?.measuring?tr("正在量，几秒后出来。"):tr("还没量出来。项目要有模块卡（flow/map），并且是 git 管着的。")}</div>`;
+  if(!H?.now)return h+(H?.verdict?`<div class="card hverdict"><div class="hv-t ${stands(H.verdict)}">${say(H.verdict.say)}</div>${calm(H.verdict)}<div class="s">${say(H.verdict.record)}</div></div>`:"")+`<div class="empty">${H?.cannot?tr("体检没量成：{e}",{e:esc(H.cannot.join("；"))}):H?.measuring?tr("正在量，几秒后出来。"):tr("还没量出来。项目要有模块卡（flow/map），并且是 git 管着的。")}</div>`;
   const n=H.now,by=Object.fromEntries(P.modules.map(m=>[m.id,m])),C=Object.fromEntries((P.classes||[]).map(c=>[c.id,c]));
   const V=H.verdict||{},name=id=>id.startsWith("class:")?C[id.slice(6)]?.name||id.slice(6):by[id]?.name||id;
   const his=[...Object.entries(H.modules).map(([id,x])=>({id,x,c:by[id],k:"mod"})),...Object.entries(H.classes).map(([id,x])=>({id,x,c:C[id],k:"cls"}))].filter(f=>f.x.who==="owner");
-  h+=`<div class="card hverdict"><div class="hv-t ${stands(V)}">${say(V.say)}</div>${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}${V.repair?`<div class="hv-do"><button class="hdo" data-task="${esc(V.repair.id)}">${esc(V.repair.title)} ›</button></div>`:""}
+  h+=`<div class="card hverdict"><div class="hv-t ${stands(V)}">${say(V.say)}</div>${calm(V)}${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}${V.repair?`<div class="hv-do"><button class="hdo" data-task="${esc(V.repair.id)}">${esc(V.repair.title)} ›</button></div>`:""}
     <div class="s">${[V.noted,V.record].filter(Boolean).map(say).join(" · ")}</div>${V.unread?.length?`<div class="s" style="overflow-wrap:anywhere">${tr("这些说明卡读不出来，没算进去，让 AI 修好：{f}",{f:esc(V.unread.join("、"))})}</div>`:""}
     <div class="hv-l"><b>${tr("模块 {n} 个，类 {k} 个",{n:Object.values(n.modules).reduce((a,b)=>a+b,0),k:Object.values(n.classes).reduce((a,b)=>a+b,0)})}</b></div>${lines(n)}
-    ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量，几秒后自动更新。")}</div>`:""}</div>`;
+    ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量，几秒后自动更新。")}</div>`:""}</div>`+(S.hfilter?"":healthAsk());
   if(!S.hfilter&&his.length)h+=`<div class="sec">${tr("等你定")}</div><div class="group">`+his.map(f=>`<button class="row" data-${f.k}="${esc(f.id)}"><div class="main"><div class="t">${esc(f.c?.name||f.id)}</div><div class="hwhy">${esc(f.c?.waits||f.x.waits)}</div></div><span class="chev">›</span></button>`).join("")+`</div>`;
   if(!S.hfilter&&V.faults?.length)h+=`<div class="sec">${tr("要先修")}</div><div class="group">`+V.faults.map(f=>`<button class="row" ${f.id.startsWith("class:")?`data-cls="${esc(f.id.slice(6))}"`:`data-mod="${esc(f.id)}"`}><div class="main"><div class="t">${esc(name(f.id))}</div><div class="hwhy">${f.state==="repaired"?`<b>${tr("修好了，等确认")}</b> · `:""}${esc(f.what)}</div></div><span class="chev">›</span></button>`).join("")+`</div>`;
   if(!S.hfilter&&(H.unproven||[]).length)h+=`<div class="explain" style="overflow-wrap:anywhere">${tr("「证实过的毛病」名单里有 {n} 行不算数，让 AI 改好：{e}",{n:H.unproven.length,e:esc(H.unproven.join("；"))})}</div>`;

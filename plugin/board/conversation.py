@@ -74,21 +74,26 @@ def free(pid, take=False, rows=None):
 
 
 def let_go(ai, take=False):
-    """Before he signs out of this AI: what of it is at work or held (projects: their names; others: chats of it he opened
-    outside the board). With take, his yes, it is ended, and what did not end is told. Both empty: nothing is in the way,
-    and its program behind the chats is ended too."""
-    tool, rows = tools.of(ais.entries()[ai]), tools.running()
+    """Before he signs out of this AI: what of it is at work or held: projects (their names), others (how many chats of it he
+    opened outside the board). With take, his yes, those same ones are stopped and it is asked again, so what is told is what
+    really goes on (a chat in a terminal window ends only with that window). Both empty: its program behind the chats is ended too."""
+    tool = tools.of(ais.entries()[ai])
     mine = [p for p in projects() if roles(p["id"])["developer"] == ai]
-    at = [p for p in mine if state_now(p["id"], rows) in STAYS]
-    others = 0
+    ours = {session(p["id"]).get(ais.sid_key(ai)) for p in mine}
+
+    def on(rows):
+        return [p for p in mine if state_now(p["id"], rows) in STAYS], [r for r in rows.get(tool.name) or [] if r["state"] in ("working", *HELD) and r["sid"] not in ours]
+    at, others = on(tools.running())
     if take:
-        at = [p for p in at if stop(p["id"]) == "not stopped"]
-    else:
-        ours = {session(p["id"]).get(ais.sid_key(ai)) for p in mine}
-        others = sum(r["state"] in ("working", *HELD) and r["sid"] not in ours for r in (rows.get(tool.name) or []))
+        for p in at:
+            stop(p["id"])
+        for r in others:
+            if r["shared"]:
+                tool.stop(r["sid"])
+        at, others = on(tools.running())
     if not at and not others:
         tool.close()
-    return {"projects": [p["name"] for p in at], "others": others}
+    return {"projects": [p["name"] for p in at], "others": len(others)}
 
 
 def quiet():

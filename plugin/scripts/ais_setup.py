@@ -234,11 +234,13 @@ def logout(ai):
         return msg("没有这个 AI。")
     try:
         r = subprocess.run([shutil.which(program(ai)), *e["logout"][1:]], capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL)
-        said = (r.stderr or r.stdout).strip()[-300:]
+        said, went = (r.stderr or r.stdout).strip()[-300:], r.returncode == 0
     except (OSError, subprocess.SubprocessError) as err:
-        said = str(err)
+        said, went = str(err), False
     ais_models.forget(ai)
     still = ais_models.signed_in(e)
+    if still is False and not went and not e["login_check"].get("no"):
+        still = None  # its check cannot tell "nobody" from "no answer", and the command failed
     if still or still is None:
         return msg("{name} 没退出来：{why}", name=e["name"], why=said) if still else msg("问不出 {name} 退出了没有。过一会儿再看一次。", name=e["name"])
     projectlist.keep(ais.with_defaults)  # the projects he has stay with the AIs they run on: another one may cost him money

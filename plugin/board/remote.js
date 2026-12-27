@@ -16,7 +16,7 @@ const now=step=>{if(step!==AT){AT=step;render()}};
 /* "" : nothing to say here (he is on the phone, or it has a web address of its own, or not known yet), "off", "on" */
 export function phoneState(){if(!HERE)return "";if(!asked){asked=true;api("/api/remote").then(s=>now(s.step),()=>{asked=false})}
   return !AT||AT==="public"?"":AT==="ready"?"on":"off"}
-export const phoneCard=()=>phoneState()!=="off"||localStorage.getItem(LATER)?"":`<div class="needs" style="margin-top:12px"><b>${tr("手机上也能用 flow")}</b><div class="s">${tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。")}</div>
+export const phoneCard=()=>phoneState()!=="off"||localStorage.getItem(LATER)||S.home.learn?.tips?.phone?"":`<div class="needs" style="margin-top:12px"><b>${tr("手机上也能用 flow")}</b><div class="s">${tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。")}</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn" data-act="remote" style="margin:0;width:auto;flex:1;white-space:nowrap">${tr("连上手机")}</button><button class="btn plain" data-act="phlater" style="margin:0;width:auto;flex:1;white-space:nowrap">${tr("以后再说")}</button></div></div>`;
 export function phoneLater(){localStorage.setItem(LATER,"1");render();toast(tr("好。想用时：看板设置 → 在手机上用"))}
 const PHONE="https://tailscale.com/download";  /* Tailscale's own page: an iPhone is sent to the App Store, Android to Google Play */

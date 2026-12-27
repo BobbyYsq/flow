@@ -36,7 +36,7 @@ function allBody(L,P,left){const K=S.home?.paid||[],keyed=f=>P.map((a,i)=>f(a)?r
   <div class="group">${K.map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="chev">›</span></button>`).join("")}<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div>`}
 /* one AI he signs in to, and out of: install → sign in → one real question, each shown when it is its turn; while he is away signing
    in, the page asks every few seconds and goes on by itself */
-function openLogin(a,back){let line="",timer=0,busy="",began=0;
+function openLogin(a,back){let line="",left="",timer=0,busy="",began=0;
   const at=()=>a.answered?3:{install:0,login:1,in:2}[a.state];
   const body=()=>whyLine(a)+`<div class="group">${step(0,at(),tr("在电脑上装它的程序"))}${step(1,at(),tr("用你的账号登录"))}${step(2,at(),tr("试一句，看它真的回答"))}</div>`+
     (busy?`<div class="empty">${waiting(busy,began)}</div>`:a.answered?`<div class="explain">${tr("能用了。在项目设置里可以选它来开发或检查。")}</div><button class="btn plain" data-do="try">${tr("再试一句")}</button>`:
@@ -44,16 +44,16 @@ function openLogin(a,back){let line="",timer=0,busy="",began=0;
      a.state==="login"?`<div class="explain">${tr("点下面，电脑上会打开一个黑色窗口和浏览器里的登录页。用你的账号登录、点同意，再回到这里。密码只给官方页面，flow 看不到。")}</div>${line?`<div class="sec">${tr("在这台电脑的终端里运行这一行")}</div><div class="doc"><code style="user-select:all">${esc(line)}</code></div>`:`<button class="btn" data-do="login">${tr("登录")}</button>`}`:
      `<button class="btn" data-do="try">${tr("试一句")}</button>`)+
     (a.buy&&!a.answered?`<div class="explain">${tr("还没有它的订阅？先看价格：")}</div>${link(a.buy,tr("打开 {n} 的价格页",{n:esc(a.name)}))}`:"")+untried(a)+
-    ((a.state==="in"||a.answered&&a.state!=="install")&&!busy?`<button class="btn danger" id="accout">${tr("退出登录")}</button><div class="explain">${tr("只退出这台电脑上的 {n}。你在浏览器里登录的网页版，要在它的网站上另外退出。",{n:esc(a.name)})}</div>`:"");
+    ((a.state==="in"||a.answered&&a.state!=="install")&&!busy?`<button class="btn danger" id="accout">${tr("退出登录")}</button><div class="explain">${tr("只退出这台电脑上的 {n}。你在浏览器里登录的网页版，要在它的网站上另外退出；终端里开着的对话，请自己关掉。",{n:esc(a.name)})}</div>${left?`<div class="explain" id="accleft" style="color:var(--red)">${esc(left)}</div>`:""}`:"");
   const page=sheet(a.name,body(),el=>bind(el));
   const draw=()=>sheet(a.name,body(),bind,{over:page});
   const go=async(d,w,more)=>{busy=w;began=Date.now();draw();let r=null;try{r=await api("/api/account",{ai:a.id,do:d,...more});a.state=r.state;line=r.line||"";if(d==="try"){a.answered=!r.said;if(!r.said)back(a.id)}if(r.said)toast(said(r.said))}catch(e){toast(e.message)}busy="";draw();return r};
   /* out: his yes, and once more when something still works on this login: it is stopped first */
-  async function out(){if(!await ask(tr("在这台电脑上退出 {n}？项目和聊天记录都留着；重新登录以前，它不能接着做。",{n:a.name}),tr("退出登录"),true))return;
+  async function out(){left="";if(!await ask(tr("在这台电脑上退出 {n}？项目和聊天记录都留着；重新登录以前，它不能接着做。",{n:a.name}),tr("退出登录"),true))return;
     let r=await go("logout",tr("正在退出…"));
-    if(r?.busy){const who=[...r.busy.projects,...(r.busy.others?[tr("你自己开的 {n} 个对话",{n:r.busy.others})]:[])].join(tr("、"));
-      if(!await ask(tr("{n} 还在用这个账号：{w}。先停掉它们，再退出？",{n:a.name,w:who}),tr("停掉并退出"),true))return;
-      r=await go("logout",tr("正在退出…"),{take:true});if(r?.busy)return toast(tr("没停下来，所以没有退出。过一会儿再试"))}
+    if(r?.busy){const who=b=>[...b.projects,...(b.others?[tr("你自己开的 {n} 个对话",{n:b.others})]:[])].join(tr("、"));
+      if(!await ask(tr("{n} 还在用这个账号：{w}。先停掉它们，再退出？",{n:a.name,w:who(r.busy)}),tr("停掉并退出"),true))return;
+      r=await go("logout",tr("正在退出…"),{take:true});if(r?.busy){left=tr("还没退出：{w}没停下来。在终端里开着的，关掉那个窗口，再点一次「退出登录」。",{w:who(r.busy)});return draw()}}
     if(r&&!r.said&&a.state!=="in"){a.answered=false;draw();toast(tr("已退出"));back()}}
   function bind(el){const o=$("#accout",el);if(o)o.onclick=out;el.querySelectorAll("[data-do]").forEach(b=>b.onclick=async()=>{const d=b.dataset.do;
     const r=await go(d,d==="install"?tr("正在安装，约 1～3 分钟…"):d==="login"?tr("正在打开登录窗口…"):tr("正在问它一句话…"));

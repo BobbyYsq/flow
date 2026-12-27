@@ -17,10 +17,11 @@ HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "w
 # then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
 # its turn comes; "his": he must judge it.
 # Programs and pages ask the row (open, started, building, turn: tasks()), not the state's name, but for what only one state has:
-# paused (card.py: change nothing; board/task.js: the button to go on), queued (card.py: its turn), awaiting-approval
+# paused (card.py: change nothing; board/task.js: the button to go on), stuck (steps.py: in-progress again before work goes on), queued (card.py: its turn), awaiting-approval
 # (health_verdict.py: the repair task waits for him). A new state: here, its name for him (STATE in plugin/board/words.js), the header in RULES.md, which
 # tells the AIs what may be written, and those places when it is a kind of pause or of waiting for him.
-STATES = {"in-progress": "building", "paused": "held", "stuck": "held", "queued": "waiting", "awaiting-acceptance": "his",
+UNREADABLE = "unreadable"  # only a program says it, never a header: the file cannot be used as a task (_faulty)
+STATES = {"in-progress": "building", "paused": "held", "stuck": "held", UNREADABLE: "held", "queued": "waiting", "awaiting-acceptance": "his",
           "awaiting-approval": "his", "planning": "planned", "done": "closed", "stopped": "closed"}
 FOLLOW = tuple(STATES)
 BEGUN = ("building", "held")
@@ -90,8 +91,8 @@ ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": No
 
 
 def _faulty(p, why):
-    """A task file that cannot be used as one, as the board lists it: stuck, and why."""
-    return {**ROW, "id": p.stem, "title": p.stem, "state": "stuck", "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
+    """A task file that cannot be used as one, as the board lists it, and why."""
+    return {**ROW, "id": p.stem, "title": p.stem, "state": UNREADABLE, "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
 
 
 def chat_id(value):

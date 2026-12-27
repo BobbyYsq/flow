@@ -100,7 +100,7 @@ def language_line():
 def step_line(root, chat, event=None):
     """The rules page, while it is not in the chat; then the step this chat is on and the skill it belongs to: to be opened,
     or (its text is in the chat) only named. No task of this chat being built: skill plan before anything is changed, until
-    it was opened. Then a plan of this chat that waits for his yes, beside a task being built too: he may say yes to it at any time. event: what the AI's tool told the hook just now (steps.given); None: the board puts the card before an
+    it was opened. Then a task of this chat that says it waits for him (stuck: 2026-12-26, one was built for an hour under that word), and a plan of this chat that waits for his yes, beside a task being built too: he may say yes to it at any time. event: what the AI's tool told the hook just now (steps.given); None: the board puts the card before an
     AI's words, and flow may never see what that AI reads (Gemini; Codex until he trusts flow's hooks), so it is not told "not read yet"."""
     try:
         p = projectlist.project_at(root)
@@ -108,11 +108,11 @@ def step_line(root, chat, event=None):
         chat = ais.chat_of(chat, sess) or chat
         has = steps.opened(chat, steps.given(event or {}))
         s = steps.now(root, chat, sess)
-        asked = steps.waiting(root, chat, sess)
+        asked, stuck = steps.waiting(root, chat, sess), "" if s else steps.waiting(root, chat, sess, "stuck")
     except store.Broken as e:
         return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
-    page = "" if set(steps.RULES) <= set(has) else word("规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
-    return page + "\n".join(x for x in (_step(s, has), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人又提要求或说哪里不对：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
+    page = "" if set(steps.RULES) <= set(has) else word("flow 更新了，规则变了：先把 {path} 重新整页读一遍，照新的做，再接着手上的事" if steps.outdated(chat) else "规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
+    return page + "\n".join(x for x in ("" if stuck else _step(s, has), stuck and word("{task} 的文件头还写着 stuck（负责人看到「等你处理」）。负责人已经答复，或者你正在为它做事：先把文件头改成 state: in-progress、needs-him: -，再动手。还没答复、你只是在回答：别动它", task=stuck), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人又提要求或说哪里不对：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
 
 
 def _step(s, has):
