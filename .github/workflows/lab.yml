@@ -1,13 +1,18 @@
 name: lab
-on:
-  push: {branches: [try]}
-permissions: {contents: read}
+on: {push: {branches: [try]}}
 jobs:
-  lab:
+  win:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
+    defaults: {run: {shell: bash}}
+    env: {PYTHONUTF8: "1"}
     steps:
       - uses: actions/checkout@v4
-      - name: what Windows has for it
-        shell: powershell
-        run: python lab.py
+      - run: python --version; python lab/between.py take lab/mac.flowmove; python lab/between.py pack lab/win.flowmove; python lab/between.py take lab/win.flowmove
+        continue-on-error: true
+      - run: python tests/moving_walk.py
+        continue-on-error: true
+      - run: python tests/link_walk.py
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: {name: win, path: lab/win.flowmove}
