@@ -53,17 +53,24 @@ NOT_BACK = _his("not-given-back-*", False, "没能放回去的设置的备份") 
 OTHERS = ("settings.json", "hooks.json", ".claude.json")  # another program's file flow changes (store.change with theirs=): Claude Code's settings, Codex's hooks, Claude Code's own list. A new one is a name here
 for _n in OTHERS:
     _his(store.originals(_n), False, "改别的程序的设置之前留的备份")
-# A new file or folder of his that holds a key is also named in skill `move` (its keys), or it goes to a new computer unasked.
 # Every *.json flow keeps directly in HOME, and when an update gives back the copy from before it: ALWAYS; UNDONE, only when the new
 # version did not go in, minutes later: a key he deleted or a limit he lowered since must not come back with an older version;
 # NEVER: what happened to flow itself, and the way in at his web address, whose other half (WEB, the door) is not kept either.
 # One list, by name: a file he put there himself is his (not_ours), and a new one of flow's is a line here (tests/outcome_walk.py looks).
 ALWAYS, UNDONE, NEVER = "always", "undone", "never"
 SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json", "learned.json"), ALWAYS),
-          "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER}
+          "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER, "phones.json": NEVER}
 # the other single files flow writes there: what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
 FILES = (*(n + end for n in SINGLE for end in ("", ".last", ".new", ".was")), *(n + ".lock" for n in (*SINGLE, *OTHERS)), ".*.tmp", "board.log", "update.log", "install.log", "install.log.err", ASKED.name, "login.command", "move-list.md", ".DS_Store")
+# What of all this goes along when he moves to a new computer (moving.py packs by it, skill `move` reads it): GOES; PROJECT, only the part of the projects he moves, in it by
+# their id or folder; KEY, only after his yes to keys; OWN, moving.py takes single things out of it; STAYS, it says something of this computer, is made again, or lets
+# someone in. Everything in HIS and SINGLE is here (tests/outcome_walk.py looks), and what is not would stay.
+GOES, PROJECT, KEY, OWN, STAYS = "goes", "project", "key", "own", "stays"
+MOVES = {**dict.fromkeys(("settings.json", "guide.json", "feedback.json", "learned.json", WORDS.name, TRANSLATIONS.name, ISSUES.name, FEEDBACK.name), GOES),
+         **dict.fromkeys((CHATS.name, UPLOADS.name, REMOVED.name), PROJECT), **dict.fromkeys(("apikeys.json", "backup-keys.json", USAGE.name), KEY),  # usage: what the paid keys spent today, so a daily limit does not begin anew
+         **dict.fromkeys(("projects.json", "update.json"), OWN),
+         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))
@@ -113,6 +120,14 @@ def system(program):
         return found
     made_up = his.resolve() != Path.home().resolve() and (his / ".flow3" / "plugin" / "install.py").exists()
     return found if found and not (made_up and not Path(found).resolve().is_relative_to(Path.home().resolve())) else None
+
+
+def openssl():
+    """The system's own program for keys and certificates, None: there is none (Git for Windows brings one)."""
+    git = shutil.which("git")
+    roots = [Path(git).resolve().parents[i] for i in (1, 2)] if git and os.name == "nt" else []
+    found = [shutil.which("openssl"), "/usr/bin/openssl", *(str(r / x / "openssl.exe") for r in roots for x in ("usr/bin", "mingw64/bin"))]
+    return next((f for f in found if f and os.path.exists(f)), None)
 
 
 def outside(left):

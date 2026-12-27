@@ -25,7 +25,8 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
    - Windows: `irm https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 | iex`
 2. When it is done the board opens in your browser, and a flow icon is on your desktop: click it from then on. A Mac may first show a window asking to install Apple's developer tools; click Install.
    To use it on your phone: on the board's home page open settings (top right) → "Use on your phone", follow the steps, and at the end scan the code with your phone's camera.
-3. The board's home page takes you through three steps: connect your AI, name the project, say what you want to make.
+3. The first time flow opens, choose "No, start fresh"; three steps follow: connect your AI, name the project, say what you want to make.
+   Changing computers? Choose "Yes, move from my old computer". With both computers on the same Wi-Fi, type the code it shows into the old one (Board settings → "Move to a new computer"): your projects, conversations and settings come straight across, and you go on where you were.
 4. If you already have a project: click "I already have a project" and enter the folder location → the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
 5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); say what you want changed bit by bit, it notes each, and rewrites the plan once when you say that's all; you press "Start building" (or send just those words), it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
 

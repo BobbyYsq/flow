@@ -5,7 +5,7 @@ import {copyFailed, copyText} from "./bits.js";
 import {md} from "./md.js";
 import {outputTiles} from "./files.js";
 import {tiles} from "./kinds.js";
-import {attsHTML, chipHTML, givenNow, goText, onItsWay} from "./compose.js";
+import {attsHTML, chipHTML, givenNow, going} from "./compose.js";
 import {route, tip} from "./guide.js";
 import {sheet} from "./sheet.js";
 import {status} from "./status.js";
@@ -29,13 +29,13 @@ const WAITS={plans:{is:t=>t.state==="awaiting-approval"||t.open&&t.wishes>0,all:
 const waiting=k=>(S.proj.tasks||[]).filter(WAITS[k].is).sort((a,b)=>(a.queue||1e6)-(b.queue||1e6)||(a.updated||"").localeCompare(b.updated||""));
 const together=t=>{const ts=waiting(t.state==="awaiting-acceptance"&&!t.wishes?"done":"plans"),noted=ts.filter(x=>x.wishes);return noted.length?noted:ts};
 const word=t=>t.wishes?tr("记下了 {n} 条，还没写进方案",{n:t.wishes}):t.state==="awaiting-acceptance"?tr("做完了，等你试"):t.done?tr("方案改了，等你看"):tr("方案等你看，还没动手");
-/* gone once its words are on their way, also when they went with those of all */
-const button=(ts,all)=>onItsWay(goText(ts))||onItsWay(goText(together(ts[0])))?"":`<button class="go" data-go="${esc(ts.map(t=>t.id).join(","))}">${ts[0].wishes?all?tr("全部更新"):tr("说完了，更新方案"):ts[0].state==="awaiting-acceptance"?tr("没问题，收下"):all?tr("全部开工"):tr("开工")}</button>`;
+/* for one, or for all of a kind (all). Those whose words are on their way are no longer in it, and with none left it is gone */
+const button=(of,all)=>{const ts=of.filter(t=>!going(t));return !ts.length?"":`<button class="go" data-go="${esc(ts.map(t=>t.id).join(","))}">${ts[0].wishes?all?tr("全部更新"):tr("说完了，更新方案"):ts[0].state==="awaiting-acceptance"?all?tr("全部收下"):tr("没问题，收下"):all?tr("全部开工"):tr("开工")}</button>`};
 const both=t=>button([t])+(t.state==="awaiting-acceptance"?`<button class="no" data-wrong="${esc(t.id)}">${tr("有地方不对")}</button>`:"");
 const asks=()=>Object.keys(WAITS).map(k=>{const ts=waiting(k);if(!ts.length)return "";
   if(ts.length===1)return `<div class="asks${k==="done"?" two":""}"><button data-task="${esc(ts[0].id)}"><b>${word(ts[0])}</b><span>${orig(ts[0])}${esc(ts[0].title)}</span><i class="chev">›</i></button>${both(ts[0])}</div>`;
-  return `<div class="asks"><button data-asks="${k}"><b>${WAITS[k].all(ts.length)}</b><span>${esc(ts.map(t=>t.title).join(tr("、")))}</span><i class="chev">›</i></button>${k==="done"?"":button(together(ts[0]),true)}</div>`}).join("");
-export const openAsks=k=>{const ts=waiting(k);return sheet(WAITS[k].all(ts.length),ts.map(t=>`<div class="group" style="margin-bottom:12px"><button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t wrap">${orig(t)}${esc(t.title)}</div><div class="s">${word(t)}</div></div><span class="chev">›</span></button><div class="row askb">${both(t)}</div></div>`).join(""))};
+  return `<div class="asks"><button data-asks="${k}"><b>${WAITS[k].all(ts.length)}</b><span>${esc(ts.map(t=>t.title).join(tr("、")))}</span><i class="chev">›</i></button>${button(together(ts[0]),true)}</div>`}).join("");
+export const openAsks=k=>{const ts=waiting(k);const all=ts.length>1&&button(together(ts[0]),true);return sheet(WAITS[k].all(ts.length),(all?`<div class="askb all">${all}</div>`:"")+ts.map(t=>`<div class="group" style="margin-bottom:12px"><button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t wrap">${orig(t)}${esc(t.title)}</div><div class="s">${word(t)}</div></div><span class="chev">›</span></button><div class="row askb">${both(t)}</div></div>`).join(""))};
 export function chatView(){
   const ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   const chatP=S.proj.kind==="chat";  /* a chat project (his decision 38): only chatting, no skills, no handover */

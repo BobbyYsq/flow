@@ -80,6 +80,7 @@ try:
         flows(f"import ais_keys,language;ais_keys.save_entry({HIS!r});language.set_language('English')")
         tell.ask("/api/add", {"name": NAME, "path": ""})
         begun()
+        rules, guided = (HOME / "plugin" / "RULES.md").read_bytes(), (HOME / "plugin" / "scripts" / "learn.py").exists()  # what the one before had
         set_there, there = his(), work()
         ok("a task half built, a plan waiting, one accepted", there[0] == {"half": ("in-progress", 1), "plan": ("awaiting-approval", 0), "first": ("done", 1)}, there[0])
         ok("he set a key, a limit, a language and a project there", set_there == ("[('before', 'key.one.before', 4321)] English", [NAME]), set_there)
@@ -94,19 +95,22 @@ try:
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.1")
     now = press()
-    ok("updated from the one before, kept by a keeper", now["version"] == "99.1.1" and len(running("keeper.py")) == 1 and len(running("server.py", "keeper.py")) == 1,
-       (now, running("keeper.py"), running("server.py")))
+    keepers = running("keeper.py", "keeper.py update")  # not the one that put it in: it says it is done a moment before it has ended
+    ok("updated from the one before, kept by a keeper", now["version"] == "99.1.1" and len(keepers) == 1 and len(running("server.py", "keeper.py")) == 1,
+       (now, keepers, running("server.py")))
     ok("the home page answers", json.loads(tell.ask("/api/home"))["update"]["done"]["version"] == "99.1.1")
     if KEEPS:
         ok("this one reads all he set in the one before", his() == set_there, his())
         after, chat = work(), hook("x")
         ok("the tasks go on where they were, their files untouched", after[:2] == there[:2], after[:2])
-        ok("he accepted one before: no course", after[2]["learn"]["accepted"] == 1 and after[2]["learn"]["course"] is None, after[2]["learn"])
+        # one that had the course already: this was his first task in it, so its last step is shown
+        ok("he accepted one before: " + ("the end of his course" if guided else "no course"), after[2]["learn"]["accepted"] == 1 and after[2]["learn"]["course"] == (0 if guided else None), after[2]["learn"])
         # where a real browser has the board open (Windows opens one), the page came up by itself there and is already noted as seen: then what it said is asked as before that
         seen = json.loads(flows("import json,update;s=update.state();print(json.dumps((s.get('seen') or {}).get('at')==s['done']['at']))"))
         news, new = json.loads(flows("import json,update,versionnotes;update.state(seen={});print(json.dumps([versionnotes.news(),versionnotes.about('English')['new']]))"))
         ok("he is told what is new, of every version since" + (" (a browser here showed it already)" if seen else ""), (seen or after[2]["news"] == "page") and news == "page" and new and BEFORE not in new, (after[2]["news"], news, new))
-        ok("the open chat is told to read the new rules before it goes on", "RULES.md" in chat and "half" in chat, chat)
+        new_rules = (HOME / "plugin" / "RULES.md").read_bytes() != rules
+        ok("the open chat " + ("is told to read the new rules before it goes on" if new_rules else "goes on, the rules are the same"), ("RULES.md" in chat) == new_rules and "half" in chat, chat)
 finally:
     print((HOME / "update.log").read_text(encoding="utf-8") if (HOME / "update.log").exists() else "no update.log")
 tell.done()

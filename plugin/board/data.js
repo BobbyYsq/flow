@@ -3,8 +3,6 @@ import {api, cut, openPage, pending, S, WIDE} from "./core.js";
 
 /* what is on screen: a phone shows one screen; a computer shows the project list, the chat and one right-hand tab together */
 export const shows=x=>x==="home"?(WIDE.matches||S.view==="home"):x==="chat"?(S.view==="project"&&(WIDE.matches||S.tab==="chat")):(S.view==="project"&&S.tab===x);
-/* the home page's data is read: it is on screen, or the notices (notices.js) need every project */
-export const wanted=()=>shows("home")||!!S.all;
 /* what only the whole page can do is put in here by the page itself (page.js: onPage), so whatever reads or changes the
    data can ask for a redraw without knowing any page */
 const PAGE={};
@@ -18,7 +16,7 @@ async function readProject(){
 export async function loadHome(){if(await readHome()&&!S.home.settings.chosen&&!S.home.projects.length)try{await PAGE.firstLanguage()}catch(e){cut(e)}if(shows("home"))render()}
 export async function loadProject(){await readProject();await loadChat(true)}
 /* the heartbeat: what is on screen read again. False: some of it did not come, so it is asked for again at the next beat */
-export async function refresh(){let all=!wanted()||await readHome();if(S.pid)all=await readProject()&&all;render();if(S.pid)all=await loadChat()&&all;return all}
+export async function refresh(){let all=!shows("home")||await readHome();if(S.pid)all=await readProject()&&all;render();if(S.pid)all=await loadChat()&&all;return all}
 export async function loadChat(reset){
   if(!S.pid)return true;if(reset){S.chat=[];S.chatN=0}
   /* two reads can be on their way at once (the heartbeat, opening a chat): an answer counted from a place another one

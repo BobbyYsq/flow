@@ -128,10 +128,15 @@ async function deliver(p){pending.set(p);render(true);  /* his own line: go to t
    several of one kind, named in the order they are to be built. What he has begun to write stays in the box */
 export const goText=ts=>{const t=ts.map(x=>x.title).join(tr("」「"));return ts[0].wishes?tr("说完了，更新方案：「{t}」",{t}):ts[0].state==="awaiting-acceptance"?tr("收：「{t}」",{t}):tr("开工：「{t}」",{t})};
 /* on its way, or in the round being answered now, whatever he said after it (5 s: the round is seen a moment after his words) */
-export const onItsWay=x=>[pending.get(),...S.queue,...givenNow(),...(S.running?S.chat.filter(e=>e.who==="him"&&(e.t||0)*1000>=S.began-5000):[])].some(e=>e&&sameWords(e.text||"",x));
+const under=()=>[pending.get(),...S.queue,...givenNow(),...(S.running?S.chat.filter(e=>e.who==="him"&&(e.t||0)*1000>=S.began-5000):[])].filter(Boolean).map(e=>e.text||"");
+const onItsWay=x=>under().some(y=>sameWords(y,x));
+/* a button's words for this task are, sent for it alone or with others */
+export const going=t=>{const [head,tail]=goText([{...t,title:"\n"}]).split("\n");
+  return under().map(x=>x.trim()).some(x=>x.startsWith(head)&&x.endsWith(tail)&&x.slice(head.length,x.length-tail.length).split(tr("」「")).some(y=>sameWords(y,t.title)))};
+const listed=ts=>ts.map((x,i)=>`\n${i+1}. ${x.title}`).join("");
 export function goPlan(ids){const ts=ids.split(",").map(i=>S.proj.tasks.find(x=>x.id===i)).filter(Boolean);if(!ts.length)return;const [t]=ts;
-  return sayFor(goText(ts),t.wishes?null:t.state==="awaiting-acceptance"?[tr("收下「{t}」？AI 会把它合进主线，记一个版本；以后还能退回。",{t:t.title}),tr("收下")]:
-    ts.length>1?[tr("{n} 份都开工？照这个先后，一件做完再做下一件：",{n:ts.length})+ts.map((x,i)=>`\n${i+1}. ${x.title}`).join(""),tr("全部开工")]:[tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")])}
+  return sayFor(goText(ts),t.wishes?null:t.state==="awaiting-acceptance"?ts.length>1?[tr("{n} 件都收下？没试过的也会一起收，以后还能退回：",{n:ts.length})+listed(ts),tr("全部收下")]:[tr("收下「{t}」？AI 会把它合进主线，记一个版本；以后还能退回。",{t:t.title}),tr("收下")]:
+    ts.length>1?[tr("{n} 份都开工？照这个先后，一件做完再做下一件：",{n:ts.length})+listed(ts),tr("全部开工")]:[tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")])}
 /* a button's words, sent for him: after his yes (q: the question, its button) when there is one to ask */
 export async function sayFor(text,q){if(q&&!await ask(...q))return;
   if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));

@@ -26,4 +26,5 @@ export function sayWhy(r){
   return tr("没成：")+r}
 /* a project just added: its AI is asked to take it in (more: what else he said), and on to its chat; the words are kept until the chat shows them */
 export const askSetup=(pid,more="")=>sayFirst(pid,tr("把这个项目接入 flow（用技能 setup）。")+more);
-async function sayFirst(pid,text){await api("/api/say",{p:pid,text});pending.set({text,t:Date.now()/1000},pid);openPage(pid,"chat")}
+/* the first words to a project whose page is not open: they are sent, and its conversation opens */
+export async function sayFirst(pid,text){await api("/api/say",{p:pid,text});pending.set({text,t:Date.now()/1000},pid);openPage(pid,"chat")}

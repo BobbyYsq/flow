@@ -161,6 +161,14 @@ def home_data():
             "presets": ais.PRESETS, "new_cap": ais_keys.NEW_CAP, "ready": ais.ready(), "guide": ais_setup.guide(), "feedback": feedback.settings()["on"], "update": update.about(), "news": versionnotes.news(), "learn": learned()}
 
 
+def at_work():
+    """What the notices compare (scripts/notices.py): each project's tasks and whether its AI is at work. It changes with version()."""
+    rows = tools.running()
+    return [{"id": p["id"], "name": p.get("name") or p["id"], "running": conversation.busy(p["id"], rows),
+             "ai": ais.entries().get(choices(p)["roles"]["developer"], {}).get("name") or "AI",
+             "tasks": taskwork.tasks(p["path"], *langs(p))} for p in projects()]
+
+
 def learned():
     """How far he has learned flow (learn.state), brief: he has made programs before, so the course says less."""
     return {**learn.state(), "brief": ais_setup.guide() == "all"}

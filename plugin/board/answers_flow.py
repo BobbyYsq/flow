@@ -16,6 +16,11 @@ import feedback
 import language
 import learn
 import login
+import movelink
+import moving
+import notices
+import os
+import phones
 import quota
 import remote
 import signin
@@ -26,9 +31,14 @@ import versionnotes
 from boarddata import ai_states, board_words
 from flowhome import PORT
 from flowhome import token
-from home import project, project_key
-from msg import refusal, refused
+from home import project, project_key, projects
+from msg import msg, refusal, refused
 import projectkeys
+
+def at_rest():
+    """Nothing is cut off when flow restarts or goes now: no AI is answering, no move is on its way."""
+    return conversation.quiet() and not movelink.busy()
+
 
 USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()
 
@@ -136,12 +146,42 @@ def remote_do(h, pid, body):
         return h.send(200, {"url": at if remote.public() else f"{at}?token={token()}"})  # a public address asks for the password instead
     if do == "signout":
         login.sign_out_all()
+        phones.remove(*phones.ends())  # a lost phone is not told either
         return h.send(200, {"said": None})
     if do == "install":
         return h.send(200, {"said": remote.install()})
     if do in ("login", "https", "wake"):
         {"login": remote.login, "https": lambda: remote.allow_https(PORT), "wake": remote.wake}[do]()
         return h.send(200, {"said": None})
+    return h.send(400, {"error": "unknown"})
+
+
+def phone_key(h, pid, q):
+    """What his phone needs to sign up for notices."""
+    try:
+        return h.send(200, {"key": phones.public()})
+    except OSError as e:
+        return h.send(200, {"key": "", "said": msg("电脑上没准备好：{why}", why=str(e)[:160])})
+
+
+def phone(h, pid, body):
+    """His phone: wants to be told (on; new: only just now, so one is shown to try), no more (off), one to try, or it was woken and asks for the news."""
+    end, do = str(body.get("end") or ""), body.get("do")
+    if do == "off":
+        phones.remove(end)
+        return h.send(200, {"said": None})
+    if not phones.allowed(end):
+        return h.send(200, {"said": msg("这个浏览器的提醒 flow 还送不到。iPhone 从主屏幕的图标打开，安卓手机用 Chrome 打开看板。")})
+    if do == "news":
+        return h.send(200, {"news": notices.for_phone(end)})
+    if do == "on":
+        if end not in phones.ends():
+            phones.add(end)
+            notices.joined(end)
+        return h.send(200, {"said": None})
+    if do == "try":
+        notices.to_try(end)
+        return h.send(200, {"said": phones.wake(end)})
     return h.send(400, {"error": "unknown"})
 
 
@@ -184,12 +224,47 @@ def notes_do(h, pid, body):
 
 def uninstall_do(h, pid, body):
     """「卸载 flow」, after his yes."""
-    return h.send(200, uninstall.start(body.get("all") is True, conversation.quiet()))
+    return h.send(200, uninstall.start(body.get("all") is True, at_rest()))
 
 
 def learn_do(h, pid, body):
     """The course begun again or over, or what he answered to a feature shown to him (module learn)."""
     return h.send(200, learn.act(body.get("do"), str(body.get("feature") or ""), body.get("on") is True))
+
+
+def move(h, pid, q):
+    """What can be moved to another computer, and where a file of it may go or lies (module moving)."""
+    rows = [{"id": p["id"], "name": p["name"], "gone": not os.path.isdir(p["path"]), "busy": conversation.busy(p["id"])} for p in projects()]
+    return h.send(200, {"projects": rows, "places": moving.places(), "files": moving.files(), "windows": os.name == "nt"})
+
+
+def move_do(h, pid, body):
+    """One step of a move, on either computer; how far it is: /api/move/state."""
+    do, pids, keys = body.get("do"), [i for i in body.get("projects") or [] if project(i)], body.get("keys") is True
+    try:
+        if do in ("send", "file"):
+            busy = [project(i)["name"] for i in pids if conversation.busy(i)]
+            if not pids:
+                return h.send(400, refusal("勾上要搬的项目。"))
+            if busy:
+                return h.send(400, refusal("{p} 的 AI 正在做事，等它做完，或先点停下，再搬。", p="、".join(busy)))
+        if do == "receive":
+            movelink.receive()
+        elif do == "send":
+            movelink.send(pids, keys, str(body.get("code") or ""), str(body.get("address") or ""))
+        elif do == "file":
+            movelink.to_file(pids, keys, str(body.get("folder") or ""))
+        elif do == "open":
+            movelink.from_file(str(body.get("path") or ""))
+        elif do == "stop":
+            movelink.stop()
+        elif do == "drop":
+            movelink.drop()
+        else:
+            return h.send(400, {"error": "unknown"})
+    except moving.Failed as e:
+        return h.send(400, refused(e.why))
+    return h.send(200, movelink.state())
 
 
 def says(about):
@@ -199,21 +274,25 @@ def says(about):
 
 LOOK = {"/api/usage": usage,
         "/api/ais": ais_now,
+        "/api/phone": phone_key,
         "/api/remote": remote_step,
         "/api/language/preview": language_would,
         "/api/words": page_words,
         "/api/accounts": says(lambda: {**ais_setup.accounts(), "claude_past": quota.goes_past()}), "/api/feedback": says(feedback.page), "/api/update": says(lambda: version(update.about())),
-        "/api/notes": notes, "/api/uninstall": says(uninstall.about)}
+        "/api/notes": notes, "/api/uninstall": says(uninstall.about),
+        "/api/move": move, "/api/move/state": says(movelink.state)}
 DO = {"/api/probe": probe,
       "/api/apikey": apikey,
       "/api/cap": cap,
       "/api/claude-past": past_quota,
       "/api/projectkey": projectkey,
       "/api/account": account,
+      "/api/phone": phone,
       "/api/remote": remote_do,
       "/api/language": language_set,
       "/api/learn": learn_do,
       "/api/feedback": feedback_do,
       "/api/update": update_do,
       "/api/notes": notes_do,
-      "/api/uninstall": uninstall_do}
+      "/api/uninstall": uninstall_do,
+      "/api/move": move_do}

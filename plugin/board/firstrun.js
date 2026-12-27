@@ -11,11 +11,15 @@ import {guideAsk} from "./connect.js";
 import {phoneState} from "./remote.js";
 import {demo} from "./guide.js";
 
-export function firstRunView(){if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
+/* the very first thing, as on a new phone: begin anew, or bring everything from the old computer. Asked until he answered what comes after it */
+let fresh=false;export const startFresh=()=>{fresh=true};
+const choose=()=>`<div class="explain say">${tr("欢迎用 flow。你以前在别的电脑上用过它吗？")}</div><button class="btn" data-act="fresh">${tr("没用过，全新开始")}</button><button class="btn plain" data-act="movein">${tr("用过，从旧电脑搬来")}</button><div class="explain">${tr("搬来：项目、聊天记录和设置直接从旧电脑传过来，不用 U 盘，搬完接着做。")}</div>`;
+export function firstRunView(){if(!S.home.guide&&!fresh)return choose();
+  if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
   const at=(S.home.ready||[]).length?1:0,ph=phoneState();
   return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div><div class="sec">${tr("三步开始")}</div><div class="group">${step(0,at,tr("连上你的 AI"),tr("用你自己的订阅或密钥，flow 不另收钱"))}${step(1,at,tr("给项目起个名字"),tr("电脑上会多一个这个名字的文件夹"))}${step(2,at,tr("说你想做什么"),tr("像跟人说话一样，不用懂编程"))}${ph?`<button class="row" data-act="remote"><div class="main"><div class="t">4. ${tr("在手机上用")}</div><div class="s">${tr("出门也能看 AI 做到哪、跟它说话")}</div></div><span class="pill ${ph==="on"?"p-green":"p-gray"}">${ph==="on"?tr("好了"):tr("想用再弄")}</span><span class="chev">›</span></button>`:""}</div>
     <button class="btn" data-act="${at===0?"frai":"frgo"}">${at===0?tr("连上 AI"):tr("起名，说想做什么")}</button>
-    <button class="btn plain" data-act="add">${tr("我已经有一个项目")}</button>`}
+    <button class="btn plain" data-act="add">${tr("我已经有一个项目")}</button><button class="btn plain" data-act="movein">${tr("从旧电脑搬来")}</button>`}
 export const firstAI=()=>openAccounts(async()=>{await closeSheet();whenRead(loadHome,openStart)});
 export function openStart(){
   sheet(tr("开始第一个项目"),`<div class="sec">${tr("项目的名字")}</div><div class="group"><div class="row"><input class="field" id="frname" placeholder="${tr("例如")} my-app" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>

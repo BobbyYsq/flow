@@ -46,9 +46,9 @@ BUSY = msg("flow 正在换新版本。等它换完（最多一刻钟）再卸载
 
 
 def start(everything, quiet):
-    """His yes: the keeper is asked to take flow off. quiet: no AI is working."""
+    """His yes: the keeper is asked to take flow off. quiet: no AI is working and nothing is being moved."""
     if not quiet:
-        return {"said": msg("AI 还在做事。等它做完，或先停下它，再卸载。")}
+        return {"said": msg("AI 还在做事，或者正在搬家。等做完，或先停下，再卸载。")}
     if update.about()["busy"]:
         return {"said": BUSY}
     flowhome.ask("remove all" if everything else "remove")

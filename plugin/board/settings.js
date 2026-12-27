@@ -40,7 +40,8 @@ export function openSettings(replace){
   <button class="btn plain" id="langfill">${tr("翻译还没翻的")}</button>
   <div class="explain">${tr("看板上的字、项目的文档、任务和卡片、AI 对你说的话都跟着换。换之前看板先告诉你还有多少没翻；翻译由每个项目自己的对话来做，翻好存下来；换回来时只翻这期间改过的。")}</div>
   <div class="sec">${tr("AI 账号")}</div><button class="btn plain" data-act="accounts" style="margin-top:0">${tr("登录 AI，或填密钥")}</button>
-  <div class="sec">${tr("电脑提醒")}</div><button class="btn plain" data-act="notices" style="margin-top:0">${tr("做完了，或者在等我时提醒我")}</button>
+  <div class="sec">${tr("提醒")}</div><button class="btn plain" data-act="notices" style="margin-top:0">${tr("做完了，或者在等我时提醒我")}</button>
+  <div class="sec">${tr("换电脑")}</div><button class="btn plain" data-act="moveout" style="margin-top:0">${tr("搬到新电脑")}</button><button class="btn plain" data-act="movein">${tr("从旧电脑搬来")}</button>
   <div class="sec">${tr("学着用")}</div><button class="btn plain" data-act="features" style="margin-top:0">${tr("功能一览，再教我一遍")}</button>
   <div class="sec">${tr("反馈")}</div><button class="btn plain" data-act="feedback" style="margin-top:0">${tr("告诉 flow 的作者哪里不对")}</button><button class="btn plain" data-act="update">flow ${S.home?.update?.version?named(S.home.update.version):""}${S.home?.update?.latest?" · "+(S.home.update.back?tr("要换回 {v}",{v:esc(S.home.update.latest)}):tr("有新版 {v}",{v:esc(S.home.update.latest)})):""}</button><button class="btn danger" data-act="uninstall">${tr("卸载 flow")}</button>`,sh=>{
     const set=v=>switchLanguage(v);

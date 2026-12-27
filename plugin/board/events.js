@@ -12,7 +12,7 @@ import {handOver, openChatInfo, openLength} from "./chatinfo.js";
 import {dropAtt, dropChip, fillBox, goPlan, openPlus, pickSkill, placeSlash, sayFor, sayNow, send, slashAll, stopAI, unqueue, viewAtt, wrong} from "./compose.js";
 import {setGuide} from "./connect.js";
 import {answerFeedback, openFeedback} from "./feedback.js";
-import {firstAI, openStart} from "./firstrun.js";
+import {firstAI, openStart, startFresh} from "./firstrun.js";
 import {answer, course, demo, goOf, HEALTH, openFeatures} from "./guide.js";
 import {openNotices} from "./notices.js";
 import {openHealth, openPrinciple, openPrinciples} from "./health.js";
@@ -26,13 +26,14 @@ import {openSettings} from "./settings.js";
 import {foldClass, foldClasses} from "./structure.js";
 import {copyTurn, openAsks, TURNS} from "./talk.js";
 import {openTask} from "./task.js";
+import {openMoveIn, openMoveOut} from "./moving.js";
 import {openUninstall} from "./uninstall.js";
 import {openNews, openUpdate, rulerBack, seenUpdate} from "./update.js";
 
 /* what stands in one text box, exactly */
 async function copyBox(el){if(!await copyText(el.parentNode.querySelector("pre").textContent))return copyFailed();
   el.textContent=tr("已复制");setTimeout(()=>{el.textContent=tr("复制")},1500)}
-const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:()=>{answer("phone","no");phoneLater()},accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),upseen:seenUpdate,news:openNews,fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
+const ACTS={home:()=>openPage(null),settings:()=>openSettings(),remote:openRemote,phlater:()=>{answer("phone","no");phoneLater()},accounts:()=>openAccounts(),feedback:()=>openFeedback(),update:()=>openUpdate(),rulerback:rulerBack,uninstall:()=>openUninstall(),movein:()=>openMoveIn(),moveout:()=>openMoveOut(),fresh:()=>{startFresh();render()},upseen:seenUpdate,news:openNews,fbyes:()=>answerFeedback(true),fbno:()=>answerFeedback(false),frai:()=>firstAI(),frgo:()=>openStart(),add:openAdd,psettings:openPSettings,send,stop:stopAI,handover:handOver,plus:openPlus,editp:()=>{S.editP=!S.editP;render()},slash:()=>slashAll(!S.slashAll),
   chatinfo:openChatInfo,notices:()=>openNotices(),asknotices:()=>openNotices(true),now:sayNow,bottom:()=>{const m=$("#msgs");m.scrollTo({top:m.scrollHeight,behavior:"smooth"})},closefull:()=>history.back(),tostructure:()=>{const F=focusTask();showStructure(F&&F.modules?.length?{task:F.id}:null)},tohealth:()=>{S.sview="health";return setTab("structure")},hintro:()=>openPrinciples(),backup:()=>openBackup(),features:openFeatures,demo:()=>{if(!draft.get().trim())fillBox(demo())},courseend:()=>course(false),courseon:()=>course(true).then(()=>toast(tr("好。到一个项目的对话里，看输入框上方"))),
   askhealth:async()=>{const h=HEALTH();if(!await ask(h.ask,h.ok))return;if(!WIDE.matches)await setTab("chat");return sayFor(h.text)}};
 /* a ring under the box he writes in: its small panel */

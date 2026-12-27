@@ -142,6 +142,17 @@ class Codex(Tool):
             self._names = (at, {d["id"]: d["thread_name"] for d in json_lines(self.index) if d.get("id") and d.get("thread_name")})
         return self._names[1]
 
+    rules = (".codex/AGENTS.md", ".codex/prompts", ".agents/skills")
+
+    def carried(self, root):
+        return [(f, f.relative_to(self.records).as_posix()) for f, _ in self.mine(root)]
+
+    def rename(self, names):
+        new = {i: n for i, n in names.items() if i not in self.names()}
+        if new:
+            with open(self.index, "a", encoding="utf-8") as h:
+                h.writelines(json.dumps({"id": i, "thread_name": n}, ensure_ascii=False) + "\n" for i, n in new.items())
+
     # quota and use
 
     def _limits(self):

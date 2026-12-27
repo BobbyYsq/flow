@@ -1,6 +1,6 @@
 """Which projects are on the board (~/.flow3/projects.json), for every program: read them, find one by its folder, its kind;
-and the one way the list is changed. Module project-list. What an entry says is the board's home's (board/home.py: it
-alone calls change)."""
+and the one way the list is changed. Module project-list. What an entry says is the board's home's (board/home.py); a
+move from another computer adds its projects too (movein.py)."""
 import unicodedata
 from pathlib import Path
 
@@ -23,7 +23,7 @@ def _whole(plist):
 
 
 def change(fn):
-    """The one way the list is changed (by the board's home): fn(the projects) → the projects from now on, or None."""
+    """The one way the list is changed: fn(the projects) → the projects from now on, or None."""
     store.change(PROJECTS, lambda plist: fn(_whole(plist)), [])
 
 

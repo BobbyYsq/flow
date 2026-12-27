@@ -170,6 +170,33 @@ class Tool:
         checker's chat or an empty record."""
         return None
 
+    def mine(self, root):
+        """This folder's own chats: [(record file, summary)]."""
+        here, out = str(Path(root).resolve()), []
+        for f in self.chats(here):
+            try:
+                s = self.summary(f)
+            except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                continue
+            if s and str(Path(s["cwd"] or "/").resolve()) == here:
+                out.append((Path(f), s))
+        return out
+
+    # taken to a new computer (moving.py). Its login and what it can make again stay
+
+    rules = ()  # what he told this AI for all projects, and skills of his own: places under his home folder
+
+    def carried(self, root):
+        """[(file or folder, its name under lands(root))]: a project's chats and what the AI remembers of it."""
+        return []
+
+    def lands(self, root):
+        """The folder where what carried() names is found by the program, for the project's new place."""
+        return self.records
+
+    def rename(self, names):
+        """The names the program gave chats ({id: name}, as names() says them), told to the program here."""
+
     def length(self, f, seen):
         """How long a chat is, from its record file f, read on from where `seen` stopped (seen: what this gave last time
         for the same file, or {}): {pos, now (tokens it holds now; None: no answer yet), full (how much it holds at most:

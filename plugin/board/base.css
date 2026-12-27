@@ -99,7 +99,7 @@ details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{trans
 .alert{width:270px;max-width:calc(100% - 48px);background:rgba(242,242,247,.96);border-radius:14px;overflow:hidden;text-align:center;transform:scale(1.15);transition:transform .4s var(--spring);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 @media (prefers-color-scheme:dark){.alert{background:rgba(44,44,46,.96)}}
 .alert-bg.show .alert{transform:none}
-.alert .am{white-space:pre-line;padding:18px 16px 16px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.alert .am{max-height:60vh;overflow-y:auto;white-space:pre-line;padding:18px 16px 16px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
 .alert .ab{display:flex;border-top:.5px solid var(--line)}.alert .ab button{flex:1;padding:11px 8px;color:var(--blue);font-size:17px}.alert .ab button+button{border-left:.5px solid var(--line)}
 .alert .ab button.bold{font-weight:600}.alert .ab button.red{color:var(--red);font-weight:600}.alert .ab button:active{background:var(--press)}
 /* three dots: an AI is working (the chat, the overview) */
