@@ -1,5 +1,5 @@
-"""A program's own screen on Windows: ConPTY, the one Windows itself brings (10, October 2018, and later). The same four things
-as the one for Mac and Linux in typed.py: open, read, write, close."""
+"""A program's own screen on Windows: ConPTY, which Windows brings itself since 10 (October 2018). The same as Screen in typed.py for
+Mac and Linux: opened, read, write, close; every failure is an OSError. Only typed.py loads it, and only on Windows."""
 import ctypes
 import os
 import queue
@@ -51,6 +51,8 @@ def pipe():
 
 
 class Screen:
+    """Its handles are given to nobody: the program sees only its screen."""
+
     def __init__(self, cmd, cwd, env, rows, cols):
         exe = shutil.which(cmd[0], path=env.get("PATH")) or cmd[0]
         their_in, self._in = pipe()
@@ -99,6 +101,7 @@ class Screen:
         self._got.put(b"")
 
     def read(self, seconds):
+        """What it wrote; None: nothing for so long; b"": it is closed."""
         try:
             return self._got.get(timeout=seconds)
         except queue.Empty:
