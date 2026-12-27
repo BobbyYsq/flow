@@ -97,7 +97,7 @@ try:
             except OSError: pass
         threading.Thread(target=go_, daemon=True).start()
     for what, real in (("one who only pretends to be the new computer", None), ("one who sits in between, with the right code on both sides", b)):
-        now, had, got = new.code(), len(new.files()), []; false_new(f, got, real)
+        now, had, got = new.code(), len(new.files()), []; false_new(f, got, real and new('r = movelink.NOW.port'))  # Windows: another port while the last door closes
         dead(f"movelink.send(['shop'], False, {now!r}, '127.0.0.1:{f}')"); s = dead.until("failed", "done"); time.sleep(0.3)
         ok(f"{what}: gets nothing of his", s["phase"] == "failed" and s["why"]["key"].startswith(WRONG) and len(got) == 1 and len(new.files()) == had, (s, got)); new("movelink.stop()"); new.until("")
 
