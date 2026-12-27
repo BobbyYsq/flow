@@ -27,6 +27,7 @@ sys.argv[1] = sys.argv[2]
 import tell  # noqa: E402
 from update_walk import HOME, api, ok, press, publish, running  # noqa: E402
 
+NAME = "before" + "".join(c for c in BEFORE if c.isalnum())  # its own for each version: taking flow away leaves his projects where they are
 HIS = {"id": "before", "name": "before", "vendor": "deepseek", "format": "anthropic", "key": "key.one.before", "daily_tokens": 4321}
 
 
@@ -67,7 +68,7 @@ def hook(read):
 
 def work():
     """The tasks as the board shows them, and their files."""
-    p = json.loads(tell.ask("/api/project?p=before"))
+    p = json.loads(tell.ask("/api/project?p=" + json.loads(tell.ask("/api/home"))["projects"][0]["id"]))
     return {t["id"]: (t["state"], t["done"]) for t in p["tasks"]}, {f.name: f.read_text(encoding="utf-8") for f in sorted((folder() / "flow" / "tasks").glob("*.md"))}, p
 
 
@@ -75,11 +76,11 @@ try:
     ok(f"the flow from before runs ({BEFORE})", api()["version"] == BEFORE and len(running("keeper.py")) == KEEPS, (api(), running("keeper.py")))
     if KEEPS:
         flows(f"import ais_keys,language;ais_keys.save_entry({HIS!r});language.set_language('English')")
-        tell.ask("/api/add", {"name": "before", "path": ""})
+        tell.ask("/api/add", {"name": NAME, "path": ""})
         begun()
         set_there, there = his(), work()
         ok("a task half built, a plan waiting, one accepted", there[0] == {"half": ("in-progress", 1), "plan": ("awaiting-approval", 0), "first": ("done", 1)}, there[0])
-        ok("he set a key, a limit, a language and a project there", set_there == ("[('before', 'key.one.before', 4321)] English", ["before"]), set_there)
+        ok("he set a key, a limit, a language and a project there", set_there == ("[('before', 'key.one.before', 4321)] English", [NAME]), set_there)
     shutil.copy(WHOLE / "flow.zip", PACK / "flow.zip")
     publish("99.1.0", broken=True)
     now = press()
