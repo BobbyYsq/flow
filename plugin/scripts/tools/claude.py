@@ -132,8 +132,9 @@ class Claude(Tool):
     # a background chat
 
     def running(self):
-        """`claude agents --json --all` (about 0.1 s): "status" is busy only while answering; "state" stays working
-        while background work it started runs; "pid" while a process holds it. Measured 2026-12-11 on Claude Code
+        """`claude agents --json --all` (about 0.1 s): "status" is busy while answering, and also once it
+        has answered and a program it started still runs: only its session file tells them apart ("busy", "shell"; measured
+        2026-12-27, 2.1.358, a chat waited three hours for him and passed for one at work); "state" may say working then; "pid" while a process holds it. Measured 2026-12-11 on Claude Code
         2.1.345. The board once took all but idle for busy, so the stop button stayed while he only had the chat open.
         A stopped chat he opens in a terminal (claude --resume) has two rows, the stopped one and the terminal's
         (measured 2026-12-15, 2.1.347): one chat, told by the row a process holds."""
@@ -151,19 +152,20 @@ class Claude(Tool):
                  "held": a.get("pid") or 0, "shared": a.get("kind") != "interactive", "state": self._state(a)} for a in chats.values()]
 
     def _state(self, a):
-        if a.get("status") == "busy":
+        try:
+            says = json.loads((SESSIONS / f"{a['pid']}.json").read_text()) if a.get("pid") else {}
+        except (OSError, ValueError):
+            says = {}
+        left = says.get("status") == "shell"  # it has answered and only a program it started runs
+        if a.get("status") == "busy" and not left:
             return "working"
         if not a.get("pid"):
             return "off"
         if a.get("status") == "waiting":
             return "asks"
-        try:
-            unwatched = json.loads((SESSIONS / f"{a['pid']}.json").read_text()).get("unwatched") is True
-        except (OSError, ValueError):
-            unwatched = False
-        if not unwatched and a.get("sessionId") not in self._typing:
+        if says.get("unwatched") is not True and a.get("sessionId") not in self._typing:
             return "open"
-        return "background" if a.get("state") == "working" else "idle"
+        return "background" if left or a.get("state") == "working" else "idle"
 
     def stop(self, sid):
         """`claude stop`, then wait until his list shows it let go and its process has ended: the list says so up to half
