@@ -1,0 +1,13 @@
+name: lab
+on:
+  push: {branches: [try]}
+permissions: {contents: read}
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: what Windows has for it
+        shell: powershell
+        run: python lab.py
