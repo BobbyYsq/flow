@@ -1,7 +1,8 @@
 """What he is told without looking at the board, and when (module notices): a task is done, a plan is ready, something waits for
 him, a round of the AI ended. Decided here once, for the open page on his computer (it asks at every beat: beat) and for his
 phones (phones.py wakes them, and they ask: for_phone). Only plain values are compared: a task's state, and whether the AI is
-at work. What he is looking at right now is not told anywhere, nor is what was so before anybody listened."""
+at work. What he is looking at right now is not told, nor is what was so before anybody listened. A page in front on his computer
+is not yet he: the computer says nothing, but his phone waits for his hand on that page, and is woken when none comes (HAND)."""
 import threading
 import time
 import traceback
@@ -14,24 +15,25 @@ from words import word
 WORDS = {"awaiting-acceptance": lambda t: word("做完了，等你试：{t}", t=t["title"]),
          "awaiting-approval": lambda t: word("方案写好了，等你看：{t}", t=t["title"]),
          "stuck": lambda t: word("等你处理：{w}", w=t["needs"] if t["needs"] not in ("", "-") else t["title"])}
-FRESH, STILL, OLD = 5, 90, 4 * 3600  # seconds: he looks at it (a page says so every 1 to 2, and at once when he turns away); a page listens (a hidden one asks once a minute at worst); worth telling a phone that was off
+FRESH, HAND, STILL, OLD = 5, 60, 90, 4 * 3600  # seconds: a page is in front (it says so every 1 to 2, and at once when he turns away); he was there and has seen it, if he touches the page by then; a page listens (a hidden one asks once a minute at worst); worth telling a phone that was off
 LOCK = threading.Lock()
-NEWS, LOOKS, GOT, TRY = deque(maxlen=200), {}, {}, set()  # TRY: phones that asked for one to try; what was told, each with its number n; page: (the project he looks at, when); phone: the last n it has
+NEWS, LOOKS, GOT, TRY, HELD = deque(maxlen=200), {}, {}, set(), []  # HELD: what came while its project was in front of him; TRY: phones that asked for one to try; what was told, each with its number n; page: (its project, when it last was in front, when he last touched it); phone: the last n it has
 BEFORE = {}  # project: {running, states: {task: state}, told: a task of it was told in this round}
 NOW = {"n": int(time.time() * 1000), "heard": 0.0}  # n goes on rising when the board starts again
 
 
-def beat(me, at, since):
-    """A page asks: what is new since the number it has (None: it does not want to be told), and which project he looks at in it."""
+def beat(me, at, front, idle, since):
+    """A page asks: what is new since the number it has (None: it does not want to be told). at: its project; front: it is in front of him; idle: seconds since he touched it."""
     with LOCK:
+        now = time.time()
+        for gone in [k for k, (_, t, _) in LOOKS.items() if now - t > 3600]:
+            del LOOKS[gone]
         if me and at:
-            LOOKS[me] = (at, time.time())
-        else:
-            LOOKS.pop(me, None)
+            LOOKS[me] = (at, now if front else min(LOOKS.get(me, (at, 0, 0))[1], now - FRESH), now - idle)
         if since is None:
             return None
         NOW["heard"] = time.time()
-        return {"n": NOW["n"], "news": [e for e in NEWS if e["n"] > since] if since >= 0 else []}
+        return {"n": NOW["n"], "news": [e for e in NEWS if e["n"] > since and not e["front"]] if since >= 0 else []}
 
 
 def for_phone(end):
@@ -60,13 +62,31 @@ def to_try(end):
 
 
 def _tell(pid, name, what, text):
+    e = {"t": time.time(), "p": pid, "title": name, "text": text, "tag": f"{pid}/{what}"}
     with LOCK:
-        seen = any(p == pid and time.time() - t < FRESH for p, t in LOOKS.values())
-        if seen:
+        if any(p == pid and e["t"] - t < FRESH for p, t, _ in LOOKS.values()):
+            HELD.append(e)
             return
+    _out(e, False)
+
+
+def _out(e, front):
+    with LOCK:
         NOW["n"] += 1
-        NEWS.append({"n": NOW["n"], "t": time.time(), "p": pid, "title": name, "text": text, "tag": f"{pid}/{what}"})
+        NEWS.append({**e, "n": NOW["n"], "front": front})
     phones.wake_all()
+
+
+def settle():
+    """What came while its project was in front of him: he touched that page since, so he has seen it; or nobody was there."""
+    for e in list(HELD):
+        with LOCK:
+            seen = any(p == e["p"] and hand > e["t"] for p, _, hand in LOOKS.values())
+            late = time.time() - e["t"] > HAND
+            if seen or late:
+                HELD.remove(e)
+        if late and not seen:
+            _out(e, True)
 
 
 def compare(rows):
@@ -96,12 +116,14 @@ def watch(mark, rows):
         try:
             if time.time() - NOW["heard"] > STILL and not phones.ends():
                 BEFORE.clear()
+                HELD.clear()
                 last = None
                 continue
             now = mark()
             if now != last:
                 compare(rows())
                 last = now
+            settle()
             wrong = ""
         except Exception as e:  # a file being written, a damaged one: the next beat reads again
             if repr(e) != wrong:

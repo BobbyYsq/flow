@@ -175,7 +175,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/version":
             # page: the board page itself; an open page whose flow was updated reloads, so it never runs old code
             asks, since = (lambda k: q.get(k, [""])[0][:64]), q.get("since", [""])[0]
-            return self.send(200, {"v": version(pid or None), "page": page_version(), "told": notices.beat(asks("me"), asks("at"), int(since) if re.fullmatch(r"-?\d{1,18}", since) else None)})
+            told = notices.beat(asks("me"), asks("at"), asks("front") == "1", int(asks("idle")) if re.fullmatch(r"\d{1,9}", asks("idle")) else 0, int(since) if re.fullmatch(r"-?\d{1,18}", since) else None)
+            return self.send(200, {"v": version(pid or None), "page": page_version(), "told": told})
         look = LOOK.get(url.path)
         return look(self, pid, q) if look else self.send(404, {"error": "not found"})
 

@@ -22,11 +22,14 @@ function show(title,body,tag,pid){
 /* one of the browser's tabs tells, whichever holds this lock; when it is closed the next has it */
 let mine=!navigator.locks,last=-1;if(navigator.locks&&!PHONE)navigator.locks.request("flow3-notices",()=>{mine=true;return new Promise(()=>{})}).catch(()=>{});
 const ME=Math.random().toString(36).slice(2),tells=()=>!PHONE&&mine&&noticesOn();
-/* what the page adds to its question at every beat (page.js): which project he looks at in it, and, when it is the one that tells, the last thing it was told */
+/* he touched the page. A phone whose page is lit is in his hand: it turns itself off when it is not */
+let hand=Date.now();for(const k of ["pointerdown","pointermove","keydown","wheel"])addEventListener(k,()=>{hand=Date.now()},{capture:true,passive:true});
+const looks=()=>{const front=!document.hidden&&document.hasFocus();return {me:ME,at:S.pid||"",front:front?1:0,idle:PHONE&&front?0:Math.ceil((Date.now()-hand)/1000)}};
+/* what the page adds to its question at every beat (page.js): is its project in front of him, was he there, and, when it is the one that tells, the last thing it was told */
 export function asking(){if(!tells())last=-1;
-  return {me:ME,at:!document.hidden&&document.hasFocus()&&S.pid||"",...(tells()?{since:last}:{})}}
+  return {...looks(),...(tells()?{since:last}:{})}}
 export function notice(told){if(!told||!tells())return;last=told.n;for(const e of told.news)show(e.title,e.text,e.tag,e.p)}
-const leave=()=>{api(`/api/version?me=${ME}&at=`).catch(()=>{})};  /* he turned away: said at once, not at the next beat */
+const leave=()=>{api("/api/version?"+new URLSearchParams({...looks(),front:0})).catch(()=>{})};  /* he turned away: said at once, not at the next beat */
 addEventListener("blur",leave);document.addEventListener("visibilitychange",()=>{if(document.hidden)leave()});
 
 /* ---------- a phone ---------- */
@@ -48,7 +51,7 @@ if(PHONE&&pushes){navigator.serviceWorker.addEventListener("message",e=>go(e.dat
 async function turn(on){
   if(on&&Notification.permission==="default")await Notification.requestPermission();
   const yes=on&&Notification.permission==="granted";
-  if(PHONE)try{if(yes)await signUp();else{const end=await signed();if(end)await phone("off",end)}}catch(e){keep("off");render();toast(e.message);return}
+  if(PHONE)try{if(yes)await signUp();else{const end=await signed();if(end)await phone("off",end)}}catch(e){keep(on?"off":"on");render();toast(e.message);return}  /* not turned off: the board could not be told, so it still rings */
   keep(yes?"on":"off");render();if(yes)await sample(tr("提醒打开了。AI 做完，或者在等你时，就这样告诉你。"))}
 async function sample(text){
   if(PHONE)try{const end=await signed();if(!end)throw new Error(tr("先打开上面的开关。"));await phone("try",end);toast(tr("叫了一下手机，几秒内会弹出来。没弹就看看手机的通知设置，有没有允许 flow。"))}catch(e){toast(e.message)}
