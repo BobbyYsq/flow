@@ -37,14 +37,15 @@ def every(lang):
 
 def news():
     """After an update he was not told of yet: "page" (it opens by itself), "line" (he does not want that, or the version was
-    taken back: a line on the home page); "" when there is nothing to tell."""
+    taken back: a line on the home page); "" when there is nothing to tell. The record of an update is written by the keeper
+    of the version before it, and one up to 3.27.0-beta.1 says nothing of "back": it could not take a version back."""
     s = update.state()
     done, seen = s.get("done"), s.get("seen") or {}
     if not done or seen.get("at") == done["at"]:
         return ""
-    if not done["back"] and seen.get("version") == public(done["version"]):  # one more on the way to a version he read of
+    if not done.get("back") and seen.get("version") == public(done["version"]):  # one more on the way to a version he read of
         return ""
-    return "line" if done["back"] or s.get("tell") is False else "page"
+    return "line" if done.get("back") or s.get("tell") is False else "page"
 
 
 def about(lang):

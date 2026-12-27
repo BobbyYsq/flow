@@ -90,6 +90,7 @@ try:
     now = press()
     ok("updated from the one before, kept by a keeper", now["version"] == "99.1.1" and len(running("keeper.py")) == 1 and len(running("server.py", "keeper.py")) == 1,
        (now, running("keeper.py"), running("server.py")))
+    ok("the home page answers", json.loads(tell.ask("/api/home"))["update"]["done"]["version"] == "99.1.1")
     if KEEPS:
         ok("this one reads all he set in the one before", his() == set_there, his())
         after, chat = work(), hook("x")

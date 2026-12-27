@@ -63,8 +63,9 @@ def _rules(parts):
 
 
 def _text(name):
-    """Which text the installed flow has under this name now: another one after an update, and what a chat read before is old."""
-    f = flowtexts.plugin() / ("RULES.md" if name in RULES else f"skills/{name}/SKILL.md")
+    """Which text the installed flow has under this name now: another one after an update, and what a chat read before is old.
+    Told by flow's original: the same page in another language, or translated anew, says nothing new."""
+    f = flowtexts.original("RULES.md" if name in RULES else f"skills/{name}/SKILL.md")
     return hashlib.sha256(f.read_bytes()).hexdigest()[:12] if f.is_file() else ""
 
 

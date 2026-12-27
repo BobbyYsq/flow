@@ -49,7 +49,7 @@ jobs:
           cp ../pack-whole/* ../pack/
           cat install.sh | bash   # back again, with what was kept
           python3 .github/workflows/uninstall_walk.py all
-          for before in "" 3.26.0-beta.7 3.29.0-beta.7 3.31.0-beta.1; do   # flow as everyone has it now, one without a keeper, two in between: then this one over it
+          for before in "" 3.26.0-beta.7 3.27.0-beta.1 3.29.0-beta.7 3.31.0-beta.1; do   # flow as everyone has it now, one without a keeper, one whose keeper writes less, two in between: then this one over it
             python3 .github/workflows/from_before_walk.py pack ../pack ../pack-whole $before
             cat install.sh | bash
             python3 .github/workflows/from_before_walk.py walk ../pack ../pack-whole $before
@@ -113,6 +113,14 @@ jobs:
           Invoke-Expression $script
           if ($LASTEXITCODE) { exit 1 }
           & $py .github\workflows\from_before_walk.py walk ..\pack ..\pack-whole 3.29.0-beta.7
+          if ($LASTEXITCODE) { exit 1 }
+          & $py ("$HOME\.flow3\plugin\install.py") remove all
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\from_before_walk.py pack ..\pack ..\pack-whole 3.27.0-beta.1
+          if ($LASTEXITCODE) { exit 1 }
+          Invoke-Expression $script
+          if ($LASTEXITCODE) { exit 1 }
+          & $py .github\workflows\from_before_walk.py walk ..\pack ..\pack-whole 3.27.0-beta.1
           if ($LASTEXITCODE) { exit 1 }
           & $py .github\workflows\from_before_walk.py pack ..\pack ..\pack-whole 3.26.0-beta.1
           if ($LASTEXITCODE) { exit 1 }

@@ -1463,5 +1463,6 @@
  "更新历史": "Update history",
  "更新后自动打开这一页": "Open this page after an update",
  "正在用": "In use",
- "flow 更新了，规则变了：先把 {path} 重新整页读一遍，照新的做，再接着手上的事": "flow was updated and its rules changed: read all of {path} again first and follow it, then go on"
+ "flow 更新了，规则变了：先把 {path} 重新整页读一遍，照新的做，再接着手上的事": "flow was updated and its rules changed: read all of {path} again first and follow it, then go on",
+ "不用教了": "No more guidance"
 }

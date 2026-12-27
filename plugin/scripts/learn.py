@@ -25,7 +25,8 @@ def state():
     n, s = accepted(), store.load(STATE, {}, lost_ok=True)
     if "course" not in s and not n:
         s = _keep(course=0)
-    return {"accepted": n, "course": s.get("course"), "tips": s.get("tips") or {}}
+    c = s.get("course")
+    return {"accepted": n, "course": c if c is None or n <= c + 1 else None, "tips": s.get("tips") or {}}  # more than its one task at once: projects from another computer, he knows the way
 
 
 def _keep(**change):

@@ -59,7 +59,7 @@ for _n in OTHERS:
 # NEVER: what happened to flow itself, and the way in at his web address, whose other half (WEB, the door) is not kept either.
 # One list, by name: a file he put there himself is his (not_ours), and a new one of flow's is a line here (tests/outcome_walk.py looks).
 ALWAYS, UNDONE, NEVER = "always", "undone", "never"
-SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json"), ALWAYS),
+SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json", "learned.json"), ALWAYS),
           "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER}
 # the other single files flow writes there: what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows

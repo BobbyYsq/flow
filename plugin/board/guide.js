@@ -50,9 +50,9 @@ export const FEATURES=[
 const at=id=>FEATURES.find(f=>f.id===id);
 /* what a tap on a feature does; null: it needs a project and none is open, or what it shows is not there yet */
 export const goOf=id=>{const f=at(id);return !f||!f.here&&(!S.proj||chat()&&!["quota","length"].includes(id))?null:typeof f.go==="function"?f.go():f.go};
-/* at most one tip. One about this moment first; the others one for each task he accepts, or one a day: who had flow long before
+/* at most one tip, none while a task waits for something from him. One about this moment first; the others one for each task he accepts, or one a day: who had flow long before
    it had tips is not shown five in a row */
-function next(){const l=L();if(!l.tips)return null;const last=Object.values(l.tips).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
+function next(){const l=L();if(!l.tips||(S.proj?.tasks||[]).some(t=>t.state==="stuck"))return null;const last=Object.values(l.tips).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
   return FEATURES.find(f=>f.level==="often"&&(f.now||turn)&&(!l.tips[f.id]||l.tips[f.id].how==="tried"&&f.again?.()&&l.accepted-l.tips[f.id].n>=EVERY)&&!f.set?.()&&f.due()&&goOf(f.id))}
 export function tip(){const f=next();return f?`<div class="tip"><div><b>${f.name()}</b> <span>${f.what()}</span></div><div class="tipb"><button data-learn="${f.id}" class="go">${tr("试一次")}</button><button data-skip="${f.id}">${tr("不用了")}</button></div></div>`:""}
 
@@ -68,7 +68,7 @@ export function gate(){const l=L(),T=(S.proj.tasks||[]).filter(t=>t.open),is=(..
   return l.accepted>l.course?5:is("awaiting-approval","planning")||T.some(t=>t.wishes)?2:is("awaiting-acceptance")?4:T.length?3:1}
 export const demo=()=>tr("做一个家里用的购物清单网页：能加东西、打勾、删掉，手机上也好看。");
 export function route(){const l=L();if(!S.proj||chat()||l.course==null)return "";const n=gate(),stuck=n===3&&S.proj.tasks.find(t=>t.state==="stuck");
-  return `<div class="course" role="group" aria-label="${tr("新手关")}"><div class="cgs">${GATES.map((g,i)=>`<span class="${i+1<n?"past":i+1===n?"on":""}"${i+1===n?' aria-current="step"':""}>${i+1<n?"✓":i+1} ${g.name()}</span>`).join("")}</div>${l.brief&&n<5?"":`<div class="s">${stuck?tr("AI 停下来等你：{w}",{w:esc(stuck.needs)}):GATES[n-1].say()}</div>`}${n===1&&!S.running&&!S.chat.some(e=>e.who==="him"&&!/setup/.test(e.text||""))?`<button data-act="demo">${tr("没想好？先做个购物清单练手")}</button>`:n===5?`<button data-act="courseend">${tr("知道了")}</button>`:""}</div>`}
+  return `<div class="course" role="group" aria-label="${tr("新手关")}"><div class="cgs">${GATES.map((g,i)=>`<span class="${i+1<n?"past":i+1===n?"on":""}"${i+1===n?' aria-current="step"':""}>${i+1<n?"✓":i+1} ${g.name()}</span>`).join("")}${n<5?`<button class="cx" data-act="courseend" aria-label="${tr("不用教了")}">✕</button>`:""}</div>${l.brief&&n<5?"":`<div class="s">${stuck?tr("AI 停下来等你：{w}",{w:esc(stuck.needs)}):GATES[n-1].say()}</div>`}${n===1&&!S.running&&!S.chat.some(e=>e.who==="him"&&!/setup/.test(e.text||""))?`<button data-act="demo">${tr("没想好？先做个购物清单练手")}</button>`:n===5?`<button data-act="courseend">${tr("知道了")}</button>`:""}</div>`}
 
 /* ---------- 「功能一览」 ---------- */
 const LEVELS=[["often",()=>tr("常用：用得上时，flow 会提示你一次")],["more",()=>tr("进阶：想学时再看")]];
