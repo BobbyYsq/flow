@@ -59,7 +59,8 @@ linux_tools() {
 }
 
 pdf_tools() {  # what prints a page as a PDF (plugin/scripts/printer.py): flow works without it, so nothing here stops the install
-  local up="" pdf="$1/plugin/scripts/printer.py"; [ "$(id -u)" = 0 ] || up=sudo
+  local up="" pdf="$1/plugin/scripts/printer.py"; [ -f "$pdf" ] || return 0  # a version from before it
+  [ "$(id -u)" = 0 ] || up=sudo
   say "→ 准备存 PDF 要用的东西（电脑里有 Chrome 或 Edge 就用它，没有才下载一个小的）" "→ Getting what PDFs need (Chrome or Edge if you have it, else a small download)"
   if [ "$(uname)" = Linux ] && ! command -v apt-get >/dev/null && ! python3 -c "import sys; sys.path.insert(0, '$1/plugin/scripts'); import printer; sys.exit(not printer.browser())"; then
     # these have a Chromium of their own, with all it needs

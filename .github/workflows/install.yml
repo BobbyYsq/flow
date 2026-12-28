@@ -156,7 +156,7 @@ jobs:
           printf '0.0.0\n%s\n' "$(sha256sum pack/flow.zip | cut -d' ' -f1)" > pack/latest
           (cd pack && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
-          docker run -t --network host -v "$PWD:/w:ro" -e FLOW_SOURCE=http://127.0.0.1:8000 -e DEBIAN_FRONTEND=noninteractive ${{ matrix.image }} bash -c '
+          docker run -t --network host -v "$PWD:/w:ro" -e FLOW_SOURCE=http://127.0.0.1:8000 -e FLOW_FEEDBACK=off -e DEBIAN_FRONTEND=noninteractive ${{ matrix.image }} bash -c '
             command -v curl >/dev/null || { apt-get update -q && apt-get install -y -q curl; } >/dev/null 2>&1
             cat /w/install.sh | bash   # it may say that the board did not open: nothing starts programs in here
             cat ~/.flow3/install.log
