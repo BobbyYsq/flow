@@ -49,6 +49,9 @@ function next(){if(I+1<L.teach.length)return to("teach",I+1);
   own=now();to("self");closeSheet().then(()=>{own=now();if(L&&S.pid)setTab(WIDE.matches?"overview":"chat")})}
 
 /* ---------- how it is drawn: only clip-path, translate and opacity move; the bubble's height with them ---------- */
+/* where a thing is, measured from the corner everything here is drawn from. Not from the window's: while its keyboard pushes the page up, an iPhone counts
+   a thing's place from what he sees, but draws what is fixed (this lesson) from the whole page */
+const at=el=>{const r=el.getBoundingClientRect(),o=root.getBoundingClientRect();return {left:r.left-o.left,right:r.right-o.left,top:r.top-o.top,bottom:r.bottom-o.top,height:r.height}};
 /* what he sees of the page: an iPhone's keyboard takes its lower part and may push the rest up (top) */
 const view=()=>{const v=window.visualViewport,top=Math.round(v?.offsetTop||0),h=Math.round(v?.height||innerHeight);return {w:document.documentElement.clientWidth,h,top,end:top+h}};
 /* always the same number of points, so one hole becomes the next: a round corner is five of them */
@@ -59,15 +62,15 @@ const holed=b=>`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${round(b,0)},0 
 function glide(el,prop,goal,ms=GLIDE){const from=getComputedStyle(el)[prop];el._go?.cancel();el.style[prop]=goal;if(still()||from==="none"||!from)return;
   const a=el._go=el.animate([{[prop]:from},{[prop]:goal}],{duration:ms,easing:curve("--settle")});return a}
 /* the thing's place, cut to what can be seen of it; null: out of sight in what it scrolls in, which is moved first */
-function boxOf(el){const r=el.getBoundingClientRect(),v=view();let s=el.parentElement;while(s&&!(s.scrollHeight>s.clientHeight+1&&/auto|scroll/.test(getComputedStyle(s).overflowY)))s=s.parentElement;
-  const q=s?s.getBoundingClientRect():{top:v.top,bottom:v.end},top=Math.max(q.top,v.top),bottom=Math.min(q.bottom,v.end),shown=Math.min(r.bottom,bottom)-Math.max(r.top,top);
+function boxOf(el){const r=at(el),v=view();let s=el.parentElement;while(s&&!(s.scrollHeight>s.clientHeight+1&&/auto|scroll/.test(getComputedStyle(s).overflowY)))s=s.parentElement;
+  const q=s?at(s):{top:v.top,bottom:v.end},top=Math.max(q.top,v.top),bottom=Math.min(q.bottom,v.end),shown=Math.min(r.bottom,bottom)-Math.max(r.top,top);
   return {raw:r,hid:s&&shown<Math.min(r.height,(bottom-top)*.5)-2?s:null,l:Math.max(r.left-PAD,3),t:Math.max(r.top-PAD,v.top+3),r:Math.min(r.right+PAD,v.w-3),b:Math.min(r.bottom+PAD,v.end-3,bottom+PAD)}}
 const near=(a,b,n=.6)=>a&&b&&["l","t","r","b"].every(k=>Math.abs(a[k]-b[k])<n);
 /* where the bubble stands while nothing is lit: under the top bar of the page he is on; above the bottom one when the button he looks for is there */
-function edge(){const v=view(),h=tip._h,small=SH.root?.classList.contains("small"),box=el=>el?.getClientRects().length?el.getBoundingClientRect():null;
+function edge(){const v=view(),h=tip._h,small=SH.root?.classList.contains("small"),box=el=>el?.getClientRects().length?at(el):null;
   const bar=box((!small&&SH.stack.length?SH.stack[SH.stack.length-1].el:document).querySelector(".nav")),high=Math.max(bar?.bottom||0,v.top)+8;
-  const low=Math.min(v.end,...[".composer",".tabbar"].map(s=>box(document.querySelector(s))?.top??v.end))-h-8,at=P==="self"&&box(step()?.el);
-  return Math.round(at&&at.top<high+h+4&&at.bottom>high-4?low:high)}
+  const low=Math.min(v.end,...[".composer",".tabbar"].map(s=>box(document.querySelector(s))?.top??v.end))-h-8,goal=P==="self"&&box(step()?.el);
+  return Math.round(goal&&goal.top<high+h+4&&goal.bottom>high-4?low:high)}
 function place(b,ms){const v=view(),w=tip.offsetWidth,h=tip._h;let x,y;
   if(!b){x=(v.w-w)/2;y=edge()}
   else{x=Math.max(GAP,Math.min(v.w-w-GAP,(b.l+b.r)/2-w/2));const under=v.end-b.b,over=b.t-v.top;
@@ -92,7 +95,7 @@ function frame(){loop=requestAnimationFrame(frame);if(document.hidden)return;con
   /* its place is reached before it is lit: a busy browser begins late and rests on the way. Up to three times: the page drawn anew stops a scroll */
   if(sent){if(sent.on.isConnected&&Math.abs(sent.on.scrollTop-sent.to)>1.5&&now()-sent.t<2000)return;sent=null;calm=0;return}
   if(calm<(lit?.key!==w.key?2:said!==w.key+w.say?12:2))return;  /* what moves is waited for: a page sliding in, a list being scrolled; longer when the same thing has another button now: it may only be there until what he just tapped is done */
-  if(b.hid&&(scrolled!==w.key||rolls<3)){rolls=scrolled===w.key?rolls+1:1;scrolled=w.key;const s=b.hid,h=s.clientHeight,d=b.raw.top-s.getBoundingClientRect().top;
+  if(b.hid&&(scrolled!==w.key||rolls<3)){rolls=scrolled===w.key?rolls+1:1;scrolled=w.key;const s=b.hid,h=s.clientHeight,d=b.raw.top-at(s).top;
     sent={on:s,to:Math.max(0,Math.min(s.scrollTop+d-Math.max(16,Math.min((h-b.raw.height)/2,h*.3)),s.scrollHeight-h)),t:now()};s.scrollTo({top:sent.to,behavior:still()?"auto":"smooth"});return}
   if(lit?.key===w.key&&near(lit.b,b,1)&&said===w.key+w.say){lit.el=w.el;return}  /* drawn anew in the same place */
   if(!lit){const wide={l:b.l-60,t:b.t-60,r:b.r+60,b:b.b+60};for(const e of [veil,ring])e._go?.cancel();veil.style.clipPath=holed(wide);ring.style.clipPath=ringed(wide)}

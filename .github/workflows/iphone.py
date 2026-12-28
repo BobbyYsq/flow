@@ -14,6 +14,9 @@ class H(BaseHTTPRequestHandler):
         s.out(c.encode())
     def do_POST(s):A.put(json.loads(s.rfile.read(int(s.headers['Content-Length']))));s.out(b'')
     def log_message(s,*a):pass
+    def handle(s):
+        try:super().handle()
+        except OSError:pass
 threading.Thread(target=ThreadingHTTPServer(('127.0.0.1',9050),H).serve_forever,daemon=True).start()
 CH="<script>(async()=>{for(;;){try{const c=await(await fetch('http://127.0.0.1:9050/')).text();if(c){let r;try{r=await(new Function(c))()}catch(e){r='!! '+e}await fetch('http://127.0.0.1:9050/',{method:'POST',body:JSON.stringify(r===undefined?null:r)})}}catch(e){await new Promise(r=>setTimeout(r,400))}}})()</script>"
 def js(c,t=30):
@@ -29,17 +32,18 @@ return {inner:innerHeight,vv:[Math.round(v.height),Math.round(v.offsetTop)],sY:M
 REC="window.G=[];const m=new Function("+json.dumps(MEAS)+");let last='';const f=()=>{const x=m(),k=JSON.stringify(x);if(k!==last){last=k;G.push([Math.round(performance.now()),x])}requestAnimationFrame(f)};f();return 1"
 devs=json.loads(run('xcrun','simctl','list','devices','available','-j'))['devices'];rt=next(k for k in sorted(devs,reverse=True) if 'iOS' in k and any('iPhone' in d['name'] and 'Pro' in d['name'] for d in devs[k])) if len(sys.argv)<2 else sys.argv[1]
 D=next(d['udid'] for d in devs[rt] if 'iPhone' in d['name'] and 'Pro' in d['name']);print(rt,D)
-print(run('xcrun','simctl','boot',D));print(run('xcrun','simctl','bootstatus',D,'-b',t=400)[-200:]);print(run(IDB,'connect',D)[-200:])
+print(run('xcrun','simctl','boot',D));print(run('xcrun','simctl','bootstatus',D,'-b',t=400)[-200:])
 shot=lambda n:run('xcrun','simctl','io',D,'screenshot',str(S/(n+'.png')))
 def tap(sel,name):
     x=js(f"const b=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2,screen.width,screen.height,innerHeight,outerHeight]");print('  at',x)
     return x
 def scene(name,off):
     print('==',name);js(REC);print('  before',js(MEAS));shot(name+'-0');x=tap('#say',name)
-    if isinstance(x,list):print('  idb',run(IDB,'ui','tap','--udid',D,str(int(x[0])),str(int(x[1]+off)))[-200:])
+    js("document.querySelector('#say').focus();return 1")
     for i in (1,2,3):time.sleep(.4);shot(f'{name}-{i}')
     time.sleep(1.5);print('  after ',js(MEAS))
     G=js('return G')
+    js('document.activeElement.blur();return 1');time.sleep(2);print('  gone  ',js(MEAS));shot(name+'-9')
     for g in (G if isinstance(G,list) else [])[:45]:print('   ',g[0],json.dumps(g[1]))
 B=[]
 try:
@@ -48,11 +52,15 @@ try:
         for c in (['init','-q'],['add','-A'],['-c','user.name=t','-c','user.email=t@localhost','commit','-qm','x']):subprocess.run(['git',*c],cwd=P,check=True)
         (F/'projects.json').write_text(json.dumps([{'id':'p','path':str(P),'name':'demo','ai':'claude'}]));(F/'settings.json').write_text('{"language":"中文"}');(F/'ready.json').write_text('["claude"]');(F/'feedback.json').write_text('{"on": false}')
         i=plug/'board/index.html';i.write_text(i.read_text().replace('</body>',CH+'</body>') if '</body>' in i.read_text() else i.read_text()+CH)
-        port=9041+n;U=f'http://127.0.0.1:{port}';B.append(subprocess.Popen([sys.executable,'-B',str(plug/'board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':str(port),'FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'}));time.sleep(5)
+        port=9041+n;U=f'http://127.0.0.1:{port}';B.append(subprocess.Popen([sys.executable,'-B',str(plug/'board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':str(port),'FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'}))
+        for _ in range(90):
+            if (F/'token').is_file():break
+            time.sleep(1)
+        time.sleep(3)
         run('xcrun','simctl','openurl',D,f'{U}/?token={(F/"token").read_text().strip()}');time.sleep(25 if not n else 8);shot(tag+'-first')
         print(tag,js('return navigator.userAgent',60));js(f"setTimeout(()=>location.href='{U}/p/p#chat',50)");time.sleep(6);shot(tag+'-chat')
         # how far the page's own top is from the screen's: a tap that the page writes down tells it
-        js("window.T=null;addEventListener('pointerdown',e=>window.T=[e.clientX,e.clientY],{capture:true});return 1");print('  probe',run(IDB,'ui','tap','--udid',D,'200','400')[-200:]);time.sleep(1);t=js('return window.T');print('  page point of screen 200,400:',t);off=400-t[1] if isinstance(t,list) else 62
+        off=0
         scene(tag+'-plain',off);js('document.activeElement.blur();return 1');time.sleep(1.5)
         js("const b=document.createElement('button');b.dataset.lesson='practice';document.body.append(b);b.click();return 1");time.sleep(10)
         scene(tag+'-lesson',off)
