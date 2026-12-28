@@ -48,25 +48,37 @@ def scene(name,off):
     G=js('return G')
     js('document.activeElement.blur();return 1');time.sleep(2);print('  gone  ',js(MEAS));shot(name+'-9');film.send_signal(2);film.wait(60)
     for g in (G if isinstance(G,list) else [])[:45]:print('   ',g[0],json.dumps(g[1]))
-B=[]
+B=[];U={}
+def ready(what):
+    for _ in range(60):
+        if js(what) is True:return True
+        time.sleep(.5)
+    print('never ready',what)
+def presses(name,times):
+    js("document.querySelector('#say').focus();return 1");time.sleep(3);js('document.activeElement.blur();return 1');time.sleep(2.5)  # one to warm up, not filmed
+    film=subprocess.Popen(['xcrun','simctl','io',D,'recordVideo','--codec=h264','--force',str(S/(name+'.mp4'))],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(3)
+    for i in range(times):
+        print(name,i,js("document.querySelector('#say').focus();return 1"));time.sleep(2.5);x=js(MEAS);print('  up  ',x['box'],x['vv'],x['hole']) if isinstance(x,dict) else print(x)
+        js('document.activeElement.blur();return 1');time.sleep(2.5);x=js(MEAS);print('  down',x['box'],x['vv'],x['hole']) if isinstance(x,dict) else print(x)
+    film.send_signal(2);film.wait(60)
 try:
     for n,(tag,plug) in enumerate((('old',R/'old/plugin'),('new',R/'plugin'))):
         T=pathlib.Path(tempfile.mkdtemp());F=T/'f';F.mkdir();P=T/'demo';(P/'flow').mkdir(parents=True);(P/'README.md').write_text('# demo\n');(P/'flow/decisions.md').write_text('# decisions\n')
         for c in (['init','-q'],['add','-A'],['-c','user.name=t','-c','user.email=t@localhost','commit','-qm','x']):subprocess.run(['git',*c],cwd=P,check=True)
-        (F/'projects.json').write_text(json.dumps([{'id':'p','path':str(P),'name':'demo','ai':'claude'}]));(F/'settings.json').write_text('{"language":"中文"}');(F/'ready.json').write_text('["claude"]');(F/'feedback.json').write_text('{"on": false}')
+        (F/'projects.json').write_text(json.dumps([{'id':'p','path':str(P),'name':tag,'ai':'claude'}]));(F/'settings.json').write_text('{"language":"中文"}');(F/'ready.json').write_text('["claude"]');(F/'feedback.json').write_text('{"on": false}')
         i=plug/'board/index.html';i.write_text(i.read_text().replace('</body>',CH+'</body>') if '</body>' in i.read_text() else i.read_text()+CH)
-        port=9041+n;U=f'http://127.0.0.1:{port}';B.append(subprocess.Popen([sys.executable,'-B',str(plug/'board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':str(port),'FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'}))
+        port=9041+n;B.append(subprocess.Popen([sys.executable,'-B',str(plug/'board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':str(port),'FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'}))
         for _ in range(90):
             if (F/'token').is_file():break
             time.sleep(1)
-        time.sleep(3)
-        run('xcrun','simctl','openurl',D,f'{U}/?token={(F/"token").read_text().strip()}');time.sleep(25 if not n else 8);shot(tag+'-first')
-        print(tag,js('return navigator.userAgent',60));js(f"setTimeout(()=>location.href='{U}/p/p#chat',50)");time.sleep(6);shot(tag+'-chat')
-        # how far the page's own top is from the screen's: a tap that the page writes down tells it
-        off=0
-        scene(tag+'-plain',off);js('document.activeElement.blur();return 1');time.sleep(1.5)
-        js("const b=document.createElement('button');b.dataset.lesson='practice';document.body.append(b);b.click();return 1");time.sleep(10)
-        scene(tag+'-lesson',off)
-        js(f"setTimeout(()=>location.href='{U}/',50)");time.sleep(3)
+        U[tag]=(f'http://127.0.0.1:{port}',(F/'token').read_text().strip())
+    time.sleep(3);run('xcrun','simctl','openurl',D,f'{U["old"][0]}/?token={U["old"][1]}');time.sleep(25);js('return 1',90)
+    js(f"setTimeout(()=>location.href='{U['new'][0]}/?token={U['new'][1]}',50);return 1");time.sleep(8)
+    for k in (1,2,3):
+        for tag in ('old','new') if k%2 else ('new','old'):
+            js(f"setTimeout(()=>location.href='{U[tag][0]}/p/p#chat',50);return 1");time.sleep(4);ready("return !!document.querySelector('#say')");time.sleep(3)
+            presses(f'{tag}-plain-{k}',3)
+            if k==1:
+                js("const b=document.createElement('button');b.dataset.lesson='practice';document.body.append(b);b.click();return 1");time.sleep(8);ready("return !!document.querySelector('.ltip.on')&&!!document.querySelector('#say')");presses(f'{tag}-lesson-{k}',3)
 finally:
     for b in B:b.terminate()
