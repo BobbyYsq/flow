@@ -94,7 +94,7 @@ function frame(){loop=requestAnimationFrame(frame);if(document.hidden)return;con
   if(calm<(lit?.key!==w.key?2:said!==w.key+w.say?12:2))return;  /* what moves is waited for: a page sliding in, a list being scrolled; longer when the same thing has another button now: it may only be there until what he just tapped is done */
   if(b.hid&&(scrolled!==w.key||rolls<3)){rolls=scrolled===w.key?rolls+1:1;scrolled=w.key;const s=b.hid,h=s.clientHeight,d=b.raw.top-s.getBoundingClientRect().top;
     sent={on:s,to:Math.max(0,Math.min(s.scrollTop+d-Math.max(16,Math.min((h-b.raw.height)/2,h*.3)),s.scrollHeight-h)),t:now()};s.scrollTo({top:sent.to,behavior:still()?"auto":"smooth"});return}
-  if(lit?.key===w.key&&near(lit.b,b,1)&&said===w.key+w.say)return;
+  if(lit?.key===w.key&&near(lit.b,b,1)&&said===w.key+w.say){lit.el=w.el;return}  /* drawn anew in the same place */
   if(!lit){const wide={l:b.l-60,t:b.t-60,r:b.r+60,b:b.b+60};for(const e of [veil,ring])e._go?.cancel();veil.style.clipPath=holed(wide);ring.style.clipPath=ringed(wide)}
   lit={key:w.key,b,el:w.el,t:now()};moving=now()+GLIDE*.6;show(true);write(w);
   glide(veil,"clipPath",holed(b));glide(ring,"clipPath",ringed(b));place(b);tip.classList.add("on")}

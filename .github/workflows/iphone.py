@@ -25,9 +25,9 @@ def js(c,t=30):
         return 'no answer'
 MEAS="""const r=s=>{const e=document.querySelector(s);if(!e||getComputedStyle(e).visibility=='hidden')return null;const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]};const v=visualViewport,a=document.querySelector('.app'),c=document.querySelector('.lveil');
 const P=c?[...getComputedStyle(c).clipPath.matchAll(/(-?[\\d.]+)px (-?[\\d.]+)px/g)].map(m=>+m[2]).slice(-22,-1):[];
-return {inner:innerHeight,vv:[Math.round(v.height),Math.round(v.offsetTop)],sY:Math.round(scrollY),kb:a.classList.contains('kb'),app:r('.app'),box:r('.composer .box'),tabs:r('.tabbar'),focus:document.activeElement.id,hole:P.length?[Math.round(Math.min(...P)),Math.round(Math.max(...P))]:null,tip:r('.ltip.on')}"""
+return {inner:innerHeight,vv:[Math.round(v.height),Math.round(v.offsetTop)],sY:Math.round(scrollY),kb:a.classList.contains('kb'),app:r('.app'),box:r('.composer .box'),tabs:r('.tabbar'),focus:document.activeElement.id,hole:P.length?[Math.round(Math.min(...P)),Math.round(Math.max(...P))]:null,tip:r('.ltip.on'),root:r('.lesson'),ring:r('.lring'),pT:Math.round(v.pageTop),html:r('html'),body:r('body'),tr:a.style.transform,ah:a.style.height}"""
 REC="window.G=[];const m=new Function("+json.dumps(MEAS)+");let last='';const f=()=>{const x=m(),k=JSON.stringify(x);if(k!==last){last=k;G.push([Math.round(performance.now()),x])}requestAnimationFrame(f)};f();return 1"
-devs=json.loads(run('xcrun','simctl','list','devices','available','-j'))['devices'];rt=next(k for k in sorted(devs,reverse=True) if 'iOS-26-2' in k or 'iOS-18-6' in k) if len(sys.argv)<2 else sys.argv[1]
+devs=json.loads(run('xcrun','simctl','list','devices','available','-j'))['devices'];rt=next(k for k in sorted(devs,reverse=True) if 'iOS' in k and any('iPhone' in d['name'] and 'Pro' in d['name'] for d in devs[k])) if len(sys.argv)<2 else sys.argv[1]
 D=next(d['udid'] for d in devs[rt] if 'iPhone' in d['name'] and 'Pro' in d['name']);print(rt,D)
 print(run('xcrun','simctl','boot',D));print(run('xcrun','simctl','bootstatus',D,'-b',t=400)[-200:]);print(run(IDB,'connect',D)[-200:])
 shot=lambda n:run('xcrun','simctl','io',D,'screenshot',str(S/(n+'.png')))
