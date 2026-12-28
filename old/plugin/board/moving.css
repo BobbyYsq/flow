@@ -1,0 +1,3 @@
+/* moving to a new computer (moving.js): the code, big enough to be read from the other screen */
+.mvcode{font:600 clamp(32px,11vw,46px)/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;margin:22px 0 4px;user-select:all;-webkit-user-select:all}
+.mvtype{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}.mvtype::placeholder{opacity:.5}

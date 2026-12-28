@@ -1,45 +1,61 @@
-import json,os,pathlib,subprocess,sys,tempfile,time,urllib.request,urllib.error,base64
-R=pathlib.Path.cwd();S=R/'shots';S.mkdir(exist_ok=True);T=pathlib.Path(tempfile.mkdtemp());F=T/'f';F.mkdir();P=T/'demo';(P/'flow').mkdir(parents=True);(P/'README.md').write_text('# demo\n');(P/'flow/decisions.md').write_text('# decisions\n')
-for c in (['init','-q'],['add','-A'],['-c','user.name=t','-c','user.email=t@localhost','commit','-qm','x']):subprocess.run(['git',*c],cwd=P,check=True)
-(F/'projects.json').write_text(json.dumps([{'id':'p','path':str(P),'name':'demo','ai':'claude'}]));(F/'settings.json').write_text('{"language":"中文"}');(F/'ready.json').write_text('["claude"]');(F/'feedback.json').write_text('{"on": false}')
-board=subprocess.Popen([sys.executable,'-B',str(R/'plugin/board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':'9041','FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'})
-drv=subprocess.Popen(['safaridriver','-p','4444']);U='http://127.0.0.1:9041'
-def rq(m,p,b=None,t=240):
-    q=urllib.request.Request('http://127.0.0.1:4444'+p,method=m,data=None if b is None else json.dumps(b).encode(),headers={'Content-Type':'application/json'})
-    try:return json.load(urllib.request.urlopen(q,timeout=t))['value']
-    except urllib.error.HTTPError as e:raise RuntimeError(e.read().decode()[:600])
-time.sleep(5);sid=None
-MEAS="""const r=s=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]};const v=visualViewport,a=document.querySelector('.app'),c=document.querySelector('.lveil');
+import json,os,pathlib,queue,subprocess,sys,tempfile,threading,time
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+R=pathlib.Path.cwd();S=R/'shots';S.mkdir(exist_ok=True);IDB=str(R.parent/'v/bin/idb')
+def run(*a,t=120):
+    try:r=subprocess.run(a,capture_output=True,text=True,timeout=t);return (r.stdout+r.stderr).strip()
+    except Exception as e:return f'{type(e).__name__} {e}'
+Q,A=queue.Queue(),queue.Queue()
+class H(BaseHTTPRequestHandler):
+    def out(s,b):
+        s.send_response(200);s.send_header('Access-Control-Allow-Origin','*');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
+    def do_GET(s):
+        try:c=Q.get(timeout=1)
+        except queue.Empty:c=''
+        s.out(c.encode())
+    def do_POST(s):A.put(json.loads(s.rfile.read(int(s.headers['Content-Length']))));s.out(b'')
+    def log_message(s,*a):pass
+threading.Thread(target=ThreadingHTTPServer(('127.0.0.1',9050),H).serve_forever,daemon=True).start()
+CH="<script>(async()=>{for(;;){try{const c=await(await fetch('http://127.0.0.1:9050/')).text();if(c){let r;try{r=await(new Function(c))()}catch(e){r='!! '+e}await fetch('http://127.0.0.1:9050/',{method:'POST',body:JSON.stringify(r===undefined?null:r)})}}catch(e){await new Promise(r=>setTimeout(r,400))}}})()</script>"
+def js(c,t=30):
+    while not A.empty():A.get()
+    Q.put(c)
+    try:return A.get(timeout=t)
+    except queue.Empty:
+        while not Q.empty():Q.get()
+        return 'no answer'
+MEAS="""const r=s=>{const e=document.querySelector(s);if(!e||getComputedStyle(e).visibility=='hidden')return null;const b=e.getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]};const v=visualViewport,a=document.querySelector('.app'),c=document.querySelector('.lveil');
 const P=c?[...getComputedStyle(c).clipPath.matchAll(/(-?[\\d.]+)px (-?[\\d.]+)px/g)].map(m=>+m[2]).slice(-22,-1):[];
-return {inner:innerHeight,vv:[Math.round(v.height),Math.round(v.offsetTop),Math.round(v.pageTop)],scrollY:Math.round(scrollY),kb:a.classList.contains('kb'),app:r('.app'),box:r('.composer .box'),tabs:r('.tabbar'),focus:document.activeElement.id,hole:P.length?[Math.round(Math.min(...P)),Math.round(Math.max(...P))]:null,tip:r('.ltip.on'),safe:getComputedStyle(document.documentElement).getPropertyValue('--safe-b')}"""
-REC="window.G=[];const m=new Function(arguments[0]);let last='';const f=()=>{const x=m(),k=JSON.stringify(x);if(k!==last){last=k;G.push([Math.round(performance.now()),x])}requestAnimationFrame(f)};f()"
-def js(s,*a):return rq('POST',f'/session/{sid}/execute/sync',{'script':s,'args':list(a)})
-def go(u):rq('POST',f'/session/{sid}/url',{'url':u})
-def shot(n):subprocess.run(['xcrun','simctl','io','booted','screenshot',str(S/(n+'.png'))],capture_output=True)
-def tap(sel):
-    x=js("const b=document.querySelector(arguments[0]).getBoundingClientRect();return [Math.round(b.left+b.width/2),Math.round(b.top+b.height/2)]",sel);print('  tap',sel,x)
-    rq('POST',f'/session/{sid}/actions',{'actions':[{'type':'pointer','id':'f','parameters':{'pointerType':'touch'},'actions':[{'type':'pointerMove','duration':0,'x':x[0],'y':x[1]},{'type':'pointerDown','button':0},{'type':'pause','duration':80},{'type':'pointerUp','button':0}]}]})
-def scene(name,then):
-    try:
-        print('==',name,flush=True);js(REC,MEAS);print('  before',js(MEAS));shot(name+'-0');then()
-        for i in (1,2,3):time.sleep(.5);shot(f'{name}-{i}')
-        time.sleep(1);print('  after ',js(MEAS))
-        for t,x in js('return G')[:60]:print('   ',t,json.dumps(x))
-    except Exception as e:print('  !!',type(e).__name__,e,flush=True)
-def practice():
-    go(U+'/p/p#chat');time.sleep(3);js("const b=document.createElement('button');b.dataset.lesson='practice';document.body.append(b);b.click()");time.sleep(9)
+return {inner:innerHeight,vv:[Math.round(v.height),Math.round(v.offsetTop)],sY:Math.round(scrollY),kb:a.classList.contains('kb'),app:r('.app'),box:r('.composer .box'),tabs:r('.tabbar'),focus:document.activeElement.id,hole:P.length?[Math.round(Math.min(...P)),Math.round(Math.max(...P))]:null,tip:r('.ltip.on')}"""
+REC="window.G=[];const m=new Function("+json.dumps(MEAS)+");let last='';const f=()=>{const x=m(),k=JSON.stringify(x);if(k!==last){last=k;G.push([Math.round(performance.now()),x])}requestAnimationFrame(f)};f();return 1"
+devs=json.loads(run('xcrun','simctl','list','devices','available','-j'))['devices'];rt=next(k for k in sorted(devs,reverse=True) if 'iOS-26-2' in k or 'iOS-18-6' in k) if len(sys.argv)<2 else sys.argv[1]
+D=next(d['udid'] for d in devs[rt] if 'iPhone' in d['name'] and 'Pro' in d['name']);print(rt,D)
+print(run('xcrun','simctl','boot',D));print(run('xcrun','simctl','bootstatus',D,'-b',t=400)[-200:]);print(run(IDB,'connect',D)[-200:])
+shot=lambda n:run('xcrun','simctl','io',D,'screenshot',str(S/(n+'.png')))
+def tap(sel,name):
+    x=js(f"const b=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2,screen.width,screen.height,innerHeight,outerHeight]");print('  at',x)
+    return x
+def scene(name,off):
+    print('==',name);js(REC);print('  before',js(MEAS));shot(name+'-0');x=tap('#say',name)
+    if isinstance(x,list):print('  idb',run(IDB,'ui','tap','--udid',D,str(int(x[0])),str(int(x[1]+off)))[-200:])
+    for i in (1,2,3):time.sleep(.4);shot(f'{name}-{i}')
+    time.sleep(1.5);print('  after ',js(MEAS))
+    G=js('return G')
+    for g in (G if isinstance(G,list) else [])[:45]:print('   ',g[0],json.dumps(g[1]))
+B=[]
 try:
-    for i in range(3):
-        try:sid=rq('POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'safari','platformName':'iOS','safari:useSimulator':True,'safari:deviceType':'iPhone'}}})['sessionId'];break
-        except Exception as e:print('session',e,flush=True);time.sleep(15)
-    print(subprocess.run(['xcrun','simctl','list','devices','booted'],capture_output=True,text=True).stdout)
-    go(f'{U}/?token={(F/"token").read_text().strip()}');time.sleep(3)
-    go(U+'/p/p#chat');time.sleep(3);print(js('return navigator.userAgent'))
-    scene('plain',lambda:tap('#say'))
-    practice();scene('lesson',lambda:tap('#say'))
-    practice();js("document.querySelector('.ltip [data-lx]').click()");time.sleep(4);scene('quit',lambda:tap('#say') if js("return !!document.querySelector('#say')") else None)
+    for n,(tag,plug) in enumerate((('old',R/'old/plugin'),('new',R/'plugin'))):
+        T=pathlib.Path(tempfile.mkdtemp());F=T/'f';F.mkdir();P=T/'demo';(P/'flow').mkdir(parents=True);(P/'README.md').write_text('# demo\n');(P/'flow/decisions.md').write_text('# decisions\n')
+        for c in (['init','-q'],['add','-A'],['-c','user.name=t','-c','user.email=t@localhost','commit','-qm','x']):subprocess.run(['git',*c],cwd=P,check=True)
+        (F/'projects.json').write_text(json.dumps([{'id':'p','path':str(P),'name':'demo','ai':'claude'}]));(F/'settings.json').write_text('{"language":"中文"}');(F/'ready.json').write_text('["claude"]');(F/'feedback.json').write_text('{"on": false}')
+        i=plug/'board/index.html';i.write_text(i.read_text().replace('</body>',CH+'</body>') if '</body>' in i.read_text() else i.read_text()+CH)
+        port=9041+n;U=f'http://127.0.0.1:{port}';B.append(subprocess.Popen([sys.executable,'-B',str(plug/'board/server.py')],env={**os.environ,'FLOW3_HOME':str(F),'FLOW3_PORT':str(port),'FLOW_FEEDBACK':'http://127.0.0.1:9','FLOW_SOURCE':'http://127.0.0.1:9'}));time.sleep(5)
+        run('xcrun','simctl','openurl',D,f'{U}/?token={(F/"token").read_text().strip()}');time.sleep(25 if not n else 8);shot(tag+'-first')
+        print(tag,js('return navigator.userAgent',60));js(f"setTimeout(()=>location.href='{U}/p/p#chat',50)");time.sleep(6);shot(tag+'-chat')
+        # how far the page's own top is from the screen's: a tap that the page writes down tells it
+        js("window.T=null;addEventListener('pointerdown',e=>window.T=[e.clientX,e.clientY],{capture:true});return 1");print('  probe',run(IDB,'ui','tap','--udid',D,'200','400')[-200:]);time.sleep(1);t=js('return window.T');print('  page point of screen 200,400:',t);off=400-t[1] if isinstance(t,list) else 62
+        scene(tag+'-plain',off);js('document.activeElement.blur();return 1');time.sleep(1.5)
+        js("const b=document.createElement('button');b.dataset.lesson='practice';document.body.append(b);b.click();return 1");time.sleep(10)
+        scene(tag+'-lesson',off)
+        js(f"setTimeout(()=>location.href='{U}/',50)");time.sleep(3)
 finally:
-    if sid:
-        try:rq('DELETE',f'/session/{sid}')
-        except Exception as e:print(e)
-    drv.terminate();board.terminate()
+    for b in B:b.terminate()

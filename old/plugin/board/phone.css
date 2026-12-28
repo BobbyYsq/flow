@@ -1,0 +1,4 @@
+/* connecting a phone (one of the files index.html links in this order: a later one wins) */
+/* a code his phone scans (remote.js): black on white in the dark look too, or cameras do not read it */
+.qr{width:min(260px,70vw);margin:8px auto;border-radius:12px;overflow:hidden;background:#fff}.qr svg{display:block;width:100%;height:auto}
+.explain a{color:var(--blue)}

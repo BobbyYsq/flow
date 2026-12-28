@@ -9,10 +9,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo safaridriver --enable
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcrun simctl list runtimes | grep -i ios
-          python3 .github/workflows/iphone.py
+          (brew tap facebook/fb && brew install idb-companion) 2>&1 | tail -3
+          python3 -m venv ../v && ../v/bin/pip -q install fb-idb 2>&1 | tail -2
+      - run: python3 -u .github/workflows/iphone.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: shots, path: shots}

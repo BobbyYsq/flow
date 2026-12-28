@@ -1,6 +1,7 @@
-/* a lesson walks him along the real buttons (lessons.js says which): one veil with one hole, one bubble, from its first moment to its last.
+/* a lesson walks him along the real buttons (lessons.js says which): one ring, one bubble, from its first moment to its last;
+   the page round it looks as it always does, and a veil nobody sees keeps his taps to what is ringed.
    Four phases: walk (the button nearest to where it goes that can be seen now is lit, wherever he starts from and whatever he opens
-   meanwhile), teach (what is there, one thing at a time), self (back at the start, no veil: he goes alone, and only after IDLE without a tap is the
+   meanwhile), teach (what is there, one thing at a time), self (back at the start, no veil, one line at the edge: he goes alone, and only after IDLE without a tap is the
    way lit), done. It listens to his taps on the real buttons and never taps for him. Which phase and which thing is kept in this tab, so it
    goes on when another page loads. What it cannot find for LOST ends it: a veil never stays over a page it does not fit. */
 import {api, draft, openPage, S, WIDE} from "./core.js";
@@ -24,8 +25,8 @@ const to=(p,i=0)=>{P=p;I=i;missing=0;scrolled="";sent=null;keep()};
 const upper=()=>document.querySelector(".alert-bg.show .alert")||(SH.stack.length?SH.stack[SH.stack.length-1].el:null);
 const find=sel=>{const u=upper();return [...document.querySelectorAll(sel)].find(e=>(!u||u.contains(e))&&!root.contains(e)&&e.getClientRects().length)};
 /* the furthest button of the way that he can see; under a page that is not on the way: how that page is closed */
-function way(){for(let i=L.route.length-1;i>=0;i--){const el=find(L.route[i][0]);if(el)return {el,key:"w"+i,say:L.route[i][1]()}}
-  return shut()}
+const step=()=>{for(let i=L.route.length-1;i>=0;i--){const el=find(L.route[i][0]);if(el)return {el,key:"w"+i,say:L.route[i][1]()}}};
+const way=()=>step()||shut();
 /* a small window is no page: a tap anywhere beside it closes it, so it is closed for him */
 function shut(){if(upper()&&SH.root?.classList.contains("small")&&!document.querySelector(".alert-bg.show")){if(now()-own>1000){own=now();closeSheet()}return null}
   const el=upper()&&find("[data-a='0'],[data-close]");return el?{el,key:"shut",say:tr("先把这一页关掉")}:null}
@@ -48,26 +49,32 @@ function next(){if(I+1<L.teach.length)return to("teach",I+1);
   own=now();to("self");closeSheet().then(()=>{own=now();if(L&&S.pid)setTab(WIDE.matches?"overview":"chat")})}
 
 /* ---------- how it is drawn: only clip-path, translate and opacity move; the bubble's height with them ---------- */
-const view=()=>({w:document.documentElement.clientWidth,h:Math.round(window.visualViewport?.height||innerHeight)});
+/* what he sees of the page: an iPhone's keyboard takes its lower part and may push the rest up (top) */
+const view=()=>{const v=window.visualViewport,top=Math.round(v?.offsetTop||0),h=Math.round(v?.height||innerHeight);return {w:document.documentElement.clientWidth,h,top,end:top+h}};
 /* always the same number of points, so one hole becomes the next: a round corner is five of them */
 const ARC=[0,1,2,3,4].map(i=>i*Math.PI/8);
 function round(b,g){const r=Math.min(12+g,(b.r-b.l)/2+g,(b.b-b.t)/2+g),l=b.l-g,t=b.t-g,x=b.r+g,y=b.b+g,p=(cx,cy,a)=>`${(cx+r*Math.cos(a)).toFixed(1)}px ${(cy+r*Math.sin(a)).toFixed(1)}px`,Q=Math.PI/2;
   const a=[...ARC.map(a=>p(x-r,y-r,a)),...ARC.map(a=>p(l+r,y-r,a+Q)),...ARC.map(a=>p(l+r,t+r,a+2*Q)),...ARC.map(a=>p(x-r,t+r,a+3*Q))];return [...a,a[0]].join(",")}
-const holed=b=>`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${round(b,0)},0 0)`,ringed=b=>`polygon(evenodd,${round(b,3)},${round(b,0)})`;
+const holed=b=>`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${round(b,0)},0 0)`,ringed=b=>`polygon(evenodd,${round(b,4)},${round(b,0)})`;
 function glide(el,prop,goal,ms=GLIDE){const from=getComputedStyle(el)[prop];el._go?.cancel();el.style[prop]=goal;if(still()||from==="none"||!from)return;
   const a=el._go=el.animate([{[prop]:from},{[prop]:goal}],{duration:ms,easing:curve("--settle")});return a}
 /* the thing's place, cut to what can be seen of it; null: out of sight in what it scrolls in, which is moved first */
 function boxOf(el){const r=el.getBoundingClientRect(),v=view();let s=el.parentElement;while(s&&!(s.scrollHeight>s.clientHeight+1&&/auto|scroll/.test(getComputedStyle(s).overflowY)))s=s.parentElement;
-  const q=s?s.getBoundingClientRect():{top:0,bottom:v.h},top=Math.max(q.top,0),bottom=Math.min(q.bottom,v.h),shown=Math.min(r.bottom,bottom)-Math.max(r.top,top);
-  return {raw:r,hid:s&&shown<Math.min(r.height,(bottom-top)*.5)-2?s:null,l:Math.max(r.left-PAD,3),t:Math.max(r.top-PAD,3),r:Math.min(r.right+PAD,v.w-3),b:Math.min(r.bottom+PAD,v.h-3,bottom+PAD)}}
+  const q=s?s.getBoundingClientRect():{top:v.top,bottom:v.end},top=Math.max(q.top,v.top),bottom=Math.min(q.bottom,v.end),shown=Math.min(r.bottom,bottom)-Math.max(r.top,top);
+  return {raw:r,hid:s&&shown<Math.min(r.height,(bottom-top)*.5)-2?s:null,l:Math.max(r.left-PAD,3),t:Math.max(r.top-PAD,v.top+3),r:Math.min(r.right+PAD,v.w-3),b:Math.min(r.bottom+PAD,v.end-3,bottom+PAD)}}
 const near=(a,b,n=.6)=>a&&b&&["l","t","r","b"].every(k=>Math.abs(a[k]-b[k])<n);
-function place(b){const v=view(),w=tip.offsetWidth,h=tip._h;let x,y;
-  if(!b){x=(v.w-w)/2;y=Math.round(v.h*.42-h/2)}
-  else{x=Math.max(GAP,Math.min(v.w-w-GAP,(b.l+b.r)/2-w/2));const under=v.h-b.b,over=b.t;
-    y=under>=h+2*GAP||under>=over&&under>=h+GAP?b.b+GAP:over>=h+GAP?b.t-h-GAP:v.h-h-2*GAP}
-  glide(tip,"translate",`${Math.round(x)}px ${Math.round(y)}px`)}
-function write(w){const id=w.key+w.say;if(said===id)return;const first=!said;said=id;const h0=tip.offsetHeight,done=P==="done",more=L.teach.slice(I+1).some(t=>!t.when||t.when());
-  tip.innerHTML=`<div class="lin"><div class="lh"><span>${title()}</span><button class="lx" data-lx aria-label="${tr("退出这一课")}">✕</button></div>`+
+/* where the bubble stands while nothing is lit: under the top bar of the page he is on; above the bottom one when the button he looks for is there */
+function edge(){const v=view(),h=tip._h,small=SH.root?.classList.contains("small"),box=el=>el?.getClientRects().length?el.getBoundingClientRect():null;
+  const bar=box((!small&&SH.stack.length?SH.stack[SH.stack.length-1].el:document).querySelector(".nav")),high=Math.max(bar?.bottom||0,v.top)+8;
+  const low=Math.min(v.end,...[".composer",".tabbar"].map(s=>box(document.querySelector(s))?.top??v.end))-h-8,at=P==="self"&&box(step()?.el);
+  return Math.round(at&&at.top<high+h+4&&at.bottom>high-4?low:high)}
+function place(b,ms){const v=view(),w=tip.offsetWidth,h=tip._h;let x,y;
+  if(!b){x=(v.w-w)/2;y=edge()}
+  else{x=Math.max(GAP,Math.min(v.w-w-GAP,(b.l+b.r)/2-w/2));const under=v.end-b.b,over=b.t-v.top;
+    y=under>=h+2*GAP||under>=over&&under>=h+GAP?b.b+GAP:over>=h+GAP?b.t-h-GAP:v.end-h-2*GAP}
+  glide(tip,"translate",`${Math.round(x)}px ${Math.round(y)}px`,ms)}
+function write(w){const id=w.key+w.say;if(said===id)return;const first=!said;said=id;const h0=tip.offsetHeight,done=P==="done",line=w.key==="self",out=`<button class="lx" data-lx aria-label="${tr("退出这一课")}">✕</button>`,more=L.teach.slice(I+1).some(t=>!t.when||t.when());
+  tip.classList.toggle("line",line);tip.innerHTML=line?`<div class="lin"><div class="lt">${w.say}</div>${out}</div>`:`<div class="lin"><div class="lh"><span>${title()}</span>${out}</div>`+
     (done?`<div class="ldone"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="1"/><path d="M13 23l6.5 6.5L32 16" pathLength="1"/></svg><b>${w.say}</b></div>`:`<div class="lt">${w.say}</div>`)+
     (done?`<div class="lb"><button data-lx>${tr("好")}</button></div>`:w.look?`<div class="lb"><button data-ln>${more?tr("下一步"):L.bye?tr("学会了"):tr("我自己走一次")}</button></div>`:"")+`</div>`;
   tip._h=tip.firstChild.offsetHeight;if(still()||first)return void(tip.style.height=tip._h+"px");
@@ -76,9 +83,12 @@ function show(on){if(veil._on===on)return;veil._on=on;for(const e of [veil,ring]
 function frame(){loop=requestAnimationFrame(frame);if(document.hidden)return;const w=want();
   if(!w){cover.hidden=!lit;if(!missing)missing=now();else if(now()-missing>LOST){const at=`${L.id} ${P} ${I}`;quit();toast(tr("这一课和页面对不上，先到这里"));setTimeout(()=>{throw new Error("a lesson lost its way: "+at)})}return}
   missing=0;
-  if(w.free){show(false);cover.hidden=true;lit=null;const v=view(),k=w.key+v.w+v.h;if(last?.key!==k){last={key:k};write(w);place(null);tip.classList.add("on")}return}
+  if(w.free){show(false);cover.hidden=true;lit=null;const k=w.key+view().w;if(last?.key!==k){last={key:k};write(w);last.y=edge();place(null);tip.classList.add("on");return}
+    const y=edge();calm=last.now===y?calm+1:0;last.now=y;if(calm===2&&last.y!==y){last.y=y;place(null)}return}  /* another page came, or the keyboard: it goes along once that stands still */
   const b=boxOf(w.el);calm=last?.key===w.key&&near(last.b,b)?calm+1:0;last={key:w.key,b};
   cover.hidden=!w.wait&&(!w.look||w.open)&&lit?.key===w.key&&now()>moving;  /* on its way, or only to be read: what shows through the hole takes no tap */
+  /* what is lit already moves (the keyboard comes, a line is added): the ring stays on it */
+  if(lit?.el===w.el&&said===w.key+w.say&&!b.hid&&now()>lit.t+GLIDE){if(!near(lit.b,b)){lit.b=b;for(const [e,c] of [[veil,holed(b)],[ring,ringed(b)]]){e._go?.cancel();e.style.clipPath=c}place(b,200)}return}
   /* its place is reached before it is lit: a busy browser begins late and rests on the way. Up to three times: the page drawn anew stops a scroll */
   if(sent){if(sent.on.isConnected&&Math.abs(sent.on.scrollTop-sent.to)>1.5&&now()-sent.t<2000)return;sent=null;calm=0;return}
   if(calm<(lit?.key!==w.key?2:said!==w.key+w.say?12:2))return;  /* what moves is waited for: a page sliding in, a list being scrolled; longer when the same thing has another button now: it may only be there until what he just tapped is done */
@@ -86,7 +96,7 @@ function frame(){loop=requestAnimationFrame(frame);if(document.hidden)return;con
     sent={on:s,to:Math.max(0,Math.min(s.scrollTop+d-Math.max(16,Math.min((h-b.raw.height)/2,h*.3)),s.scrollHeight-h)),t:now()};s.scrollTo({top:sent.to,behavior:still()?"auto":"smooth"});return}
   if(lit?.key===w.key&&near(lit.b,b,1)&&said===w.key+w.say)return;
   if(!lit){const wide={l:b.l-60,t:b.t-60,r:b.r+60,b:b.b+60};for(const e of [veil,ring])e._go?.cancel();veil.style.clipPath=holed(wide);ring.style.clipPath=ringed(wide)}
-  lit={key:w.key,b};moving=now()+GLIDE*.6;show(true);write(w);
+  lit={key:w.key,b,el:w.el,t:now()};moving=now()+GLIDE*.6;show(true);write(w);
   glide(veil,"clipPath",holed(b));glide(ring,"clipPath",ringed(b));place(b);tip.classList.add("on")}
 
 /* ---------- his taps ---------- */
@@ -99,7 +109,7 @@ function tapping(e){if(!L)return;const el=e.target;
     if(lit)ring.animate([{opacity:1},{opacity:.25},{opacity:1}],{duration:420});return}
   if(tip.contains(el))return;
   tapped=now();const t=P==="teach"&&L.teach[I],w=P==="self"?null:want();
-  if(w?.el?.contains(el)){if(!still())w.el.animate([{scale:1},{scale:.95},{scale:1}],{duration:320,easing:curve("--spring")});if(t?.tap)next()}}
+  if(w?.el?.contains(el)){if(!still()&&!el.closest("textarea,input"))w.el.animate([{scale:1},{scale:.95},{scale:1}],{duration:320,easing:curve("--spring")});if(t?.tap)next()}}
 /* going back is his way out, except where he walks alone, and what a tap of his or the lesson itself closed */
 const back=()=>{if(L&&P!=="self"&&P!=="done"&&now()-Math.max(tapped,own)>1000)quit()};
 const key=e=>{if(L&&e.key==="Escape")quit()};
