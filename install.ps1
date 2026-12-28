@@ -134,6 +134,10 @@ function Install-Flow {
     if (Select-String -Path $log -Pattern '^claude plugin install failed' -Quiet) {
       Say "! 看板装好了，但没能接进 Claude Code：在它里面还用不了 flow。运行 claude update 更新它，再运行一次同一行安装命令。原因写在 $log" "! The board is set up, but flow could not be added to Claude Code, so it does not work there yet. Run: claude update. Then run this same install line again. The reason is in $log"
     }
+    # what prints a page as a PDF (plugin/scripts/printer.py): Edge is nearly always there. flow works without it, so nothing here stops the install
+    Say '→ 准备存 PDF 要用的东西（电脑里有 Edge 或 Chrome 就用它，没有才下载一个小的）' '→ Getting what PDFs need (Edge or Chrome if you have it, else a small download)'
+    & $python (Join-Path $flow 'plugin\scripts\printer.py')
+    if ($LASTEXITCODE) { Say '! 存 PDF 要用的东西没装成。不影响用 flow，它过后会自己再试。' '! What PDFs need could not be put in. flow works without it and will try again by itself.' } else { Say '✓ 能存 PDF 了' '✓ PDFs can be made' }
     & $python (Join-Path $flow 'plugin\install.py') open
     if ($LASTEXITCODE) { throw (&{ if ($zh) { '看板没有打开' } else { 'the board did not open' } }) }
     Say '✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。' '✓ Done. flow is open in your browser; from now on click the flow icon on your desktop.'

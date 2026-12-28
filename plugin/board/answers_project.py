@@ -2,6 +2,7 @@
 adding and taking off a project, its web product, its backup (module answers-project). Each answer is one function, (h, pid, q) for what the
 page reads and (h, pid, body) for what he does: h is the open request (server.Handler), h.send and h.send_file answer it.
 LOOK, DO and TAKE (h, pid, name, bytes: a file he sends) at the end say which address each one is; the page calls them by it (plugin/board/*.js)."""
+import threading
 from pathlib import Path
 
 import backup  # (server.py put plugin/scripts on the path)
@@ -14,6 +15,7 @@ import projectlist
 import taskwork
 import language
 import newproject
+import printer
 import remote
 from boarddata import doc as doc_text, doc_file, home_data, langs, KINDS, project_files
 from flowhome import PORT
@@ -165,10 +167,16 @@ def remove(h, pid, body):
 
 
 def pdf(h, pid, name, page):
-    """A page he keeps as a PDF: the page as the viewer made it, printed here by Chrome or Edge."""
-    made = docmake.pdf_of(page)
-    if made is None:
-        return h.send(200, refusal("这台电脑上没有 Chrome 或 Edge。装上 Chrome，就能存成 PDF。"))
+    """A page he keeps as a PDF: the page as the viewer made it, printed here by a browser (module pdf-browser). None
+    here yet, a computer that got this version by an update a moment ago: it is fetched now, and he is told how far it is."""
+    exe = printer.browser()
+    if not exe:
+        if printer.coming() is None:
+            threading.Thread(target=printer.fetch, daemon=True).start()
+        return h.send(200, refusal("正在准备存 PDF 要用的东西，不用你装（{n}%）。过一会儿再点一次；一直停在 0 就是没连上网。", n=printer.coming() or 0))
+    if lacks := printer.lacks():
+        return h.send(200, refusal("这台 Linux 还缺几样系统零件，存不了 PDF。把这句话发给 AI，让它帮你装：{names}", names=" ".join(lacks)))
+    made = docmake.pdf_of(page, exe)
     return h.send(200, made, "application/pdf") if made else h.send(200, refusal("没印成 PDF，再试一次。"))
 
 

@@ -70,7 +70,7 @@ def _text(name):
 
 
 def _kept(d, chat):
-    """What this chat read. Kept as a list by flow before 3.31.0-beta.9: read, but not known which text."""
+    """What this chat read. Kept as a list by flow before 3.51.0: read, but not known which text."""
     mine = d.get(chat) or {}
     return mine if isinstance(mine, dict) else dict.fromkeys(mine, "old")
 

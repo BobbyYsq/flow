@@ -1,16 +1,21 @@
 """From an earlier flow to this one, and back when this one does not start; what he set in the earlier one is read by this one, and what was
 going on there goes on (2026-12-27, his aunt was in the middle of a project): a task half built, a plan waiting for a yes, an open chat, a task accepted
 (run by install.yml): from_before_walk.py pack | walk <the folder served> <the folder with this version's package>
-[which one before; without it: the one everyone gets now, asked where flow is published]"""
+[which one before; without it: the one everyone gets now, asked where flow is published]
+A version from before the new numbers (plugin/versions/old.json) is named by its old one, as it calls itself on the computers that have it."""
 import hashlib
+import io
 import json
 import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
+OLD = json.loads((Path(__file__).resolve().parents[2] / "plugin" / "versions" / "old.json").read_text(encoding="utf-8"))  # its old number: its new one
 PACK, WHOLE = Path(sys.argv[2]), Path(sys.argv[3])
 if len(sys.argv) > 4:
     BEFORE = sys.argv[4]
@@ -19,8 +24,21 @@ else:
         BEFORE = r.read().decode().split()[0]
 KEEPS = not BEFORE.startswith("3.26.0-beta.")  # that one had no keeper yet
 if sys.argv[1] == "pack":
-    with urllib.request.urlopen(f"https://github.com/BobbyYsq/flow/releases/download/v{BEFORE}/flow.zip", timeout=120) as r:
-        data = r.read()
+    def published(v):
+        with urllib.request.urlopen(f"https://github.com/BobbyYsq/flow/releases/download/v{v}/flow.zip", timeout=120) as r:
+            return r.read()
+    try:
+        data = published(BEFORE)
+    except urllib.error.HTTPError as e:
+        if e.code != 404 or BEFORE not in OLD:
+            raise
+        out = io.BytesIO()  # named anew since: put back as it was when those computers got it
+        with zipfile.ZipFile(io.BytesIO(published(OLD[BEFORE]))) as new, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as was:
+            for i in new.infolist():
+                d = new.read(i)
+                was.writestr(i, json.dumps({**json.loads(d), "version": BEFORE}).encode() if i.filename == "flow/plugin/.claude-plugin/plugin.json" else d)
+        data = out.getvalue()
+        print(f"{BEFORE}: published as {OLD[BEFORE]} now")
     (PACK / "flow.zip").write_bytes(data)
     (PACK / "latest").write_text(f"{BEFORE}\n{hashlib.sha256(data).hexdigest()}\n")
     sys.exit(0)
@@ -68,6 +86,14 @@ def hook(read):
     return r.stdout + r.stderr
 
 
+def since():
+    """Every version published after the one before, by its new number, the newest first."""
+    def order(v):
+        return [int(x) for x in v.split(".")]
+    here = [f.stem for f in (HOME / "plugin" / "versions").glob("*.md")]
+    return sorted((v for v in here if order(v) > order(OLD.get(BEFORE, BEFORE))), key=order, reverse=True)
+
+
 def work():
     """The tasks as the board shows them, and their files."""
     p = json.loads(tell.ask("/api/project?p=" + json.loads(tell.ask("/api/home"))["projects"][0]["id"]))
@@ -108,7 +134,9 @@ try:
         # where a real browser has the board open (Windows opens one), the page came up by itself there and is already noted as seen: then what it said is asked as before that
         seen = json.loads(flows("import json,update;s=update.state();print(json.dumps((s.get('seen') or {}).get('at')==s['done']['at']))"))
         news, new = json.loads(flows("import json,update,versionnotes;update.state(seen={});print(json.dumps([versionnotes.news(),versionnotes.about('English')['new']]))"))
-        ok("he is told what is new, of every version since" + (" (a browser here showed it already)" if seen else ""), (seen or after[2]["news"] == "page") and news == "page" and new and BEFORE not in new, (after[2]["news"], news, new))
+        ok("he is told what is new, of every version since" + (" (a browser here showed it already)" if seen else ""), (seen or after[2]["news"] == "page") and news == "page" and new == since(), (after[2]["news"], news, new))
+        names = json.loads(tell.ask("/api/update"))["names"]
+        ok("it is called by the new numbers, a test version as one", names["version"] == {"kind": "beta", "shown": "99.1.1-beta"}, names)
         new_rules = (HOME / "plugin" / "RULES.md").read_bytes() != rules
         ok("the open chat " + ("is told to read the new rules before it goes on" if new_rules else "goes on, the rules are the same"), ("RULES.md" in chat) == new_rules and "half" in chat, chat)
 finally:

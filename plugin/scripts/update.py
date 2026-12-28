@@ -3,14 +3,21 @@ to be put in (the keeper does that: keeper.py). Module update. It holds which ve
 last update went (~/.flow3/update.json).
 
 It reads `latest` where flow is published:
-  <version>                                 for everyone; the one-line install and flow up to 3.27.0-beta.1 read these two
+  <version>                                 for everyone; the one-line install and flow up to 3.35.1 read these two
   <its package's fingerprint>
   next <version> <fingerprint> <percent>    only for this many of 100 computers as yet: each draws its own number
   test <version> <fingerprint>              only for computers whose owner is willing to try test versions (testers())
+  official <version> [<version> ...]        the official ones there have been; any other published one is a test version
   back <version> [settings]                 taken back: who has it returns to the version for everyone (settings: and to
                                             the settings saved before it was put in)
-A version x.y.z-beta.n.dev.m is a development one, on its way to beta.n: put on one computer from a package there
-(tools/release.py dev), newer than the public one before and older than beta.n itself. It is in no `latest` anybody else reads.
+The first two lines are always x.y.z and the fingerprint, nothing more: a flow that cannot read them never updates again and
+says it is up to date. What else there is to say goes on a line of its own.
+
+A version is x.y.z, and one x.y.z is one program. Whether it is a development, a test or an official one is not in it but
+in how it got here (kind()): the same program goes from one to the next. A development one is put on one computer from a
+package there (tools/release.py dev); published under the same number, the public one takes its place. Up to 2026-12-27 it
+was part of the number (3.31.0-beta.10, 3.31.0-beta.11.dev.4): what is still called so, on a computer or in what an older
+flow wrote down, now_called() names anew.
 Never to an older version but when the one here is named in a `back` line, and never over a flow put in from a folder of
 someone changing flow (that folder is newer than any release).
 """
@@ -46,9 +53,34 @@ def state(**change):
 
 def order(version):
     """A version as something to compare: 3.24.0-beta.2 comes before 3.24.0-beta.3.dev.1, that before 3.24.0-beta.3,
-    that before 3.24.0. None: not a version."""
+    that before 3.24.0 (all from before 2026-12-27: now it is x.y.z alone). None: not a version."""
     m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+)(?:\.dev\.(\d+))?)?", version or "")
     return (int(m[1]), int(m[2]), int(m[3]), m[4] is None, int(m[4] or 0), m[5] is None, int(m[5] or 0)) if m else None
+
+
+def now_called(version):
+    """What a version from before 2026-12-27 is called now (plugin/versions/old.json); one that was never published: the
+    published one before it. Any other: itself."""
+    if "-" not in (version or "") or not order(version):
+        return version
+    names = store.load(PLUGIN / "versions" / "old.json", {}, lost_ok=True)
+    before = [v for v in names if order(v) <= order(version)]
+    return names[max(before, key=order)] if before else version
+
+
+def kind(version, public=False):
+    """"dev", "beta" or "official"; one nothing is known of: beta. public: as published, also where the one here of the same
+    number is a development one."""
+    s = state()
+    if not public and version and version == s.get("dev_version"):
+        return "dev"
+    return "official" if version in s.get("official", []) else "beta"
+
+
+def named(version, public=False):
+    """What kind it is, and the number as he reads it: 3.53.0-dev, 3.53.0-beta, 3.53.0. The one place it is put together."""
+    k = kind(version, public)
+    return {"kind": k, "shown": version if not version or "-" in version or k == "official" else f"{version}-{k}"}
 
 
 def installed():
@@ -69,10 +101,10 @@ def get(url, size):
 
 def read(text):
     """What `latest` says: (the version for everyone, its fingerprint), the next one or None, {taken back: with settings?},
-    the test version or None.
+    the test version or None, the official ones.
     A line this version does not know is passed over."""
     words = text.split()
-    first, nxt, back, test = (words[0], words[1]), None, {}, None
+    first, nxt, back, test, official = (words[0], words[1]), None, {}, None, []
     if not order(first[0]):
         raise ValueError("not a version")
     for w in (line.split() for line in text.splitlines()[2:]):
@@ -82,14 +114,19 @@ def read(text):
             test = (w[1], w[2])
         elif w[:1] == ["back"] and len(w) in (2, 3):
             back[w[1]] = w[2:] == ["settings"]
-    return first, None if nxt and nxt[0] in back else nxt, back, None if test and test[0] in back else test
+        elif w[:1] == ["official"]:
+            official = [v for v in w[1:] if order(v)]
+    return first, None if nxt and nxt[0] in back else nxt, back, None if test and test[0] in back else test, official
 
 
 def testers():
-    """Whether this computer gets test versions: his switch. Settled the first time it is asked: on where a test version
-    is what runs here (he was trying them before there was a switch), off otherwise; from then on only he changes it."""
+    """Whether this computer gets test versions: his switch. Settled the first time it is asked and known which versions are
+    official (choose): on where a test version is what runs here, off otherwise; from then on only he changes it."""
     s = state()
-    return s["testers"] if "testers" in s else state(testers="-" in installed())["testers"]
+    if "testers" in s:
+        return s["testers"]
+    on = kind(installed()) != "official"
+    return state(testers=on)["testers"] if "official" in s else on
 
 
 def drawn(version):
@@ -101,7 +138,9 @@ def drawn(version):
 def choose(text, pressed=False):
     """Which version this computer should have: {version, mark, go: put it in, back: the one here was taken back,
     settings: with the settings from before it}. pressed: he asked himself, so he may have the next one early."""
-    first, nxt, back, test = read(text)
+    first, nxt, back, test, official = read(text)
+    if state().get("official") != official:
+        state(official=official)
     here, ahead = installed(), lambda v: test and testers() and order(test[0]) > order(v)
     if here in back:
         first = test if ahead(first[0]) else first
@@ -117,29 +156,33 @@ def choose(text, pressed=False):
 
 def check(pressed=False, again=False):
     """Ask what is published now: what choose() says and where its package is (url), or None when no place answers.
-    again: the one here is wanted once more, and a development one is only where it came from."""
-    dev = os.environ.get("FLOW_DEV") or (state().get("dev") if again and ".dev." in installed() else "")
+    again: the one here is wanted once more, and a development one is only where it came from (dev: it is from there)."""
+    dev = os.environ.get("FLOW_DEV") or (state().get("dev") if again and kind(installed()) == "dev" else "") or ""
     for place in (dev or os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
         latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
         try:
             found = choose(get(latest, 4000).decode(), pressed)
         except (OSError, ValueError, IndexError):
             continue
-        state(latest=found["version"], back=installed() if found["back"] and found["go"] else "", with_settings=found["settings"], checked=time.time())
-        return {**found, "url": package.format(v=found["version"])}
+        state(latest="" if dev else found["version"], back=installed() if found["back"] and found["go"] else "", with_settings=found["settings"], checked=time.time())
+        return {**found, "url": package.format(v=found["version"]), "dev": bool(dev)}
     return None
 
 
 def newer(version):
-    return bool(order(version) and order(installed()) and order(version) > order(installed()))
+    """Than the one here; the public one of the same number is, too, where a development one is here."""
+    here = installed()
+    return bool(order(version) and order(here) and (order(version) > order(here) or version == here and kind(here) == "dev"))
 
 
 def about():
     """What his settings show."""
     s, here = state(), installed()
     back = bool(here and s.get("back") == here)  # the one here was taken back: latest is then the one to return to
-    return {"version": here, "latest": s["latest"] if back or newer(s.get("latest")) else "", "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
-            "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": s.get("done"), "failed": s.get("failed") or "", "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
+    latest, failed, done = s["latest"] if back or newer(s.get("latest")) else "", s.get("failed") or "", s.get("done")
+    names = {"version": named(here), "latest": named(latest, public=True), "failed": named(failed), "done": named((done or {}).get("version") or "")}
+    return {"version": here, "latest": latest, "names": names, "back": back, "settings": back and bool(s.get("with_settings")) and settings_kept(here), "checked": s.get("checked"),
+            "auto": s.get("auto", True), "testers": testers(), "hours": EVERY // 3600, "folder": bool(s.get("folder")), "done": done, "failed": failed, "held": flowhome.tilde(flowhome.OLD) if s.get("held") and os.path.lexists(flowhome.OLD) else "",
             "kept": [flowhome.tilde(p) for p in sorted(flowhome.HOME.glob(flowhome.NOT_BACK.name))],
             "busy": flowhome.waiting() in NOTES or time.time() - (s.get("began") or 0) < 900}
 

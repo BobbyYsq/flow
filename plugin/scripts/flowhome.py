@@ -21,7 +21,7 @@ BEFORE = HOME / "before"  # his things (HIS) as they were before the version tha
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
 # every folder of flow's own program directly in HOME (python: only Windows' install makes it); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", *(["python"] if os.name == "nt" else []), ".claude-plugin")
+PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", *(["python"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser
 BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 

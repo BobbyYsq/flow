@@ -11,7 +11,7 @@ import {phoneNow} from "./remote.js";
 import {named} from "./update.js";
 
 /* how each line stands: [words, true when it asks something of him]; what is not known yet is not said */
-const version=()=>{const u=S.home?.update;return !u?.version?[""]:u.latest?[u.back?tr("要换回"):tr("有新版"),true]:[named(u.version)]};
+const version=()=>{const u=S.home?.update;return !u?.version?[""]:u.latest?[u.back?tr("要换回"):tr("有新版"),true]:[named(u.names.version)]};
 /* the AIs he can use, or that one he counts on is signed out */
 const ais=d=>d.logins.some(lost)?[tr("要登录"),true]:[d.logins.filter(a=>a.state==="in"||a.answered).map(a=>a.name).join(tr("、"))||(d.keyed.some(a=>a.id)?tr("用密钥"):tr("还没有"))];
 export function openSettings(){

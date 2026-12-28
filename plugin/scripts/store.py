@@ -56,7 +56,7 @@ def _parse(path, default):
     try:
         text = raw.decode("utf-8-sig")
     except ValueError:
-        text = raw.decode(locale.getpreferredencoding(False))  # kept by flow 3.27.0-beta.1 or older on Windows
+        text = raw.decode(locale.getpreferredencoding(False))  # kept by flow 3.35.1 or older on Windows
     value = json.loads(text)
     if default is not None and not isinstance(value, type(default)):
         raise ValueError("it holds another kind of thing")
