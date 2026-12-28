@@ -50,10 +50,11 @@ def scene(name,off):
     for g in (G if isinstance(G,list) else [])[:45]:print('   ',g[0],json.dumps(g[1]))
 B=[];U={}
 def ready(what):
-    for _ in range(60):
-        if js(what) is True:return True
+    end=time.time()+60
+    while time.time()<end:
+        if js(what,8) is True:return True
         time.sleep(.5)
-    print('never ready',what)
+    shot(f'never-{int(end)}');sys.exit('never ready '+what)
 def presses(name,times):
     js("document.querySelector('#say').focus();return 1");time.sleep(3);js('document.activeElement.blur();return 1');time.sleep(2.5)  # one to warm up, not filmed
     film=subprocess.Popen(['xcrun','simctl','io',D,'recordVideo','--codec=h264','--force',str(S/(name+'.mp4'))],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(3)
@@ -72,7 +73,12 @@ try:
             if (F/'token').is_file():break
             time.sleep(1)
         U[tag]=(f'http://127.0.0.1:{port}',(F/'token').read_text().strip())
-    time.sleep(3);run('xcrun','simctl','openurl',D,f'{U["old"][0]}/?token={U["old"][1]}');time.sleep(25);js('return 1',90)
+    time.sleep(3)
+    for go in range(5):  # Safari does not always open the first address after a start
+        run('xcrun','simctl','openurl',D,f'{U["old"][0]}/?token={U["old"][1]}');time.sleep(15)
+        if js('return 1',25)==1:print('page answers, try',go+1,flush=True);break
+        shot(f'no-page-{go}');print('page does not answer, try',go+1,flush=True);run('xcrun','simctl','terminate',D,'com.apple.mobilesafari');time.sleep(5)
+    else:sys.exit('the page never answered')
     js(f"setTimeout(()=>location.href='{U['new'][0]}/?token={U['new'][1]}',50);return 1");time.sleep(8)
     for k in (1,2,3):
         for tag in ('old','new') if k%2 else ('new','old'):
