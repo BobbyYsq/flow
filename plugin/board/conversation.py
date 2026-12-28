@@ -129,6 +129,19 @@ def held(pid, rows=None):
     return now if now in HELD else None
 
 
+def left(pid, rows):
+    """What still runs behind a chat that has answered, for the page: {what (the oldest, "" when it has no name), n (how many), took (seconds)};
+    None when it is not so."""
+    if held(pid, rows) != "background":
+        return None
+    _, tool, sid = background_chat(session(pid))
+    try:
+        on = tool.left(sid, (tool.row(rows.get(tool.name), sid) or {}).get("started") or 0)
+    except OSError:  # its record cannot be read now: he is told without the name
+        on = []
+    return {"what": on[0]["what"], "n": len(on), "took": max(0, time.time() - on[0]["since"])} if on else {"what": "", "n": 0, "took": 0}
+
+
 def chat_cmd(ai, sess, text, name, files=(), model="", effort=""):
     """A chat turn from the AI's entry in ais.json: resume its chat if it has one, else start one. files: his
     attachments; an AI that takes pictures with its own option (the entry's image_arg, at {images}) gets them that way

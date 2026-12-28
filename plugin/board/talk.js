@@ -23,6 +23,9 @@ export const TURNS=[];
 const COPY_ICON='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 /* how long it has been at it, so a long wait does not look like a standstill */
 export const took=()=>{const s=Math.max(0,Math.round((Date.now()-(S.began||Date.now()))/1000));return s<60?tr("已经 {n} 秒",{n:s}):tr("已经 {n} 分钟",{n:Math.floor(s/60)})};
+/* it has answered and work it started runs on: which, for how long, and that he need not wait (he twice took it for stopped, 2026-12-27) */
+const behind=()=>{const l=S.left;if(!l?.what)return tr("回答完了。后台还有事在跑，不用你等，跑完它会自己接着说。");const v={n:l.n,took:`<span id="took" style="white-space:nowrap">${took()}</span>`,t:esc(l.what)};
+  return l.n>1?tr("回答完了。后台还在跑：{t} 等 {n} 件（{took}）。不用你等，跑完它会自己接着说。",v):tr("回答完了。后台还在跑：{t}（{took}）。不用你等，跑完它会自己接着说。",v)};
 /* above the box, what waits for his word: a plan for his yes (he once took one for work already done, 2026-12-26; some steps done already: a plan written anew on the
    way), and what is built, for him to try. Its button says the word it waits for (goText in compose.js); while that is on its way, or the AI is at it, the button is gone.
    Two or more of a kind are one line, and a page with each (openAsks) */
@@ -65,7 +68,7 @@ export function chatView(){
      the background, it is done answering: what he sends goes in beside that */
   if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span><span class="what">${tr("{ai} 正在做，可以先离开",{ai})}</span><span id="took">${took()}</span></div>`;
   else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等你在终端里退出这个对话就交接；或点输入框下面的气泡圈，再点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
-  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或点输入框下面的气泡圈，再点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
+  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或点输入框下面的气泡圈，再点「交接」现在就交。"):behind()}</div>`;
   else if(S.open==="asks")h+=`<div class="msg note">${tr("它停下来等你点「允许」或选一个答案：在终端里运行 {cmd} 打开它来回答。",{cmd:W.attach||""})}</div>`;
   /* what he sent and could not go at once: kept by the board and handed over together as soon as it can; why it waits is the board's answer (conversation.waits) */
   const why={working:tr("排队中，这一轮做完就发"),open:tr("排队中，等终端里的它空出来就发"),background:tr("排队中，等它后台的事做完就发"),asks:tr("排队中，等你回答了它问的就发"),unknown:tr("排队中，读不到 Claude 的对话列表，读到了就发")}[W.waits]||tr("排队中，马上就发");

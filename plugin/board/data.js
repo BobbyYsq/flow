@@ -17,6 +17,7 @@ export async function loadHome(){if(await readHome()&&!S.home.settings.chosen&&!
 export async function loadProject(){await readProject();await loadChat(true)}
 /* the heartbeat: what is on screen read again. False: some of it did not come, so it is asked for again at the next beat */
 export async function refresh(){let all=!shows("home")||await readHome();if(S.pid)all=await readProject()&&all;render();if(S.pid)all=await loadChat()&&all;return all}
+const left=l=>l?l.n+l.what:"";  /* what still runs behind the chat, without how long: that counts by itself (page.js) */
 export async function loadChat(reset){
   if(!S.pid)return true;if(reset){S.chat=[];S.chatN=0}
   /* two reads can be on their way at once (the heartbeat, opening a chat): an answer counted from a place another one
@@ -25,5 +26,5 @@ export async function loadChat(reset){
   if(!r.reset&&since!==S.chatN)return true;
     if(r.reset)S.chat=r.entries;else if(r.entries.length)S.chat=S.chat.concat(r.entries);S.chatN=r.next;const had=pending.get();PAGE.settle();
     const wch=JSON.stringify(r.with)!==JSON.stringify(S.with)||JSON.stringify(r.queue||[])!==JSON.stringify(S.queue);S.with=r.with;S.queue=r.queue||[];
-    const changed=wch||r.reset||r.entries.length||S.running!==r.running||S.open!==r.open||S.handover!==r.handover||had!==null&&!pending.get();S.running=r.running;S.began=Date.now()-r.took*1000;S.open=r.open;S.handover=r.handover;
+    const changed=wch||r.reset||r.entries.length||S.running!==r.running||S.open!==r.open||S.handover!==r.handover||left(S.left)!==left(r.left)||had!==null&&!pending.get();S.running=r.running;S.began=Date.now()-(r.left||r).took*1000;S.left=r.left;S.open=r.open;S.handover=r.handover;
     if(S.view==="project"&&(reset||changed))render(reset);return true}

@@ -16,7 +16,8 @@ nothing is written over it; so a file that is damaged is never taken for an empt
 be made again or asked again (a list of models, a measure): then it counts as not there.
 
 A file that belongs to another program (Claude's settings, Codex's) is changed with theirs=<flow's folder>: nothing of
-flow's is put beside it, what it was is kept in that folder (the last five), and a damaged one is never replaced."""
+flow's is put beside it, what it was is kept in that folder (the last five), and a damaged one is never replaced. When
+that program lets others wait their turn, by a folder <name>.lock beside the file: queue=True, and flow waits its turn too."""
 import contextlib
 import json
 import locale
@@ -28,6 +29,7 @@ from pathlib import Path
 
 ORIGINALS = "-originals"  # the end of the name of a folder that keeps another program's file as it was
 WAIT = 30  # seconds for another program to finish with a file
+LEFT = 10  # seconds after which such a program takes a <name>.lock nobody renews for one left behind (measured 2026-12-28, Claude Code 2.1.358)
 
 
 class Broken(OSError):
@@ -140,6 +142,30 @@ def alone(at):
         os.close(fd)
 
 
+@contextlib.contextmanager
+def _turn(path):
+    """Its program's own turn at this file: a folder <name>.lock beside it, there while somebody writes."""
+    at, end = path.with_name(path.name + ".lock"), time.time() + WAIT
+    while True:
+        try:
+            at.mkdir()
+            break
+        except (FileExistsError, PermissionError) as e:
+            if isinstance(e, PermissionError) and os.name != "nt":  # Windows says this too while the folder is just being taken away
+                raise
+            with contextlib.suppress(OSError):
+                if time.time() - at.stat().st_mtime > LEFT:
+                    at.rmdir()
+            if time.time() > end:
+                raise TimeoutError(f"another program does not let go of {path}") from None
+            time.sleep(0.01)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            at.rmdir()
+
+
 def originals(name):
     """The folder that keeps another program's file of this name as it was."""
     return name.strip(".").replace(".", "-") + ORIGINALS
@@ -154,10 +180,10 @@ def _keep_theirs(path, folder):
     write(olds / f"{time.time_ns()}.json", path.read_text(encoding="utf-8"))
 
 
-def change(path, fn, default=None, lost_ok=False, theirs=None, indent=1):
+def change(path, fn, default=None, lost_ok=False, theirs=None, indent=1, queue=False):
     """Returns what the file holds afterwards. fn may be called again (another program wrote its file meanwhile)."""
     path = Path(path)
-    with alone((Path(theirs) if theirs else path.parent) / f"{path.name}.lock"):
+    with alone((Path(theirs) if theirs else path.parent) / f"{path.name}.lock"), _turn(path) if queue else contextlib.nullcontext():
         while True:
             seen = path.stat().st_mtime_ns if theirs and path.exists() else None
             now = load(path, default, lost_ok, theirs)

@@ -37,7 +37,7 @@ def chat(h, pid, q):
     entries, nxt, reset = chat_entries(pid, q.get("since", ["0"])[0], conv)
     rows = tools.running()
     return h.send(200, {"entries": entries, "next": nxt, "reset": reset, "running": conversation.busy(pid, rows), "took": conversation.took(pid),
-                           "open": conversation.held(pid, rows), "handover": bool(session(pid).get("handover_wanted")), "ai": conv["ai"],
+                           "open": conversation.held(pid, rows), "left": conversation.left(pid, rows), "handover": bool(session(pid).get("handover_wanted")), "ai": conv["ai"],
                            "queue": [{"id": conversation.qid(q), "text": q.get("text", ""), "files": q.get("files") or []} for q in session(pid).get("queue") or []],
                            "with": conversation.chat_info(pid, rows)})
 

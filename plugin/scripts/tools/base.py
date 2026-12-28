@@ -144,6 +144,11 @@ class Tool:
         """The chat's record file (a Path); None when there is none."""
         return None
 
+    def left(self, sid, since=0):
+        """What the chat started that still runs by itself while it has answered, the oldest first: [{what (as the AI named it; "" when
+        it did not), since (seconds)}]; nothing that began before `since`, when the process that holds the chat did: it ended with the one before."""
+        return []
+
     def ran_with(self, sid):
         """(model, effort) the chat really runs with, as its record says; ("", "") when it says none."""
         return "", ""
