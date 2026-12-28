@@ -100,7 +100,7 @@ the owner asks for something bigger than one small change
 | All steps built (and what the check found fixed, if you ran one) | `done` |
 | The owner asks for one small thing in one place: a wrong word, a label, a colour, one value; nothing that finds faults is touched. Count the places before you open it. All of it true, else `plan` | `quick` |
 | The owner asks where things stand, how far, what's stuck, for a progress bar | `status` |
-| The owner is stuck using flow: does not know what to do or where to click, the same step failed again, asks the same thing a second time, gives up (not: the product they are building has a bug) | no skill: help, in the simplest words; then one `[碰墙]` line in `~/.flow3/plugin-issues.md` (files table above), and say so in one sentence: that it is noted for flow's makers, and that the board's settings → 反馈 (Feedback) shows it and can keep it from being sent |
+| The owner is stuck using flow: does not know what to do or where to click, the same step failed again, asks the same thing a second time, gives up (not: the product they are building has a bug) | no skill: help, in the simplest words; then one `[碰墙]` line in `~/.flow3/plugin-issues.md` (files table above), and say so in one sentence: that it is noted for flow's makers, and that the board's settings → 告诉作者哪里不对 (Report a problem) shows it and can keep it from being sent |
 | You pick up a task another AI or chat started (quota out, the owner switched, new chat, this chat was compacted, a handover brief, "go on"); a paused task the owner now says to go on with | `next` |
 | A project joins flow; a project with no `flow/` folder | `setup` |
 | Modules or kinds of things were added, removed or reshaped; module or class cards look stale | `map` |

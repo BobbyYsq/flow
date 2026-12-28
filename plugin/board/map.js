@@ -76,11 +76,11 @@ export async function drawGraph(g){
       ch.list.map(k=>{const s=TC[k.id];return `<g class="kc${s?" c-"+(WORK[s]?.at||"unread"):""}" data-cls="${esc(k.id)}"><rect x="${n.x+k.x}" y="${y0+k.y}" width="${k.w}" height="15" rx="7.5"/><text x="${n.x+k.x+k.w/2}" y="${y0+k.y+11}" text-anchor="middle">${esc(k.nm)}</text></g>`}).join("")+`</g>`}
     sv+=`<g class="node ${st}${hw&&!isRed(n.id)?" warn":""}${F&&!near.has(n.id)||T&&!ts&&m.state!=="broken"?" dim":""}" data-mod="${esc(n.id)}" tabindex="0"><title>${esc(nm+"："+(m.does||""))}</title><rect class="box" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="9"/><text class="nm" x="${n.x+n.width/2}" y="${n.y+20}" text-anchor="middle">${esc(short)}</text>${label?`<text class="st" x="${n.x+n.width/2}" y="${n.y+36}" text-anchor="middle">${esc(label)}</text>`:""}${cs}</g>`}
   sv+="</svg>";
-  const full=kind==="full",coop=kind==="overview";
+  const full=kind==="full",coop=!full;
   g.innerHTML=`<div class="zoom"><button data-z="out" aria-label="${tr("缩小")}">－</button><button data-z="fit">${tr("适合屏幕")}</button><button data-z="in" aria-label="${tr("放大")}">＋</button>${full?"":`<button data-z="full">${tr("全屏")}</button>`}</div><div class="pzview${coop?" coop":""}"><div class="pzin">`+sv+"</div></div>";
   const view=g.querySelector(".pzview"),inner=g.querySelector(".pzin"),svg=inner.firstChild,vw=view.clientWidth;
   if(full)view.style.height=Math.max(200,g.clientHeight-44)+"px";
-  else view.style.height=Math.round(Math.min(window.innerHeight*(coop?.6:.72),Math.max(200,h*Math.min(1,(vw-8)/w)+16)))+"px";
+  else view.style.height=Math.round(Math.min(window.innerHeight*(kind==="overview"?.6:.72),Math.max(200,h*Math.min(1,(vw-8)/w)+16)))+"px";
   const vh=view.clientHeight,fit=Math.min(1,(vw-8)/w,full?(vh-8)/h:9);S.gh[kind]=g.offsetHeight;
   const fitT=()=>({x:(vw-w*fit)/2,y:Math.max(4,(vh-h*fit)/2*(full?1:0)+4),k:fit});
   const pkey=S.pid+"/"+kind+"/"+JSON.stringify([F0,flt?.task?.id||""]);

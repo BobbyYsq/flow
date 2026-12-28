@@ -297,7 +297,7 @@ def version(pid=None):
     """Changes when what a page shows changes: put together from the marks beside each part of the data. Not counted: a file
     of the project that is no record (an output, a README), seen at the next change."""
     parts, rows = home_marks(), tools.running()
-    for p in projects():
-        if not pid or p["id"] == pid:
+    for p in [project(pid)] if pid else projects():
+        if p:
             parts += page_marks(p, rows) + KINDS[projectlist.kind(p)][1](p)
     return "|".join(parts)

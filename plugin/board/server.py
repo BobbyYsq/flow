@@ -36,6 +36,7 @@ import feedback  # noqa: E402
 import flowhome  # noqa: E402
 import login  # noqa: E402
 import notices  # noqa: E402
+import practice  # noqa: E402
 import publicdoor  # noqa: E402
 import remote  # noqa: E402
 import store  # noqa: E402
@@ -59,7 +60,7 @@ def _together(*parts):
 
 
 LOOK = _together(answers_project.LOOK, answers_chat.LOOK, answers_flow.LOOK)  # what the page reads: address → who answers
-DO = _together(answers_project.DO, answers_chat.DO, answers_flow.DO)  # what he does there
+DO = _together(answers_project.DO, answers_chat.DO, answers_flow.DO, {"/api/practice": practice.start})  # what he does there
 TAKE = _together(answers_project.TAKE, answers_chat.TAKE)  # where he sends a file (raw bytes): address → (who answers, what he is told when it is too big)
 STATIC = {"/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/icon-180.png": ("icon-180.png", "image/png"), "/logo.svg": ("logo.svg", "image/svg+xml"), "/wordmark.svg": ("wordmark.svg", "image/svg+xml"), "/favicon.png": ("favicon.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
@@ -170,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         pid = q.get("p", [""])[0]
         # one page per project: /p/<project> is the same page; the page reads the project from its address
-        if url.path == "/" or (url.path.startswith("/p/") and NAME.match(unquote(url.path[3:]))):
+        if url.path == "/" or (url.path.startswith("/p/") and (NAME.match(unquote(url.path[3:])) or practice.mine(unquote(url.path[3:])))):
             return self.send(200, chatproj.on_page((BOARD / "index.html").read_bytes().replace(b"{libs}", libs().encode())), "text/html; charset=utf-8", extra)
         if url.path == "/api/version":
             # page: the board page itself; an open page whose flow was updated reloads, so it never runs old code
@@ -195,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "bad body"})
         pid = str(body.get("p", ""))
+        if practice.mine(pid):
+            return practice.do(self, url.path, body)
         do = DO.get(url.path)
         return do(self, pid, body) if do else self.send(404, {"error": "not found"})
 
@@ -202,6 +205,9 @@ class Handler(BaseHTTPRequestHandler):
         """A file he sends, n bytes: its project and its name are in the address."""
         q = parse_qs(url.query)
         pid, name = q.get("p", [""])[0], q.get("name", ["file"])[0]
+        if practice.mine(pid):
+            self.close_connection = True  # the body is not read
+            return self.send(400, refusal("这是练习，这一下只看不做。"))
         if n > UPLOAD_MAX:
             self.close_connection = True  # the body is not read
             return self.send(413, too_big(name))

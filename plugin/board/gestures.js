@@ -2,7 +2,7 @@ import {EDGE, STANDALONE} from "./sheet.js";
 
 /* dragging and pinching a picture (the module map, an image he opens), as map and photo apps do. Only the drawn picture moves (one transform on its wrapper): nothing is
    laid out or drawn again while a finger moves, so it keeps up with the finger (a map stuttered when it was
-   recomputed during a drag). coop (the overview, inside a page that scrolls): one finger scrolls the page, two fingers
+   recomputed during a drag). coop (a map inside a page that scrolls: the overview and 「结构」, not full screen): one finger scrolls the page, two fingers
    move and zoom the map, a mouse wheel zooms only with ctrl or a trackpad pinch, as maps embedded in web pages do.
    Otherwise one finger drags, two pinch, the wheel zooms (wheel:"pan": the wheel moves it, as a document reader does;
    ctrl or a trackpad pinch zooms). clamp(t): where it may go (the viewer keeps a page from being dragged off).

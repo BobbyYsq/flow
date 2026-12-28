@@ -5,7 +5,7 @@ import {ask, toast} from "./bits.js";
 import {SH, sheet, whenRead} from "./sheet.js";
 import {render} from "./data.js";
 import {md} from "./md.js";
-import {FEATURES, goOf} from "./guide.js";
+import {nameOf} from "./guide.js";
 
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* what kind of version it is, said before its number */
@@ -20,8 +20,8 @@ export function updatedCard(){const d=S.home?.update?.done;if(!d||S.home.news!==
 /* asked at every beat of the page (page.js): it opens over nothing he is reading, and not while he is writing */
 let typed=0,opened=false;document.addEventListener("input",()=>{typed=Date.now()});
 export function tellNews(){if(opened||newsNow()!=="page"||SH.root||document.hidden||document.querySelector(".alert-bg")||Date.now()-typed<15000)return;opened=true;openNews()}
-const note=n=>{const tries=n.try.map(id=>[FEATURES.find(f=>f.id===id),id]).filter(([f,id])=>f&&goOf(id));
-  return `<div class="doc">${md(n.text)}</div>`+tries.map(([f,id])=>`<div class="group"><div class="row"><div class="main"><div class="t">${f.name()}</div></div><div class="featb"><button class="go" data-learn="${id}">${tr("试一次")}</button></div></div></div>`).join("")};
+const note=n=>{const tries=n.try.filter(nameOf);
+  return `<div class="doc">${md(n.text)}</div>`+tries.map(id=>`<div class="group"><div class="row"><div class="main"><div class="t">${nameOf(id)}</div></div><div class="featb"><button class="go" data-lesson="${id}">${tr("带我走一遍")}</button></div></div></div>`).join("")};
 export const openNews=()=>whenRead(()=>api("/api/notes"),d=>{const N=d.notes.filter(n=>d.new.includes(n.version));if(newsNow())told();
   sheet(tr("这一版更新了什么"),N.map(n=>`<div class="sec">${named(n.version)} · ${esc(n.day)}</div>${note(n)}`).join("")+`<button class="btn plain" id="nhist">${tr("更新历史")}</button><div class="group"><label class="row"><div class="main"><div class="t">${tr("更新后自动打开这一页")}</div></div><input type="checkbox" class="sw" id="ntell"${d.tell?" checked":""}></label></div>`,el=>{
     $("#nhist",el).onclick=()=>history_(d);$("#ntell",el).onchange=e=>api("/api/notes",{do:"tell",on:e.target.checked}).catch(x=>toast(x.message))})});

@@ -12,7 +12,7 @@ import projectlist
 import store
 from flowhome import HOME
 
-STATE = HOME / "learned.json"  # {"course": how many were accepted when it began (null: over), "tips": {feature: {"t", "n": accepted then, "how": "tried" | "no"}}}
+STATE = HOME / "learned.json"  # {"course": how many were accepted when it began (null: over), "tips": {feature: {"t", "n": accepted then, "how": "tried" | "learned" | "no"}}}
 
 
 def accepted():
@@ -34,10 +34,11 @@ def _keep(**change):
 
 
 def act(do, feature="", on=False):
-    """course: begun again (on) or over; tried, no: what he answered to a feature shown to him."""
+    """course: begun again (on) or over; tried, no: what he answered to a feature shown to him; learned: its lesson done to the end."""
     if do == "course":
         _keep(course=accepted() if on else None)
-    elif do in ("tried", "no") and re.fullmatch(r"[a-z]{1,20}", feature):
+    elif do in ("tried", "learned", "no") and re.fullmatch(r"[a-z]{1,20}", feature):
+        over = {"course": None} if (do, feature) == ("learned", "practice") else {}  # the practice is the course, gone through
         now = {"t": int(time.time()), "n": accepted(), "how": do}
-        store.change(STATE, lambda s: {**s, "tips": {**(s.get("tips") or {}), feature: now}}, {}, lost_ok=True)
+        store.change(STATE, lambda s: {**s, **over, "tips": {**(s.get("tips") or {}), feature: now}}, {}, lost_ok=True)
     return state()

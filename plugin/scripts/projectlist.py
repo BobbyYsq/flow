@@ -9,6 +9,7 @@ import store
 
 PROJECTS = flowhome.HOME / "projects.json"
 CHAT_DOCS = {"about": "flow/about.md", "instructions": "flow/instructions.md", "memory": "flow/memory.md"}  # a chat project's own texts; plugin/CHAT.md names the same places to the AIs that write them: a change here goes there too
+PRACTICE = "~practice"  # the id of the practice project (board/practice.py): on no list, so whatever goes through his projects never meets it; no project of his can have it: an id is made of a folder's name without such a sign (board/home.py add_project)
 CHAT_FILES = "files"  # beside them: the files he puts in
 
 
@@ -60,6 +61,11 @@ def apart():
     return moved
 
 
+def practice():
+    """The practice project as an entry like the others, None when it was not begun."""
+    return store.load(flowhome.PRACTICE / "project.json", None, lost_ok=True)
+
+
 def ids():
     """The projects' ids for a loop that runs by itself: none while the list is damaged (the page says so), so the loop
     goes on when it is whole again."""
@@ -70,10 +76,11 @@ def ids():
 
 
 def kind(p):
-    """A project's kind: "chat" (a chat project: only chatting, many chats, no flow process; his decision 38) or ""
+    """A project's kind: "practice" (projectlist.practice), "chat" (a chat project: only chatting, many chats, no flow process; his decision 38) or ""
     (a software project, flow's process). Written only by the board's home when the project is added; an entry without
     it is a software project."""
-    return "chat" if (p or {}).get("kind") == "chat" else ""
+    k = (p or {}).get("kind")
+    return k if k in ("chat", "practice") else ""
 
 
 def kind_of(folder):

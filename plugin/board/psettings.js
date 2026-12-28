@@ -10,7 +10,8 @@ import {openPaid} from "./paid.js";
 import {canTable, whoRow, withAIs} from "./roles.js";
 
 export async function removeProject(id){const p=(S.home?.projects||[]).find(x=>x.id===id);
-  if(!await ask(tr("从看板上移除「{p}」？电脑上的文件都不会删，以后能再添加回来。",{p:p?p.name:id}),tr("移除"),true))return false;
+  const practice=id===S.pid&&S.proj?.kind==="practice";
+  if(!await ask(practice?tr("删掉这个练习？你自己的项目不受影响，以后点「？」能再开一次。"):tr("从看板上移除「{p}」？电脑上的文件都不会删，以后能再添加回来。",{p:p?p.name:id}),practice?tr("删掉"):tr("移除"),true))return false;
   const r=await api("/api/remove",{p:id});if(r.result==="not stopped"){toast(tr("它的 AI 没停下来，先没移除：在终端里关掉它，或过一会儿再试"));return false}
   if(id===S.pid)openPage(null);await loadHome();render();return true}
 export function openAdd(){

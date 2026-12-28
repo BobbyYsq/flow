@@ -198,9 +198,13 @@ def available(ai):
 def signed_in_here(ai):
     """Whether 「AI 账号」 can leave out the sign-in button: only when the program surely says he is signed in on this
     computer. Stricter than available's ready on purpose: "cannot tell", or a login that only its chats have, is
-    enough to choose it, but there he is offered to sign in. Asked now, never the kept answer: he may just have."""
+    enough to choose it, but there he is offered to sign in: both are None; False is surely signed out, nothing of it
+    works. Asked now, never the kept answer: he may just have."""
     e = ais.entries().get(ai) or {}
-    return bool(e.get("paid") or not e.get("login_check") or signed_in(e))
+    if e.get("paid") or not e.get("login_check"):
+        return True
+    signed = signed_in(e)
+    return signed if signed or not can_talk(e, signed) else None
 
 
 def older(have, latest):

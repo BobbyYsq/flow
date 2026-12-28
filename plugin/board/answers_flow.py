@@ -186,13 +186,15 @@ def phone(h, pid, body):
 
 
 def language_set(h, pid, body):
-    """The language he reads from now on."""
+    """The language he reads from now on; translate: also have the projects he ticked (projects) translated."""
     lang = str(body.get("language") or language.DEFAULT_LANGUAGE)[:40]
     if "/" in lang or lang.startswith("."):
         return h.send(400, refusal("这个语言名字不能用"))
+    ticked = body.get("projects")
+    if body.get("translate") and not (isinstance(ticked, list) and ticked):  # some translate with an AI paid by use: never "all" by default
+        return h.send(400, refusal("没说清翻译哪几个项目，所以什么都没有做。"))
     language.set_language(lang)
     translations.render(lang)  # the rules page and skills every AI reads, in the language he now reads
-    ticked = body["projects"] if isinstance(body.get("projects"), list) else None
     return h.send(200, {"result": "ok", "sent": chatjobs.translate_all(lang, ticked)
                                        if body.get("translate") else {}})
 

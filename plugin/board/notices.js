@@ -3,7 +3,7 @@
    phone is signed up here, its maker wakes it, and sw.js shows it. */
 import {$, api, openPage, S, WIDE} from "./core.js";
 import {tr} from "./words.js";
-import {toast} from "./bits.js";
+import {fold, toast} from "./bits.js";
 import {render} from "./data.js";
 import {sheet} from "./sheet.js";
 
@@ -62,7 +62,7 @@ export function openNotices(ask){const no=why();
   sheet(tr("提醒"),`<div class="explain" style="margin-top:0">${tr("AI 做完了、方案写好了，或者在等你处理时，弹一条提醒，点一下就到那个对话。你正看着那个对话时不弹。")}</div>`+
     (no?`<div class="explain">${no}</div>`:Notification.permission==="denied"?`<div class="explain">${denied}</div>`:
       `<div class="group"><label class="row"><div class="main"><div class="t">${tr("做完了，或者在等我时提醒我")}</div></div><input type="checkbox" class="sw" id="noon"${noticesOn()?" checked":""}></label></div><button class="btn plain" id="notry">${tr("弹一条试试")}</button>`)+
-    `<div class="explain">${PHONE?tr("手机锁着、看板没开着也会弹，只要电脑开着。任务的名字会显示在锁屏上；苹果和谷歌只负责叫醒手机，看不到内容。手机的 Tailscale 没连上时，只说「有新消息」。每台手机各开各的。"):tr("看板的网页要开着，最小化没关系；整个关掉就弹不出来。每个浏览器各开各的；手机要在手机上打开。没看到弹出来，就看看电脑的通知设置，有没有允许这个浏览器。")}</div>`,sh=>{
+    fold(tr("详细"),`<div class="explain">${PHONE?tr("手机锁着、看板没开着也会弹，只要电脑开着。任务的名字会显示在锁屏上；苹果和谷歌只负责叫醒手机，看不到内容。手机的 Tailscale 没连上时，只说「有新消息」。每台手机各开各的。"):tr("看板的网页要开着，最小化没关系；整个关掉就弹不出来。每个浏览器各开各的；手机要在手机上打开。没看到弹出来，就看看电脑的通知设置，有没有允许这个浏览器。")}</div>`),sh=>{
       const sw=$("#noon",sh);if(!sw)return;
       const set=async on=>{sw.disabled=true;await turn(on);sw.disabled=false;sw.checked=noticesOn();if(Notification.permission==="denied")toast(denied)};
       sw.onchange=()=>set(sw.checked);if(ask&&!noticesOn())set(true);

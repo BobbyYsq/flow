@@ -2,7 +2,7 @@
 import {healthAsk} from "./guide.js";
 import {esc, S} from "./core.js";
 import {MSTATE, orig, tr} from "./words.js";
-import {pill} from "./bits.js";
+import {look, mark, pill} from "./bits.js";
 import {md} from "./md.js";
 import {sheet} from "./sheet.js";
 
@@ -110,9 +110,8 @@ export function hring(){const H=S.proj?.health;if(!H)return null;const n=Object.
   return {segments:Object.keys(LINES).map(l=>[onLine(n,l),`var(--${l})`]),red,says:Object.entries(LINES).map(([l,[w]])=>w()+" "+onLine(n,l)).join(tr("、"))}}
 /* the small panel of the health ring (from): the one conclusion, how many modules in each colour, and the way to the page itself */
 export function openHealth(from){const H=S.proj.health,V=H.verdict||{},n=H.now?.modules;
-  sheet(tr("项目健康"),`<div class="card hpanel"><div class="hv-t ${stands(V)}">${say(V.say)||tr("还没量出来")}</div>${calm(V)}${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}
-    ${n?`<div class="hcells">${Object.entries(LINES).map(([l,[w]])=>`<div><b><i class="hdot" style="background:var(--${l})"></i>${onLine(n,l)}</b><span>${w()}</span></div>`).join("")}</div>`:""}</div>
-    <button class="btn plain" data-act="tohealth">${tr("看是哪些模块")} ›</button>`,null,{small:from})}
+  sheet(tr("项目健康"),look({art:mark("health",{segments:null,...hring(),num:hring()?.red}),line:`<span class="hv-t ${stands(V)}">${say(V.say)||tr("还没量出来")}</span>`,sub:calm(V)+(V.waits?`<div>${say(V.waits)}</div>`:""),
+    body:n?`<div class="card hcells">${Object.entries(LINES).map(([l,[w]])=>`<div><b><i class="hdot" style="background:var(--${l})"></i>${onLine(n,l)}</b><span>${w()}</span></div>`).join("")}</div>`:"",to:[tr("看是哪些模块"),'data-act="tohealth"']}),null,{small:from})}
 /* the ruler was changed on this computer: nothing below can be believed until flow is put in again (module update) */
 function changedRuler(H){return (H?.tampered||[]).length?`<div class="needs"><b>${tr("检查程序被改过，下面的结果不能信")}</b><div class="s" style="overflow-wrap:anywhere">${tr("这台电脑上的它和发布的不一样：{f}。按「换回原样」会把 flow 重装一遍，看板断开一会儿再回来；你的项目和对话不动。",{f:esc(H.tampered.join("、"))})}</div><button class="btn" data-act="rulerback">${tr("换回原样")}</button></div>`:""}
 /* since the last version: faults no longer there and how they went (health_watch.gone), and changes that name no task */

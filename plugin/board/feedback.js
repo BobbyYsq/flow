@@ -1,4 +1,4 @@
-/* 「反馈」: what goes wrong with flow, sent to its makers (module feedback). Asked once on the home page; his own words
+/* 「告诉作者哪里不对」: what goes wrong with flow, sent to its makers (module feedback). Asked once on the home page; his own words
    any time; every note is seen here before and after it goes. The page's own errors become notes too. */
 import {$, api, esc, S} from "./core.js";
 import {ago, said, tr} from "./words.js";
@@ -10,10 +10,10 @@ const PROMISE=()=>tr("只发 flow 的问题，不发代码和聊天，随时能�
 const post=x=>api("/api/feedback",x);
 export const askFeedback=()=>`<div class="needs" style="margin-top:12px"><b>${tr("把 flow 出的问题自动告诉作者？")}</b><div class="s">${PROMISE()} ${tr("每一条发之前、发之后你都看得到。")}</div>
   <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" data-act="fbyes" style="margin:0;width:auto;flex:1">${tr("好")}</button><button class="btn plain" data-act="fbno" style="margin:0;width:auto;flex:1">${tr("不用")}</button></div></div>`;
-export async function answerFeedback(on){try{await post({do:"on",on});await loadHome();toast(on?tr("谢谢。随时能在看板设置里关"):tr("好，不发。想说什么，看板设置里有「反馈」"))}catch(e){toast(e.message)}}
+export async function answerFeedback(on){try{await post({do:"on",on});await loadHome();toast(on?tr("谢谢。随时能在看板设置里关"):tr("好，不发。想说什么，看板设置里有「告诉作者哪里不对」"))}catch(e){toast(e.message)}}
 export const openFeedback=()=>whenRead(()=>api("/api/feedback"),open);
 function open(d){
-  let page;const draw=()=>page=sheet(tr("反馈"),body(d),el=>bind(el),{over:page});
+  let page;const draw=()=>page=sheet(tr("告诉作者哪里不对"),body(d),el=>bind(el),{over:page});
   const act=async(x,done)=>{try{d=await post(x);draw();if(done)toast(done);return true}catch(e){toast(e.message);return false}};  /* true: the board has it */
   const bind=el=>{
     $("#fbgo",el).onclick=async e=>{const text=$("#fbtext",el).value.trim();if(!text)return toast(tr("先写一句"));const b=e.target;b.disabled=true;b.textContent=tr("请稍等…");
@@ -46,4 +46,4 @@ const copy=async text=>await copyText(text)?toast(tr("复制好了")):copyFailed
 const told=new Set();
 function pageError(e){const t=[e?.message||String(e),...String(e?.stack||"").split("\n").map(l=>l.replace(/https?:\/\/[^/]+/,"").trim())].join("\n").slice(0,1500);
   if(!S.online||told.size>4||told.has(t)||/fetch|network|load failed|abort|timed? ?out|ResizeObserver/i.test(e?.message||""))return;told.add(t);post({do:"page-error",text:t}).catch(()=>{})}
-addEventListener("error",e=>{if(e.error)pageError(e.error)});addEventListener("unhandledrejection",e=>{if(e.reason instanceof Error)pageError(e.reason)});
+addEventListener("error",e=>{if(e.error)pageError(e.error)});addEventListener("unhandledrejection",e=>{if(e.reason?.said)toast(e.reason.message);if(e.reason instanceof Error)pageError(e.reason)});

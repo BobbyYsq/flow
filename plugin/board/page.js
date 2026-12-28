@@ -18,6 +18,8 @@ import {chatView, took} from "./talk.js";
 import {openTask} from "./task.js";
 import {asking, notice} from "./notices.js";
 import {tellNews, updatedCard} from "./update.js";
+import {helpBtn} from "./guide.js";
+import {goOn} from "./lesson.js";
 import "./events.js";  /* its listeners: loaded with the page, named by nothing */
 
 /* a kind of project with its own page (a chat project: chat.js, his decision 38) registers it here: {page() the phone's
@@ -74,9 +76,9 @@ function homeList(ps,m,chev){let h=ps.length?quotaStrip():"";
   return h}
 function deskView(){
   const H=S.home,ps=H?H.projects:[];
-  const l=`<aside class="dleft"><div class="nav"><h1 style="text-align:left"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></h1><div class="side r"><button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-dleft"><div class="pad">${homeList(ps,12,false)}</div></div></aside>`;
+  const l=`<aside class="dleft"><div class="nav"><h1 style="text-align:left"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-dleft"><div class="pad">${homeList(ps,12,false)}</div></div></aside>`;
   const P=S.proj;
-  if(H&&!ps.length)return `<div class="desk">${l}<main class="dmid" style="margin-left:6px"><div class="scroll" id="sc-first"><div class="pad first">${firstHome()}</div></div></main></div>`;
+  if(H&&!ps.length&&!S.pid)return `<div class="desk">${l}<main class="dmid" style="margin-left:6px"><div class="scroll" id="sc-first"><div class="pad first">${firstHome()}</div></div></main></div>`;
   if(!P)return desk(l,`<main class="dmid"><div class="empty" style="margin:auto">${S.pid?tr("载入中…"):tr("左边选一个项目，或者添加一个。")}</div></main>`,`<section class="dright"></section>`);
   const m=`<main class="dmid"><div class="nav"><div class="side"></div><h1>${esc(P.name)}</h1><div class="side r"><button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}</main>`;
   if(kindView())return desk(l,m,`<section class="dright">${kindView().desk()}</section>`);
@@ -101,7 +103,7 @@ const notices=()=>updatedCard()+(S.home.projects.length?phoneCard():"")+(S.home.
 const firstHome=()=>firstRunView()+(S.home.guide?notices():"");  /* one question at a time */
 function homeView(){
   const H=S.home,ps=H?H.projects:[];
-  return `<div class="nav"><div class="side"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></div><h1><span class="ttl">${tr("项目")}</span></h1><div class="side r"><button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-home"><div class="pad">
+  return `<div class="nav"><div class="side"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></div><h1><span class="ttl">${tr("项目")}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-home"><div class="pad">
   <div class="large">${tr("项目")}</div>`+homeList(ps,16,true)+(!H?"":ps.length?`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`:firstHome())+`</div></div>`}
 const VIEWS={overview:overviewView,structure:structureView,docs:docsView};
 const tabTitle=k=>(TABS.find(t=>t[0]===k)||[,""])[1];
@@ -110,7 +112,7 @@ function projectView(){
   const P=S.proj;const name=P?P.name:"";const chat=S.tab==="chat";
   /* the bar's title: the large title once it has scrolled away (the chat has no large title: the project's name) */
   const big=S.tab==="overview"?name:tabTitle(S.tab);
-  let h=`<div class="nav${chat?" solid":""}"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(chat?name:big)}</span></h1><div class="side r"><button class="navbtn" data-act="psettings" >${tr("项目设置")}</button></div></div>`;
+  let h=`<div class="nav${chat?" solid":""}"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(chat?name:big)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings" >${tr("项目设置")}</button></div></div>`;
   if(!P)return h+`<div class="scroll" id="sc-wait"><div class="empty">${tr("载入中…")}</div></div>`+tabbar();
   if(chat)h+=chatView();
   else h+=`<div class="scroll" id="sc-${S.tab}${S.tab==="structure"?"-"+S.sview:""}"><div class="pad">${S.tab!=="overview"?`<div class="cap">${esc(name)}</div>`:""}<div class="large">${esc(big)}</div>${VIEWS[S.tab]()}</div></div>`;
@@ -124,8 +126,9 @@ function heartbeat(){clearTimeout(beat);beat=setTimeout(()=>{tick();heartbeat()}
    goes on to feedback.js, which writes it down: it is never told as "the board cannot be reached" */
 async function tick(){
   if(S.ticking)return;S.ticking=true;/* one tick at a time; reads give up after 15 s, so it always ends */
+  /* the project list on screen: anything new in any of them is asked for; the practice project is on no list, so it is named */
   try{const pid=S.pid,was=S.online+S.trouble;let r;
-    try{r=await api(`/api/version?${new URLSearchParams({...(pid&&!shows("home")?{p:pid}:{}),...asking()})}`)}catch(e){cut(e);if(was!==S.online+S.trouble)render();return}
+    try{r=await api(`/api/version?${new URLSearchParams({...(pid&&(!shows("home")||S.proj?.kind==="practice")?{p:pid}:{}),...asking()})}`)}catch(e){cut(e);if(was!==S.online+S.trouble)render();return}
     notice(r.told);if(r.page&&S.page&&r.page!==S.page)return location.reload();S.page=r.page;
     /* a version counts as seen only once everything of it was read. The first answer counts too: something may have changed between the page's own load and now */
     if(r.v!==S.ver){if(!await refresh())return;S.ver=r.v}
@@ -149,4 +152,4 @@ async function route(){
 window.addEventListener("hashchange",route);
 (async function start(){
   if(location.search.includes("token="))history.replaceState({sd:0,n:0},"",location.pathname+location.hash);
-  await loadWords();await route();heartbeat();loadUsage();setInterval(()=>{if(!document.hidden)loadUsage()},60000)})();
+  await loadWords();await route();heartbeat();goOn();loadUsage();setInterval(()=>{if(!document.hidden)loadUsage()},60000)})();

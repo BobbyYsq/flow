@@ -3,7 +3,7 @@
    drawn anew as the move goes on (follow). */
 import {$, api, esc, S} from "./core.js";
 import {loadWords, said, tr} from "./words.js";
-import {ask, bar, step, toast} from "./bits.js";
+import {ask, bar, setRow, step, toast} from "./bits.js";
 import {isTop, sheet, whenRead} from "./sheet.js";
 import {loadHome, render} from "./data.js";
 import {sayFirst} from "./say.js";
@@ -45,7 +45,7 @@ function drawIn(s,el){
   if(s.phase==="done")return arrived(s.result);
   if(s.phase!=="looking")return [going(s),stopping];
   return [`<div class="mvcode" aria-label="${tr("配对码")}">${s.code.length===9?esc(s.code):"····-····"}</div><div class="explain" style="text-align:center" id="mvleft"></div>
-    <div class="group">${row("1. "+tr("旧电脑也打开 flow"),tr("两台连同一个 Wi-Fi；旧电脑的 flow 先更新到最新版"))}${row("2. "+tr("在旧电脑上点「看板设置」→「搬到新电脑」"),tr("勾上要搬的项目，填上面这一串"))}${row("3. "+tr("等着就行"),tr("传完这里会自己变"))}</div>
+    <div class="group">${row("1. "+tr("旧电脑也打开 flow"),tr("两台连同一个 Wi-Fi；旧电脑的 flow 先更新到最新版"))}${row("2. "+tr("在旧电脑上点「看板设置」→「换电脑」→「搬到新电脑」"),tr("勾上要搬的项目，填上面这一串"))}${row("3. "+tr("等着就行"),tr("传完这里会自己变"))}</div>
     <div class="explain">${tr("这一串只填在你自己的旧电脑上，别给别人：谁填对了，谁就能往这台电脑上放东西。")}</div>
     ${s.at.length?`<div class="explain">${tr("旧电脑说找不到这台时，在那边填这个地址：")}<b style="user-select:all;-webkit-user-select:all">${esc(s.at[0])}</b>${s.at.length>1?tr("（不行就试 {x}）",{x:esc(s.at.slice(1).join(tr("、")))}):""}</div>`:`<div class="explain">${tr("这台电脑好像没连上网络。先连 Wi-Fi。")}</div>`}
     <div class="explain">${tr("电脑弹窗问要不要允许访问网络时，点「允许」。")}</div>
@@ -68,11 +68,13 @@ function arrived(r){const P=r.projects,lost=P.reduce((n,p)=>n+p.missed.length,0)
       p.querySelectorAll("[data-mvgo]").forEach(x=>x.onclick=async()=>{x.disabled=true;try{await sayFirst(P[+x.dataset.mvgo].id,goOn(P[+x.dataset.mvgo]))}catch(e){x.disabled=false;toast(e.message)}});
       if(!p.dataset.mvread){p.dataset.mvread=1;try{await loadHome();await loadWords();render()}catch(e){toast(e.message)}}}]}
 const openFile=()=>whenRead(()=>api("/api/move"),d=>{const T=tr("用文件搬进来");
-  const el=sheet(T,`<div class="explain">${tr("在旧电脑的「搬到新电脑」里点「存成一个文件」，用移动硬盘或网盘带到这台电脑。")}</div><div class="sec">${tr("在这台电脑上找到的")}</div><div class="group">${d.files.length?d.files.map(f=>`<button class="row" data-mvopen="${esc(f.path)}"><div class="main"><div class="t">${esc(f.path.split(/[\\/]/).pop())}</div><div class="s">${size(f.bytes)} · ${esc(f.path)}</div></div><span class="chev">›</span></button>`).join(""):row(tr("还没有"),tr("桌面、下载和插着的硬盘上都没看到"))}</div>
+  const el=sheet(T,`<div class="explain">${tr("在旧电脑的看板设置 →「换电脑」→「搬到新电脑」里点「存成一个文件」，用移动硬盘或网盘带到这台电脑。")}</div><div class="sec">${tr("在这台电脑上找到的")}</div><div class="group">${d.files.length?d.files.map(f=>`<button class="row" data-mvopen="${esc(f.path)}"><div class="main"><div class="t">${esc(f.path.split(/[\\/]/).pop())}</div><div class="s">${size(f.bytes)} · ${esc(f.path)}</div></div><span class="chev">›</span></button>`).join(""):row(tr("还没有"),tr("桌面、下载和插着的硬盘上都没看到"))}</div>
     <div class="sec">${tr("放在别处")}</div><div class="group"><div class="row"><input class="field" id="mvpath" placeholder="${tr("文件的位置，以 .flowmove 结尾")}" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div><button class="btn plain" id="mvtake">${tr("用这个文件")}</button>`,p=>{
       const go=async path=>{try{await act({do:"stop"});await act({do:"open",path});follow(T,el,s=>s.phase==="failed"?failed(s,()=>history.back()):s.phase==="done"?arrived(s.result):s.phase===""?[`<div class="explain">${tr("已经停下，什么都没有动。")}</div>`]:[going(s),stopping])}catch(e){toast(e.message)}};
       p.querySelectorAll("[data-mvopen]").forEach(b=>b.onclick=()=>go(b.dataset.mvopen));$("#mvtake",p).onclick=()=>{const v=$("#mvpath",p).value.trim();if(v)go(v)}})});
 
+/* 「换电脑」 in the settings: which of the two this computer is */
+export const openMove=()=>sheet(tr("换电脑"),`<div class="explain" style="margin-top:0">${tr("项目、聊天记录和设置，从一台电脑直接传到另一台。")}</div><div class="group">${setRow({act:"moveout",name:tr("搬到新电脑"),sub:tr("这台是旧的")})}${setRow({act:"movein",name:tr("从旧电脑搬来"),sub:tr("这台是新的")})}</div>`);
 /* ---------- the old computer ---------- */
 let kept={};  /* what he had filled in, for another try */
 export const openMoveOut=()=>whenRead(()=>Promise.all([api("/api/move"),onItsWay("old","file")]),([d,way])=>{const el=sheet(tr("搬到新电脑"),...formOut(d,()=>el));leave(el);if(way)follow(tr("搬到新电脑"),el,s=>drawOut(s,el))});
@@ -84,7 +86,7 @@ function formOut(d,at){const P=d.projects.filter(p=>!p.gone),on=p=>kept.off?!kep
     <div class="explain">${tr("它们的聊天记录、AI 的记忆和你定的规矩、flow 的设置都跟着去。你在聊天里打过的、存进过项目历史版本的密钥，会跟着那些记录一起过去。")}</div>
     <div class="group"><label class="row"><div class="main"><div class="t">${tr("密钥也搬过去")}</div><div class="s wrap">${tr("付费密钥、备份用的密钥，和项目里装着密钥的文件。不开就到那边重新填。AI 账号的登录搬不了。")}</div></div><input type="checkbox" class="sw" id="mvkeys"${kept.keys?" checked":""}></label></div>
     <div class="sec">${tr("新电脑屏幕上的配对码")}</div><div class="group"><div class="row"><input class="field mvtype" id="mvcode" maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"></div></div>
-    <div class="explain">${tr("在新电脑上装好 flow，第一次打开时选「从旧电脑搬来」（用过了就在它的看板设置里点），屏幕上就有。")}</div>
+    <div class="explain">${tr("在新电脑上装好 flow，第一次打开时选「从旧电脑搬来」（用过了就在它的看板设置 →「换电脑」里点），屏幕上就有。")}</div>
     <div class="group"${kept.at?"":" hidden"} id="mvatbox"><div class="row"><input class="field" id="mvat" value="${esc(kept.at||"")}" placeholder="${tr("新电脑屏幕上写的地址，例如")} 192.168.1.23" inputmode="decimal" autocorrect="off" spellcheck="false"></div></div>
     <button class="btn" id="mvsend">${tr("开始传")}</button><button class="btn plain" id="mvathow">${tr("说找不到新电脑？填它的地址")}</button><button class="btn plain" id="mvtofile">${tr("连不上？存成一个文件")}</button>${d.windows?`<div class="explain">${tr("电脑弹窗问要不要允许访问网络时，点「允许」。")}</div>`:""}`,el=>{
     const all=[...el.querySelectorAll("[data-mvp]")],picked=()=>{const y=all.filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.mvp);kept={off:all.map(b=>b.dataset.mvp).filter(i=>!y.includes(i)),keys:$("#mvkeys",el).checked,at:$("#mvat",el).value.trim()};return y};

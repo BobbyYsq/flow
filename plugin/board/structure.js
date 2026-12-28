@@ -15,7 +15,7 @@ export function structureView(){
 export const SVIEWS={mods:{name:()=>tr("模块图"),view:modsView},classes:{name:()=>tr("类图"),view:classesView},health:{name:()=>tr("健康"),view:healthView}};
 function modsView(){
   const M=S.proj.modules;
-  let h=`<div class="explain">${tr("项目由哪些模块组成。灰色大框是一组，框里每个方块是一个模块，颜色是它现在的状态；箭头从用的一方指向被用的一方。点一个模块，看它负责什么、用别的模块做什么。两指放大，看每个模块由哪些类组成。")}</div>`;
+  let h=`<div class="explain">${tr("项目由哪些模块组成。灰色大框是一组，框里每个方块是一个模块，颜色是它现在的状态；箭头从用的一方指向被用的一方。点一个模块，看它负责什么、用别的模块做什么。两指拖动、放大，看每个模块由哪些类组成。")}</div>`;
   if(!M.length)return h+`<div class="empty">${tr("还没有模块说明。到「对话」里说「整理一下模块」，AI 会读代码写出来。")}</div>`;
   const F=mapFilter("structure");const tasks=S.proj.tasks.filter(t=>OPEN(t)&&t.modules?.length);
   h+=`<div class="filters">`+`<button class="fchip${!F?" on":""}" data-sf="">${tr("全部")}</button>`+
