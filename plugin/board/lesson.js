@@ -4,7 +4,7 @@
    meanwhile), teach (what is there, one thing at a time), self (back at the start, no veil, one line at the edge: he goes alone, and only after IDLE without a tap is the
    way lit), done. It listens to his taps on the real buttons and never taps for him. Which phase and which thing is kept in this tab, so it
    goes on when another page loads. What it cannot find for LOST ends it: a veil never stays over a page it does not fit. */
-import {api, draft, openPage, S, WIDE} from "./core.js";
+import {api, draft, openPage, pushed, S, WIDE} from "./core.js";
 import {tr} from "./words.js";
 import {toast} from "./bits.js";
 import {closeSheet, curve, SH, still} from "./sheet.js";
@@ -53,7 +53,7 @@ function next(){if(I+1<L.teach.length)return to("teach",I+1);
    a thing's place from what he sees, but draws what is fixed (this lesson) from the whole page */
 const at=el=>{const r=el.getBoundingClientRect(),o=root.getBoundingClientRect();return {left:r.left-o.left,right:r.right-o.left,top:r.top-o.top,bottom:r.bottom-o.top,height:r.height}};
 /* what he sees of the page: an iPhone's keyboard takes its lower part and may push the rest up (top) */
-const view=()=>{const v=window.visualViewport,top=Math.round(v?.offsetTop||0),h=Math.round(v?.height||innerHeight);return {w:document.documentElement.clientWidth,h,top,end:top+h}};
+const view=()=>{const v=window.visualViewport,top=pushed(),h=Math.round(v?.height||innerHeight);return {w:document.documentElement.clientWidth,h,top,end:top+h}};
 /* always the same number of points, so one hole becomes the next: a round corner is five of them */
 const ARC=[0,1,2,3,4].map(i=>i*Math.PI/8);
 function round(b,g){const r=Math.min(12+g,(b.r-b.l)/2+g,(b.b-b.t)/2+g),l=b.l-g,t=b.t-g,x=b.r+g,y=b.b+g,p=(cx,cy,a)=>`${(cx+r*Math.cos(a)).toFixed(1)}px ${(cy+r*Math.sin(a)).toFixed(1)}px`,Q=Math.PI/2;

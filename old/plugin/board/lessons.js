@@ -47,7 +47,7 @@ export const LESSONS={
     route:[CHAT,['.composer [data-look="tasks"]',()=>tr("想知道做到哪了？点这个打勾的圈。")]],there:()=>on(".look")&&!on(".peff"),
     teach:[{at:TOP+" .look",say:()=>tr("圈跟着步数走。变成橙色，就是有事在等你。")},
       {at:TOP+" .row[data-task]",tap:true,say:()=>tr("每件任务一行：正在做、排队中、等你的。点开看细节。")},
-      {at:TOP+" .needs",say:()=>tr("要你做什么，写在橙色这一格。往下是方案和每一步。")}]},
+      {at:TOP+" .askb.big",say:()=>tr("轮到你时，试过以后在这里选。往下是方案和每一步，点一下展开。")}]},
   versions:{practice:true,
     route:[[TAB("overview"),()=>tr("先点「概览」。")],['[data-doc="CHANGELOG.md"]',()=>tr("这一行是现在的版本。点它看历史。")]],there:()=>on(".vview"),
     teach:[{at:TOP+" .vview",say:()=>tr("每收下一件，这里就多一个版本，写着改了什么。最新的在最上面。")},

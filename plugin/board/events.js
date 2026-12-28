@@ -1,5 +1,5 @@
 /* what a tap does: one listener for the whole page, and the page following the keyboard */
-import {$, draft, openPage, S, WIDE} from "./core.js";
+import {$, draft, openPage, pushed, S, WIDE} from "./core.js";
 import {tr} from "./words.js";
 import {ask, copyFailed, copyText, toast} from "./bits.js";
 import {render} from "./data.js";
@@ -73,6 +73,6 @@ if(window.visualViewport&&!WIDE.matches){const vv=window.visualViewport;/* the k
    tag above), Safari itself shrinks the page with the keyboard and this only follows. The visible area also moves while the whole
    page bounces at its top (no field being typed in, so no keyboard): following that moved the page against his finger */
 const typing=()=>document.activeElement?.matches?.("input,textarea,[contenteditable]");
-const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";a.style.transform=vv.offsetTop&&typing()?`translateY(${vv.offsetTop}px)`:"";a.classList.toggle("kb",!!typing())};vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)
+const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";const up=typing()?pushed():0;a.style.transform=up?`translateY(${up}px)`:"";a.classList.toggle("kb",!!typing())};vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit);addEventListener("scroll",fit)  /* the window's own: the page is moved before the visible area says so */
 /* typing starts or ends: the tab bar slides away or back with the keyboard (focus moving between two fields is not an end) */
 document.addEventListener("focusin",fit);vv.addEventListener("resize",placeSlash);document.addEventListener("focusout",()=>setTimeout(fit,0))}

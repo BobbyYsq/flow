@@ -38,12 +38,15 @@ def tap(sel,name):
     x=js(f"const b=document.querySelector({json.dumps(sel)}).getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2,screen.width,screen.height,innerHeight,outerHeight]");print('  at',x)
     return x
 def scene(name,off):
-    print('==',name);js(REC);print('  before',js(MEAS));shot(name+'-0');x=tap('#say',name)
+    for _ in range(40):
+        if js("return !!document.querySelector('#say')") is True:break
+        time.sleep(1)
+    print('==',name);js(REC);film=subprocess.Popen(['xcrun','simctl','io',D,'recordVideo','--codec=h264','--force',str(S/(name+'.mp4'))],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(3);print('  before',js(MEAS));shot(name+'-0');x=tap('#say',name)
     js("document.querySelector('#say').focus();return 1")
-    for i in (1,2,3):time.sleep(.4);shot(f'{name}-{i}')
+    time.sleep(2.5);shot(name+'-3')
     time.sleep(1.5);print('  after ',js(MEAS))
     G=js('return G')
-    js('document.activeElement.blur();return 1');time.sleep(2);print('  gone  ',js(MEAS));shot(name+'-9')
+    js('document.activeElement.blur();return 1');time.sleep(2);print('  gone  ',js(MEAS));shot(name+'-9');film.send_signal(2);film.wait(60)
     for g in (G if isinstance(G,list) else [])[:45]:print('   ',g[0],json.dumps(g[1]))
 B=[]
 try:

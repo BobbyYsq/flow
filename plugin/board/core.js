@@ -51,6 +51,8 @@ export const cut=e=>{S.online=false;S.trouble=e.said?e.message:""};
    redraws a map only when what it shows changed. */
 /* a computer (three panes) or a phone (one page): the one width that decides. The styles ask for it as .wide, never with a width of their own */
 export const WIDE=matchMedia("(min-width:1000px)");
+/* how far the keyboard has pushed the page up, measured: an iPhone moves the page at once and tells it (offsetTop) some 0.3 s later */
+export const pushed=()=>Math.round(Math.max(window.visualViewport?.offsetTop||0,-document.documentElement.getBoundingClientRect().top));
 const wide=()=>document.documentElement.classList.toggle("wide",WIDE.matches);wide();WIDE.addEventListener("change",wide);
 /* one of the ready-made programs in vendor/: the browser keeps it for a year, so its address says which one it is (server.py libs) */
 export const lib=name=>`/${name}?v=${document.documentElement.dataset.libs}`;

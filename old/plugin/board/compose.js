@@ -36,8 +36,9 @@ export function grow(t){t.style.height="auto";t.style.height=Math.min(t.scrollHe
 function giveBack(p,why){pending.set(null);const d=draft.get(),w=p.words??p.text;draft.set(d&&w?w+"\n"+d:w||d);
   const c=compose.get();if(!c.chip&&p.chip)c.chip=p.chip;c.att=(p.att||[]).concat(c.att);compose.set(c);
   const t=$("#say");if(t){t.value=draft.get();grow(t)}refreshCompose();render();if(why)toast(why)}
-/* another page puts a line in the box for him to go on writing (a task's 「去对话里说这件事」): in front of what he had begun, never over it */
-export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.trim();t.value=d?text+"\n"+t.value:text;draft.set(t.value);grow(t);t.focus()}
+/* another page puts a line in the box for him to go on writing (a task's 「去对话里说这件事」): in front of what he had begun, never over it.
+   On a phone the box is not entered for him: an iPhone opens no keyboard for a program, and the page would make room for one that never comes */
+export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.trim();t.value=d?text+"\n"+t.value:text;draft.set(t.value);grow(t);if(WIDE.matches)t.focus()}
 /* slash commands, as in a terminal or Slack: typing "/" lists flow's skills; picking one only fills "/plan " in, he goes on writing and sends himself */
 /* the skills, their short names and lines for him, and their groups come from the board (skills.json) */
 const allSkills=()=>(S.proj?.skills||[]).flatMap(g=>g.skills);
