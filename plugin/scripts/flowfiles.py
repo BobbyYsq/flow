@@ -158,14 +158,33 @@ PARTS = {"asked": ("他要的", "What he wants"), "plan": ("方案", "Plan"), "d
          "progress": ("进度", "Progress"), "handback": ("交付", "Handback")}  # not shown to him: as a task written in Chinese or English names them
 
 
+TRY = ("怎么试", "How to try")  # not shown to him: the first part of 交付 (skill done), what he does to accept the work
+
+
+def tried(body, original):
+    """交付 as (how he tries it, the rest): the part under the heading of TRY, found by its place in the original, as a
+    translation calls it something else. Without that heading (a task from before): ("", all of it)."""
+    pieces, own = re.split(r"^### ", body, flags=re.M), re.split(r"^### ", original, flags=re.M)
+    n = next((i for i, x in enumerate(own) if i and x.split("\n")[0].strip() in TRY), 0)
+    if not n or n >= len(pieces):
+        return "", body
+    return pieces[n].partition("\n")[2].strip(), "### ".join(pieces[:n] + pieces[n + 1:]).strip()
+
+
 def parts(text, original=None):
     """A task file's sections under the names of PARTS, the same in every language. A translation keeps its original's
-    sections in their order, so each is named by its place there (original: that file's text), whatever it is called."""
+    sections in their order, so each is named by its place there (original: that file's text), whatever it is called.
+    "try" is there when 交付 says how he tries it (tried)."""
     sec, names = sections(text), list(sections(original if original is not None else text))
     if len(names) != len(sec):  # a translation not whole: by what its sections are called
         names = list(sec)
     key = {name: k for k, all_ in PARTS.items() for name in all_}
-    return {key[n]: body for n, body in zip(names, sec.values()) if n in key}
+    out = {key[n]: body for n, body in zip(names, sec.values()) if n in key}
+    if out.get("handback"):
+        own = sections(original) if original is not None else sec
+        how, rest = tried(out["handback"], next((own[n] for n in PARTS["handback"] if n in own), ""))
+        out.update({"try": how, "handback": rest} if how else {})
+    return out
 
 
 def outline(sec):

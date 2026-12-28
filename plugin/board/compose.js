@@ -1,10 +1,11 @@
 /* the box he writes in: words, a skill, attachments, sending, stopping, and what waits in the queue */
-import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING} from "./core.js";
+import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING, WIDE} from "./core.js";
 import {tr} from "./words.js";
 import {ask, toast} from "./bits.js";
 import {closeSheet, sheet} from "./sheet.js";
 import {loadChat, refresh, render} from "./data.js";
 import {sayTo, sayWhy} from "./say.js";
+import {setTab} from "./nav.js";
 import {viewFile} from "./viewer.js";
 import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
 
@@ -140,12 +141,14 @@ const listed=ts=>ts.map((x,i)=>`\n${i+1}. ${x.title}`).join("");
 export function goPlan(ids){const ts=ids.split(",").map(i=>S.proj.tasks.find(x=>x.id===i)).filter(Boolean);if(!ts.length)return;const [t]=ts;
   return sayFor(goText(ts),t.wishes?null:t.state==="awaiting-acceptance"?ts.length>1?[tr("{n} 件都收下？没试过的也会一起收，以后还能退回：",{n:ts.length})+listed(ts),tr("全部收下")]:[tr("收下「{t}」？AI 会把它合进主线，记一个版本；以后还能退回。",{t:t.title}),tr("收下")]:
     ts.length>1?[tr("{n} 份都开工？照这个先后，一件做完再做下一件：",{n:ts.length})+listed(ts),tr("全部开工")]:[tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")])}
+/* to where he talks, whatever page or sheet he is on: on a phone the chat is a page of its own, else it stands beside */
+export const toChat=()=>WIDE.matches?closeSheet():setTab("chat");
 /* a button's words, sent for him: after his yes (q: the question, its button) when there is one to ask */
 export async function sayFor(text,q){if(q&&!await ask(...q))return;
   if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));
-  await closeSheet();if(!onItsWay(text))return deliver({text,words:"",att:[],t:Date.now()/1000})}
+  await toChat();if(!onItsWay(text))return deliver({text,words:"",att:[],t:Date.now()/1000})}
 /* 「有地方不对」: which task it is stands in the box, what is wrong he writes himself */
-export async function wrong(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;await closeSheet();fillBox(tr("「{t}」有地方不对：",{t:t.title}));toast(tr("写哪里不对，再发出去。它会先写好怎么改，你看过再开工。"))}
+export async function wrong(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;await toChat();fillBox(tr("「{t}」有地方不对：",{t:t.title}));toast(tr("写哪里不对，再发出去。它会先写好怎么改，你看过再开工。"))}
 export async function unqueue(i){const q=S.queue.find(x=>x.id===i);  /* back into the box, to change or send again */
   try{const r=await api("/api/queue",{p:S.pid,drop:i});if(r.result==="gone")toast(tr("已经交给它了，撤不回来"));else if(q)giveBack({text:q.text,att:(q.files||[]).map(f=>({f}))},"");await loadChat()}catch(e){toast(e.message)}}
 /* 「停下，先听这句」: stop this round; what is queued goes to it as soon as it has stopped */

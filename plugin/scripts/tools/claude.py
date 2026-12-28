@@ -189,11 +189,11 @@ class Claude(ClaudeRecord):
         if signed:
             self._one_login()
         trust(root)
-        out = run(cmd[1:], timeout=120, cwd=root)
-        if "not trusted" in out:  # nothing began. Claude itself loses such a yes at times (anthropics/claude-code issue 97888): said once more, never a third time
+        out, begun = run(cmd[1:], timeout=120, cwd=root), re.compile(r"claude attach (\w+)")
+        if "not trusted" in out and not begun.search(out):  # nothing began. Claude itself loses such a yes at times (anthropics/claude-code issue 97888): said once more, never a third time
             trust(root)
             out = run(cmd[1:], timeout=120, cwd=root)
-        m = re.search(r"claude attach (\w+)", out)
+        m = begun.search(out)
         if not m:
             return None, {"text": out.strip()[-600:]} if out.strip() else msg("Claude 没有开起来。")
         short = m.group(1)

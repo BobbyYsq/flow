@@ -36,6 +36,8 @@ const word=t=>t.wishes?tr("记下了 {n} 条，还没写进方案",{n:t.wishes})
 /* for one, or for all of a kind (all). Those whose words are on their way are no longer in it, and with none left it is gone */
 const button=(of,all)=>{const ts=of.filter(t=>!going(t));return !ts.length?"":`<button class="go" data-go="${esc(ts.map(t=>t.id).join(","))}">${ts[0].wishes?all?tr("全部更新"):tr("说完了，更新方案"):ts[0].state==="awaiting-acceptance"?all?tr("全部收下"):tr("没问题，收下"):all?tr("全部开工"):tr("开工")}</button>`};
 const both=t=>button([t])+(t.state==="awaiting-acceptance"?`<button class="no" data-wrong="${esc(t.id)}">${tr("有地方不对")}</button>`:"");
+/* the same on the task's own page (task.js), "" when it waits for no word of his */
+export const answers=t=>Object.values(WAITS).some(w=>w.is(t))?both(t):"";
 const asks=()=>Object.keys(WAITS).map(k=>{const ts=waiting(k);if(!ts.length)return "";
   if(ts.length===1)return `<div class="asks${k==="done"?" two":""}"><button data-task="${esc(ts[0].id)}"><b>${word(ts[0])}</b><span>${orig(ts[0])}${esc(ts[0].title)}</span><i class="chev">›</i></button>${both(ts[0])}</div>`;
   return `<div class="asks"><button data-asks="${k}"><b>${WAITS[k].all(ts.length)}</b><span>${esc(ts.map(t=>t.title).join(tr("、")))}</span><i class="chev">›</i></button>${button(together(ts[0]),true)}</div>`}).join("");

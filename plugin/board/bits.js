@@ -50,6 +50,8 @@ export function setNow(page,act,text,warn){const e=page.querySelector(`[data-act
   e.innerHTML=!text?"":warn?`<span class="pill p-orange">${esc(text)}</span>`:`<span>${esc(text)}</span>`;if(text&&!matchMedia("(prefers-reduced-motion:reduce)").matches)e.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"})}
 /* one task as a line of a list: its name, where it stands, how far it got; a tap opens it */
 export const taskRow=t=>`<button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t">${orig(t)}${esc(t.title)}</div><div class="s">${esc(t.line)}</div>${bar(t)}</div>${pill(t.state)}<span class="chev">›</span></button>`;
+/* a task's steps: those done ticked, the one being done lit; without the skill's name each begins with, which is for the AI */
+export const stepList=t=>(t.steps||[]).length?`<div class="steps">`+t.steps.map((s,i)=>`<div class="stp ${i<t.done?"done":t.started&&i===t.done?"cur":""}"><span class="n">${i<t.done?"✓":i+1}</span><span>${esc(s.replace(/^\[[\w-]+\]\s*/,""))}</span></div>`).join("")+`</div>`:"";
 /* what most need not read (a long why, another way): its name, a tap shows it; open: " open" when it starts open */
 export const fold=(t,inner,open="")=>`<details class="more"${open}><summary><div class="sec"><span>${t}</span><span class="chev">›</span></div></summary>${inner}</details>`;
 /* one line of a list of steps, the first is 0; at: the step he is on. sub: a line under it */

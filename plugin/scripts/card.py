@@ -112,7 +112,7 @@ def step_line(root, chat, event=None):
     except store.Broken as e:
         return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
     page = "" if set(steps.RULES) <= set(has) else word("flow 更新了，规则变了：先把 {path} 重新整页读一遍，照新的做，再接着手上的事" if steps.outdated(chat) else "规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
-    return page + "\n".join(x for x in ("" if stuck else _step(s, has), stuck and word("{task} 的文件头还写着 stuck（负责人看到「等你处理」）。负责人已经答复，或者你正在为它做事：先把文件头改成 state: in-progress、needs-him: -，再动手。还没答复、你只是在回答：别动它", task=stuck), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人又提要求或说哪里不对：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
+    return page + "\n".join(x for x in ("" if stuck else _step(s, has), stuck and word("{task} 的文件头还写着 stuck（负责人看到「等你处理」）。负责人已经答复，或者你正在为它做事：先把文件头改成 state: in-progress、needs-him: -，再动手。还没答复、你只是在回答：别动它", task=stuck), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人要改这份方案（加要求、说哪里不对）：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。负责人提的是另一件事：不记进这份方案，照规则表走（一处的小改 quick，做好的东西坏了 fix，其余打开 plan，马上单独写它的完整方案）。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
 
 
 def _step(s, has):

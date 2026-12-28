@@ -1,7 +1,7 @@
 /* the overview tab: the whole state of development on one page */
 import {esc, S, WIDE} from "./core.js";
 import {orig, STATE, tr} from "./words.js";
-import {bar, pill, taskRow} from "./bits.js";
+import {bar, pill, stepList, taskRow} from "./bits.js";
 import {focusTask, OPEN} from "./nav.js";
 import {workList} from "./cards.js";
 import {hsum, isRed} from "./health.js";
@@ -25,9 +25,9 @@ export function overviewView(){
   if(P.needs.length)h+=`<div class="sec">${tr("待你处理")}</div>`+P.needs.map(k=>`<button class="needs" style="display:block;width:calc(100% - 32px);text-align:left" data-task="${esc(k.id)}"><b>${orig(k)}${esc(k.title)}</b><div class="s">${esc(k.needs)}</div></button>`).join("");
   if(!T.length)return h+`<div class="empty">${tr("还没有任务。到「对话」里说你要做什么，AI 会写一份方案。")}</div>`;
   /* ③ the task being followed: bar, its steps with the current one lit, who is doing it */
-  if(F){const cur=F.started?F.done:-1;const O=T.filter(OPEN);
-    h+=`<div class="sec">${cur>=0?tr("正在做的任务"):tr("选中的任务")}</div>`+(O.length>1?`<div class="filters">${O.map(t=>taskChip(t,t===F)).join("")}</div>`:"")+`<button class="card" data-task="${esc(F.id)}"><div style="display:flex;gap:8px;align-items:flex-start"><div class="t" style="flex:1">${orig(F)}${esc(F.title)}</div>${pill(F.state)}</div>${bar(F)}`+
-      ((F.steps||[]).length?`<div class="steps">`+F.steps.map((s,i)=>`<div class="stp ${i<F.done?"done":i===cur?"cur":""}"><span class="n">${i<F.done?"✓":i+1}</span><span>${esc(s)}</span></div>`).join("")+`</div>`:"")+
+  if(F){const O=T.filter(OPEN);
+    h+=`<div class="sec">${F.started?tr("正在做的任务"):tr("选中的任务")}</div>`+(O.length>1?`<div class="filters">${O.map(t=>taskChip(t,t===F)).join("")}</div>`:"")+`<button class="card" data-task="${esc(F.id)}"><div style="display:flex;gap:8px;align-items:flex-start"><div class="t" style="flex:1">${orig(F)}${esc(F.title)}</div>${pill(F.state)}</div>${bar(F)}`+
+      stepList(F)+
       `<div class="s" style="margin-top:8px">${esc(F.line)}</div>${whoLine(F)}</button>`}
   /* ④ the map: what this task changes, lit on the project's module map */
   if((P.modules||[]).length){

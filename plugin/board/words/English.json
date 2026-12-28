@@ -252,7 +252,6 @@
  "交接给了新对话：它先读项目文件，再接着做没做完的任务。": "Handed over to a new chat: it reads the project files first, then carries on with unfinished tasks.",
  "{err}\n\n{name} 的密钥可能不对：在看板设置 → AI 账号里检查密钥。": "{err}\n\n{name}'s key may be wrong: check it in board settings → AI accounts.",
  "不用订阅额度、直接按用量付钱的 AI。哪一家都在这里填；填好的每一条，在项目设置里都能选来开发或做代码审查。用它时只花这家接口的钱，不动你的订阅额度。": "AIs you pay per use instead of a subscription. Add any provider here; each one you add can be picked to develop or do code review in a project's settings. Using it spends that provider's money only, never your subscription quota.",
- "验收（做完了什么、怎么试）": "Acceptance (what was done, how to try it)",
  "API 密钥（按量付费）": "API keys (pay as you go)",
  "以后代码审查由 {ai} 来做。": "{ai} does code review from now on.",
  "决策记录": "Decision records",
@@ -1333,7 +1332,7 @@
  "这一家用完时 flow 拦不住：不想多花钱，就别在它的账号里打开超额付费。": "flow cannot stop this one when it runs out: to avoid extra cost, leave paid overage off in its account.",
  "方案等你看，还没动手": "Plan to review, nothing changed yet",
  "方案改了，等你看": "Changed plan to review",
- "{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人又提要求或说哪里不对：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手": "The plan of {task} still waits for the owner: do not build it. Only pressing \"Start building\", or a message that is nothing but those words, starts it; \"ok\", \"yes\", \"do it\" do not. The owner asks for more or says what is wrong: only note it under 他要的, wishes goes up by one, do not rewrite yet, wait until the owner says that is all. Once started, first open skill do and set its header to in-progress (queued when another task is being built), then begin",
+ "{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人要改这份方案（加要求、说哪里不对）：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。负责人提的是另一件事：不记进这份方案，照规则表走（一处的小改 quick，做好的东西坏了 fix，其余打开 plan，马上单独写它的完整方案）。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手": "The plan of {task} still waits for the owner: do not build it. Only pressing \"Start building\", or a message that is nothing but those words, starts it; \"ok\", \"yes\", \"do it\" do not. The owner wants this plan changed (more in it, a part wrong): only note it under 他要的, wishes goes up by one, do not rewrite yet, wait until the owner says that is all. The owner names another thing: do not note it here, follow the rules' table (one small change: quick; something built is broken: fix; anything else: open plan and write its own whole plan at once). Once started, first open skill do and set its header to in-progress (queued when another task is being built), then begin",
  "说给谁用、用来干什么就行。AI 会先问你几个问题，再给你一份大白话方案；方案旁边有「开工」，你点了它才开始做。": "Just say who it is for and what it does. The AI asks a few questions first, then gives you a plan in plain words; it starts only when you press \"Start building\" beside the plan.",
  "不用你动手。AI 会先写修复方案，你点「开工」才修": "Nothing to do by hand. The AI writes a repair plan first and repairs only after you press \"Start building\"",
  " | 记下了 {n} 条，还没写进方案（负责人说「说完了」再一起写）": " | {n} noted, not in the plan yet (written in together once the owner says that is all)",
@@ -1828,5 +1827,13 @@
  "随便打开一份。": "Open any one of them.",
  "先退出这个聊天。": "First, leave this chat.",
  "删掉这个练习？你自己的项目不受影响，以后点「？」能再开一次。": "Delete this practice? Your own projects are not touched, and you can start it again from “?” any time.",
- "这台电脑上还没有项目。有了以后，在这里勾要搬哪些，填上新电脑的配对码，两台连同一个 Wi-Fi 就能传。": "There are no projects on this computer yet. Once there are, tick the ones to move here, type the new computer's pairing code, and with both on the same Wi-Fi they are sent across."
+ "这台电脑上还没有项目。有了以后，在这里勾要搬哪些，填上新电脑的配对码，两台连同一个 Wi-Fi 就能传。": "There are no projects on this computer yet. Once there are, tick the ones to move here, type the new computer's pairing code, and with both on the same Wi-Fi they are sent across.",
+ "{n} 步，都做完了": "All {n} steps done",
+ "做了什么、查过什么": "What was done and checked",
+ "做到哪了": "How far it is",
+ "应该看到：": "You should see: ",
+ "怎么试": "How to try it",
+ "改到的模块和类": "Modules and classes it changes",
+ "要做的步骤": "Steps to come",
+ "谁做的、查过几次": "Who made it, how often it was checked"
 }

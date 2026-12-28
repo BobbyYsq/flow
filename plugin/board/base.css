@@ -88,6 +88,13 @@ button.row:active,label.row:active,button.needs:active,.card:active{background:v
 .recent{font-size:13px;color:var(--sub);padding:8px 16px;overflow-wrap:anywhere}.recent+.recent{border-top:.5px solid var(--line)}
 details.more{margin:0}details.more>summary{list-style:none;cursor:pointer}details.more>summary::-webkit-details-marker{display:none}
 details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{transform:rotate(90deg)}
+/* several folds as the lines of one list (a task's page) */
+.folds{margin:20px 16px 24px;border-radius:12px;overflow:hidden;background:var(--card)}.folds>details+details{border-top:.5px solid var(--line)}
+.folds>details>summary .sec{margin:0;padding:14px 16px;font-size:16px;color:var(--text);display:flex;justify-content:space-between;align-items:center}
+.folds .doc,.folds .group{margin:0;border-radius:0}.folds .btn{margin:0 16px 12px;width:calc(100% - 32px)}
+/* what he does to try it, one under the other */
+.trys{padding:4px 16px}.trys .stp{padding:12px 0;gap:12px;font-size:16px;font-weight:400}.trys .stp+.stp{border-top:.5px solid var(--line)}.trys .n{width:24px;height:24px;font-size:13px;font-weight:700}
+.trys .main{flex:1;min-width:0;overflow-wrap:anywhere}.trys .s{color:var(--sub);font-size:14px;margin-top:4px}.trys .md p{margin:0}
 .legend{font-size:13px;color:var(--text);margin:8px 20px 0}
 /* something that turns while he waits */
 .spin{display:inline-block;vertical-align:-4px;margin-right:8px}.btn .spin{border-color:#fff6;border-top-color:#fff}

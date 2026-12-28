@@ -1,0 +1,18 @@
+# The board in a real iPhone Safari (the simulator): what the keyboard does to the page.
+name: iphone
+on: {push: {branches: [try]}}
+permissions: {contents: read}
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo safaridriver --enable
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl list runtimes | grep -i ios
+          python3 .github/workflows/iphone.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots, path: shots}

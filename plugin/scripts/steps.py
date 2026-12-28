@@ -35,8 +35,8 @@ def now(root, chat, session):
 
 
 def waiting(root, chat, session, state="awaiting-approval"):
-    """The task of this chat that waits for him in this state: a plan for his yes, or (stuck) one he must do something for: its id, or ""."""
-    return next((t["id"] for t in flowfiles.tasks(root) if t["state"] == state and chat and ais.chat_of(t["chat"], session) == chat), "")
+    """The tasks of this chat that wait for him in this state: plans for his yes, or (stuck) what he must do something for: their ids, or ""."""
+    return "、".join(t["id"] for t in flowfiles.tasks(root) if t["state"] == state and chat and ais.chat_of(t["chat"], session) == chat)
 
 
 def given(event):
