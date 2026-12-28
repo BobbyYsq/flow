@@ -2,7 +2,7 @@
 # flow's one-line install for Mac and Linux:
 #   curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash
 # It makes sure git and python3 are there, downloads flow, checks the download, and runs flow's own install.py, which
-# says what it sets up. Nothing is sent anywhere, except when it fails and you say yes to telling flow's makers. Run again to repair or update. Everything is in a function called on
+# says what it sets up; then what PDFs are made with. Nothing is sent anywhere, except when it fails and you say yes to telling flow's makers. Run again to repair or update. Everything is in a function called on
 # the last line, so a download cut short runs nothing.
 set -u
 REPORT="${FLOW_FEEDBACK:-https://feedback.bobbyysq.com}"  # where a failed install can be told
@@ -56,6 +56,26 @@ linux_tools() {
   elif command -v apk >/dev/null; then $up apk add git python3 curl
   fi </dev/tty 2>&1
   ready || stop "没装上 Git 和 Python（要 3.9 以上）。请先装好它们，再运行同一行命令。" "Git and Python (3.9 or newer) could not be installed. Install them, then run the same line again."
+}
+
+pdf_tools() {  # what prints a page as a PDF (plugin/scripts/printer.py): flow works without it, so nothing here stops the install
+  local up="" pdf="$1/plugin/scripts/printer.py"; [ -f "$pdf" ] || return 0  # a version from before it
+  [ "$(id -u)" = 0 ] || up=sudo
+  say "→ 准备存 PDF 要用的东西（电脑里有 Chrome 或 Edge 就用它，没有才下载一个小的）" "→ Getting what PDFs need (Chrome or Edge if you have it, else a small download)"
+  if [ "$(uname)" = Linux ] && ! command -v apt-get >/dev/null && ! python3 -c "import sys; sys.path.insert(0, '$1/plugin/scripts'); import printer; sys.exit(not printer.browser())"; then
+    # these have a Chromium of their own, with all it needs
+    if command -v dnf >/dev/null; then $up dnf install -y chromium google-noto-sans-cjk-fonts
+    elif command -v pacman >/dev/null; then $up pacman -S --noconfirm --needed chromium noto-fonts-cjk
+    elif command -v zypper >/dev/null; then $up zypper -n install chromium google-noto-sans-cjk-fonts
+    elif command -v apk >/dev/null; then $up apk add chromium font-noto-cjk
+    fi </dev/tty 2>&1
+  fi
+  python3 "$pdf"
+  if [ $? = 3 ] && command -v apt-get >/dev/null; then  # Debian and Ubuntu: the libraries it needs, and a font with Chinese in it. libasound2 by its new name first: on Ubuntu 24.04 the old one also gets a stand-in that lacks half of it
+    $up apt-get satisfy -y -q "libnss3, libnspr4, libatk1.0-0, libatk-bridge2.0-0, libatspi2.0-0, libcups2, libdbus-1-3, libxkbcommon0, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxrandr2, libgbm1, libasound2t64 | libasound2, libpango-1.0-0, libcairo2, fonts-noto-cjk" </dev/tty 2>&1
+  fi
+  if python3 "$pdf" >/dev/null 2>&1; then say "✓ 能存 PDF 了" "✓ PDFs can be made"
+  else say "! 存 PDF 要用的东西没装成。不影响用 flow，它过后会自己再试。" "! What PDFs need could not be put in. flow works without it and will try again by itself."; fi
 }
 
 bar() {  # a download he watches
@@ -114,7 +134,9 @@ main() {
   if grep -q '^claude plugin install failed' "$home/install.log"; then
     say "! 看板装好了，但没能接进 Claude Code：在它里面还用不了 flow。运行 claude update 更新它，再运行一次同一行安装命令。原因写在 $home/install.log" "! The board is set up, but flow could not be added to Claude Code, so it does not work there yet. Run: claude update. Then run this same install line again. The reason is in $home/install.log"
   fi
-  python3 "$home/plugin/install.py" open || stop "看板没有打开。" "The board did not open."
+  local opened=1; python3 "$home/plugin/install.py" open || opened=
+  pdf_tools "$home"  # after the board is open: on a slow line this takes long, and he can begin meanwhile
+  [ -n "$opened" ] || stop "看板没有打开。" "The board did not open."
   say "✓ 装好了。浏览器里打开的就是 flow；以后点桌面上的 flow 图标。" "✓ Done. flow is open in your browser; from now on click the flow icon on your desktop."
 }
 

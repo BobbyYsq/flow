@@ -1,6 +1,6 @@
 /* small drawn pieces every page uses: a message, a yes/no, a pill, a progress bar, a segment control, a ring, the clipboard */
 import {$, esc} from "./core.js";
-import {STATE, tr} from "./words.js";
+import {orig, STATE, tr} from "./words.js";
 
 export function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
 /* yes/no drawn like an iOS alert (the browser's own box shows the board's address on top); resolves true on the right button */
@@ -21,13 +21,36 @@ export async function copyText(text){
 export const copyFailed=()=>toast(tr("没复制上，长按文字自己选吧"));
 /* how full something is, as a ring (a quota, the chat's length), with a label in its middle when there is room, in the
    colour and at the letter size (font) whoever draws it gives */
-export function ring(pct,size,width,label="",col="var(--blue)",font=size*.25){const m=size/2,r=m-width/2-3.5*(size>40),c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${pct==null?"var(--gray)":col}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 ${m} ${m})"/>${label?`<text x="${m}" y="${m+font*.36}" text-anchor="middle" font-size="${font}" fill="currentColor">${label}</text>`:""}</svg>`}
-/* one gauge as a line of a list: the ring with its number, what it measures, a line under it */
-export const dial=(pct,col,t,sub="")=>`<div class="row dial">${ring(pct,52,5,pct==null?"—":Math.round(pct)+"%",col)}<div class="main"><div class="t">${esc(t)}</div>${sub?`<div class="s">${esc(sub)}</div>`:""}</div></div>`;
+export function ring(pct,size,width,label="",col="var(--blue)",font=size*.25,middle=""){const m=size/2,r=m-width/2-3.5*(size>40),c=2*Math.PI*r,v=pct==null?0:Math.max(0,Math.min(100,pct));
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/>${pct==null?"":`<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${col}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 ${m} ${m})"/>`}${middle}${label?`<text x="${m}" y="${m+font*.36}" text-anchor="middle" font-size="${font}" fill="currentColor">${label}</text>`:""}</svg>`}
 /* a ring cut into parts ([how many, colour], in order), with something drawn or written in its middle (an svg piece); null: nothing known, all gray */
 export function parts(segments,size,width,middle){const m=size/2,r=m-width/2,c=2*Math.PI*r,all=(segments||[]).filter(([n])=>n>0),sum=all.reduce((a,[n])=>a+n,0),gap=all.length>1?2:0;let at=0;
   const arc=(n,col)=>{const len=c*n/sum,p=`<circle class="part" data-n="${n}" cx="${m}" cy="${m}" r="${r}" fill="none" stroke="${col}" stroke-width="${width}" stroke-dasharray="${Math.max(1.5,len-gap)} ${c}" stroke-dashoffset="${-at}" transform="rotate(-90 ${m} ${m})"/>`;at+=len;return p};
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${sum?all.map(([n,col])=>arc(n,col)).join(""):`<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${width}"/>`}${middle}</svg>`}
+/* what a ring is about, drawn in its middle (32 across): the quota, the chat's length, the project's health, its tasks */
+const GLYPH={quota:'<path d="M17.2 8.5l-6 8.6h4.3l-.9 6.4 6-8.7h-4.3z" fill="currentColor" stroke="none"/>',
+  length:'<path d="M10.2 10.2h11.6a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8h-6.3l-3.3 2.9v-2.9h-2a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8zM12 13.7h8M12 16.5h5"/>',
+  health:'<path d="M8.5 16.5h3.5l2-4.5 3.5 9 2-4.5h4"/>',tasks:'<path d="M9.3 11.6l1.4 1.4 2.4-2.7M9.3 18.6l1.4 1.4 2.4-2.7M16 12h6.5M16 19h6.5"/>'};
+/* one such ring: how much of it is full (share, null: nothing to say) in its colour, or cut into parts; num: a number that matters more than the picture.
+   The same drawing stands under the box he writes in and, larger, at the top of its panel (look) */
+export function mark(name,{share=null,col="",segments,num}){const mid=num?`<text x="16" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="var(--red)">${num}</text>`:
+    `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${col&&share!=null?` style="color:${col}"`:""}>${GLYPH[name]}</g>`;
+  return segments===undefined?ring(share,32,3,"",col,0,mid):parts(segments,32,3,mid)}
+/* what every small panel is made of (sheet.js small), so they all look alike: on top the ring he tapped (art, or none) with one sentence and
+   a line under it; then its own (body); last one button to the whole page (to: its words, what it carries) */
+export const look=({art="",line,sub="",body="",to})=>`<div class="look">${art}<div class="main"><div class="lk-t">${line}</div>${sub?`<div class="s">${sub}</div>`:""}</div></div>${body}${to?`<button class="btn plain" ${to[1]}>${to[0]} ›</button>`:""}`;
+/* one line of a page of settings: its picture (a name in ICON), its name, how it stands now, and a tap opens its page (act: events.js ACTS). setNow
+   writes how it stands, also later, when it is known: only that word changes, softly; warn: it asks something of him */
+const ICON={ai:["purple",'<circle cx="12" cy="8.4" r="3.4"/><path d="M5.6 19.4c.6-3.7 3.2-5.6 6.4-5.6s5.8 1.9 6.4 5.6"/>'],bell:["red",'<path d="M6 16.4V11a6 6 0 0 1 12 0v5.4zM4.6 16.4h14.8M10.4 19.6h3.2"/>'],
+  phone:["green",'<rect x="7.4" y="3.6" width="9.2" height="16.8" rx="2.2"/><path d="M11 17.4h2"/>'],globe:["blue",'<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c-5 5-5 11.4 0 16.4M12 3.8c5 5 5 11.4 0 16.4"/>'],
+  learn:["orange",'<path d="M12 5.6L3.4 9.8 12 14l8.6-4.2zM6.8 11.6v4.6c3 2.4 7.4 2.4 10.4 0v-4.6"/>'],talk:["teal",'<path d="M4.8 5.4h14.4v10.4h-7.6l-3.8 3.4v-3.4h-3z"/>'],
+  version:["gray",'<path d="M12 4.4v10M7.8 10.4l4.2 4.2 4.2-4.2M5 19.4h14"/>'],computer:["gray",'<rect x="3.8" y="5" width="16.4" height="11.4" rx="1.8"/><path d="M8.6 19.8h6.8M12 16.4v3.4"/>']};
+export const setRow=({act,icon,name,sub="",danger})=>`<button class="row" data-act="${act}">${ICON[icon]?`<span class="si" style="background:var(--${ICON[icon][0]})"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon][1]}</svg></span>`:""}<div class="main"><div class="t"${danger?' style="color:var(--red)"':""}>${name}</div>${sub?`<div class="s">${sub}</div>`:""}</div><span class="now"></span><span class="chev">›</span></button>`;
+export function setNow(page,act,text,warn){const e=page.querySelector(`[data-act="${act}"] .now`);if(!e||e.dataset.is===text+!!warn)return;e.dataset.is=text+!!warn;
+  e.innerHTML=!text?"":warn?`<span class="pill p-orange">${esc(text)}</span>`:`<span>${esc(text)}</span>`;if(text&&!matchMedia("(prefers-reduced-motion:reduce)").matches)e.animate([{opacity:0},{opacity:1}],{duration:250,easing:"ease-out"})}
+/* one task as a line of a list: its name, where it stands, how far it got; a tap opens it */
+export const taskRow=t=>`<button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t">${orig(t)}${esc(t.title)}</div><div class="s">${esc(t.line)}</div>${bar(t)}</div>${pill(t.state)}<span class="chev">›</span></button>`;
+/* what most need not read (a long why, another way): its name, a tap shows it; open: " open" when it starts open */
+export const fold=(t,inner,open="")=>`<details class="more"${open}><summary><div class="sec"><span>${t}</span><span class="chev">›</span></div></summary>${inner}</details>`;
 /* one line of a list of steps, the first is 0; at: the step he is on. sub: a line under it */
 export const step=(n,at,t,sub="")=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n+1}. ${t}</div>${sub?`<div class="s">${sub}</div>`:""}</div><span class="pill ${n<at?"p-green":n===at?"p-blue":"p-gray"}">${n<at?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;

@@ -4,7 +4,7 @@
    way, and one that cannot get it (an iPhone with a Chinese App Store) hears so before anything is installed. */
 import {$, api, esc, lib, S} from "./core.js";
 import {said, tr} from "./words.js";
-import {ask, copyFailed, copyText, step, toast} from "./bits.js";
+import {ask, copyFailed, copyText, fold, step, toast} from "./bits.js";
 import {render} from "./data.js";
 import {isTop, SH, sheet, whenRead} from "./sheet.js";
 
@@ -16,6 +16,8 @@ const now=step=>{if(step!==AT){AT=step;render()}};
 /* "" : nothing to say here (he is on the phone, or it has a web address of its own, or not known yet), "off", "on" */
 export function phoneState(){if(!HERE)return "";if(!asked){asked=true;api("/api/remote").then(s=>now(s.step),()=>{asked=false})}
   return !AT||AT==="public"?"":AT==="ready"?"on":"off"}
+/* the same, asked now (the line in the settings); on a phone it is on: he is using it there */
+export async function phoneNow(){if(!HERE)return matchMedia("(pointer: coarse)").matches?"on":"";now((await api("/api/remote")).step);return phoneState()}
 export const phoneCard=()=>phoneState()!=="off"||localStorage.getItem(LATER)||S.home.learn?.tips?.phone?"":`<div class="needs" style="margin-top:12px"><b>${tr("手机上也能用 flow")}</b><div class="s">${tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。")}</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"><button class="btn" data-act="remote" style="margin:0;width:auto;flex:1;white-space:nowrap">${tr("连上手机")}</button><button class="btn plain" data-act="phlater" style="margin:0;width:auto;flex:1;white-space:nowrap">${tr("以后再说")}</button></div></div>`;
 export function phoneLater(){localStorage.setItem(LATER,"1");render();toast(tr("好。想用时：看板设置 → 在手机上用"))}
@@ -34,7 +36,6 @@ const kindAsk=()=>`<div class="explain say" style="margin-top:0">${tr("你的手
 const warn=k=>k==="android"?`<div class="explain say">${tr("先看一眼：华为手机如果是 HarmonyOS 5 或更新的系统，装不了安卓的安装包，现在还连不上，先只在电脑上用 flow。别的安卓手机都可以往下做。")}</div>`:`<div class="explain say">${tr("先看一眼：你的 App Store 如果是中国区的，里面没有 Tailscale，要用其他地区的 Apple 账号下载。没有的话，先只在电脑上用 flow。手机要 iOS 16 或更新。")}</div>`;
 const account=k=>k==="iphone"?tr("iPhone 用苹果账号最省事。"):tr("安卓用谷歌账号最省事；在国内用微软账号，没有的话先去微软官网免费建一个。");
 const pin=k=>k==="iphone"?tr("打开后，点「分享」→「添加到主屏幕」，以后像 App 一样打开。"):tr("打开后，点浏览器菜单 →「添加到主屏幕」，以后像 App 一样打开。");
-const fold=(t,inner,open="")=>`<details class="more"${open}><summary><div class="sec"><span>${t}</span><span class="chev">›</span></div></summary>${inner}</details>`;
 async function appCode(k){const then=tr("装好后打开它，点「允许」添加 VPN，再用和电脑一样的账号登录。");
   const shop=`${await code(PHONE)}<div class="explain">${tr("用手机相机扫，会打开应用商店。")} `,file=`${await code(APK)}<div class="explain">${tr("用手机自带的相机扫，别用微信扫。会从 Tailscale 官网下载安装包（100 MB 出头），手机问要不要安装时点允许。")} `;
   if(k==="iphone")return shop+then+"</div>";

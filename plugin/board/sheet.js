@@ -20,8 +20,8 @@ function pageHTML(title,body,prev,act,small){const inner=`<div class="scroll"><d
    began small: its button as a selector (the page behind is drawn anew meanwhile), where that button was seen last, whether the panel is above it. */
 const GAP=8,ROUND=20;
 const keyOf=el=>"."+el.classList[0]+[...el.attributes].filter(a=>a.name.startsWith("data-")).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join("");
-const still=()=>matchMedia("(prefers-reduced-motion:reduce)").matches;
-const curve=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+export const still=()=>matchMedia("(prefers-reduced-motion:reduce)").matches;
+export const curve=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function place(){const P=SH.small,r=SH.root,b=document.querySelector(P.key);if(b){const x=b.getBoundingClientRect();if(x.width)P.at=x}
   const a=P.at,W=document.documentElement.clientWidth,H=document.documentElement.clientHeight,w=Math.min(380,W-2*GAP),mid=a.left+a.width/2,left=Math.max(GAP,Math.min(W-w-GAP,mid-w/2));
   P.up=a.top>H/2;const far=GAP+a.height/2,st=r.style;st.width=w+"px";st.left=left+"px";st.top=P.up?"":a.bottom+GAP+"px";st.bottom=P.up?H-a.top+GAP+"px":"";

@@ -8,6 +8,7 @@ import {ask, toast} from "./bits.js";
 import {md} from "./md.js";
 import {loadChat, loadProject, render} from "./data.js";
 import {closeSheet, sheet} from "./sheet.js";
+import {helpBtn} from "./guide.js";
 import {setTab} from "./nav.js";
 import {viewFile} from "./viewer.js";
 import {listPage, outputs, outRow} from "./files.js";
@@ -31,8 +32,8 @@ function body(){const p=P();
   <div class="cp-btns"><button data-cp="instructions"><b>${tr("指令")}</b><span>${p.instructions?.trim()?tr("已写"):tr("未写")}</span></button><button data-cp="files"><b>${tr("文件")}</b><span>${tr("{n} 个",{n:(p.outputs||[]).length+(p.files||[]).length})}</span></button><button data-cp="memory"><b>${tr("记忆")}</b><span>${tr("{n} 条",{n:(p.memory||"").split("\n").filter(l=>l.trim().startsWith("-")).length})}</span></button></div>
   <div class="sec">${tr("最近")}</div>${chatRows()}`}
 function page(){const name=P().name||"";
-  if(S.tab==="chat")return `<div class="nav solid"><div class="side"><button class="navbtn" data-cp="list" aria-label="${tr("回到 {p}",{p:name})}">‹ ${esc(name)}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r"><button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}`;
-  return `<div class="nav"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r"><button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>
+  if(S.tab==="chat")return `<div class="nav solid"><div class="side"><button class="navbtn" data-cp="list" aria-label="${tr("回到 {p}",{p:name})}">‹ ${esc(name)}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}`;
+  return `<div class="nav"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>
   <div class="scroll" id="sc-cp"><div class="pad">${body()}</div></div><button class="cp-fab" data-cp="new" aria-label="${tr("新对话")}">＋</button>`}
 function desk(){return `<div class="nav"><h1 style="text-align:left">${esc(P().name||"")}</h1><div class="side r"><button class="navbtn" data-cp="new">＋ ${tr("新对话")}</button></div></div><div class="scroll" id="sc-cp-r"><div class="pad">${body()}</div></div>`}
 KIND_VIEWS.chat={page,desk};

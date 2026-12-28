@@ -22,7 +22,7 @@ const PAGE_PID=(location.pathname.match(/^\/p\/([^/]+)/)||[])[1];
                    slashAll: compose.js · cfold: structure.js · lists, files: files.js · cpHidden: chat.js
    how it was left sp (each page's scroll), gh (each map's height), pz (each map's place and zoom) */
 export let S={view:PAGE_PID?"project":"home",pid:PAGE_PID?decodeURIComponent(PAGE_PID):null,tab:"overview",sview:"mods",sfilter:null,home:null,proj:null,chat:[],chatN:0,queue:[],running:false,ver:"",online:true,trouble:"",sp:{},gh:{}};
-export const draft={get:()=>localStorage.getItem("flow3-draft:"+S.pid)||"",set:v=>v?localStorage.setItem("flow3-draft:"+S.pid,v):localStorage.removeItem("flow3-draft:"+S.pid)};
+export const draft={get:()=>localStorage.getItem("flow3-draft:"+S.pid)||"",set:(v,pid=S.pid)=>v?localStorage.setItem("flow3-draft:"+pid,v):localStorage.removeItem("flow3-draft:"+pid)};
 /* what goes with his next words: a skill picked from 「/」 or by typing it (shown as a tag above his words) and
    the files he attached (stored names from /api/upload; up: still uploading). Kept in the browser like the draft. */
 export const compose={get:()=>{const c=JSON.parse(localStorage.getItem("flow3-compose:"+S.pid)||"null")||{};return {chip:c.chip||"",att:(c.att||[]).filter(a=>a.f)}},

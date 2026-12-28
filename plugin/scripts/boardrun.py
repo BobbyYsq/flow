@@ -12,7 +12,7 @@ BOARD = PLUGIN / "board" / "server.py"
 
 def command():
     """What the system runs at sign-in. On Windows with the board's file named in it: there a program is found by its
-    command line, and flow 3.26.0-beta.7 and older, put back over this one, look for that file."""
+    command line, and flow 3.34.0 and older, put back over this one, look for that file."""
     return [str(PLUGIN / "scripts" / "keeper.py")] + ([str(BOARD)] if os.name == "nt" else [])
 
 

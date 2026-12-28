@@ -8,10 +8,12 @@ import {dropKey} from "./paid.js";
 import {capRule} from "./quota.js";
 import {backTo, SH, sheet} from "./sheet.js";
 
+/* signed out, and he counts on it: it worked here, or a project uses it. The one test, for the line in the settings and for its own page */
+export const lost=a=>a.out&&(a.worked||(S.home?.projects||[]).some(p=>!p.gone&&Object.values(p.roles||{}).includes(a.id)));
 const pillOf=a=>a.answered?["p-green",tr("能用")]:a.state==="in"?["p-blue",tr("已登录")]:a.state==="login"?["p-orange",tr("要登录")]:a.id&&a.key_end?["p-orange",tr("要试一句")]:["p-gray",a.state==="install"?tr("没装"):tr("没填")];
 export const row=(a,i,kind)=>{const [c,w]=pillOf(a);return `<button class="row" data-acc="${kind}:${i}"><div class="main"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.line)}${a.untried&&!a.answered?" · "+tr("还没用真账号试过"):""}</div></div><span class="pill ${c}">${w}</span><span class="chev">›</span></button>`};
 /* nobody has used this one with a real account yet: he is told, and that his word about it helps */
-export const untried=a=>a.untried&&!a.answered?`<div class="explain">${tr("这一家是照官方说明接的，还没有人用真账号试过。不成的话，在看板设置里点「反馈」告诉作者。")}</div>`:"";
+export const untried=a=>a.untried&&!a.answered?`<div class="explain">${tr("这一家是照官方说明接的，还没有人用真账号试过。不成的话，在看板设置里点「告诉作者哪里不对」说一声。")}</div>`:"";
 export const link=(u,t,main)=>`<a class="btn${main?"":" plain"}" style="text-align:center;text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
 /* a wait of more than a moment: something that turns, and the seconds, so nobody thinks it is stuck */
 export const waiting=(text,from)=>`<span class="spin"></span>${text} <span data-since="${from}"></span>`;

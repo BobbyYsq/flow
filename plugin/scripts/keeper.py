@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boardrun  # noqa: E402
 import feedback  # noqa: E402
 import flowhome  # noqa: E402
+import printer  # noqa: E402
 import store  # noqa: E402
 import update  # noqa: E402
 from flowhome import HOME, PLUGIN  # noqa: E402
@@ -47,7 +48,7 @@ def keep():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     flowhome.asked()  # a note from before this start is not done any more
     boardrun.stop()            # a board whose keeper was ended by force
-    board, began, wait = None, 0.0, 1
+    board, began, wait, look = None, 0.0, 1, time.time() + 60  # look: when to see whether PDFs can be made here; not while the board is starting
     try:
         while True:
             if board is None or board.poll() is not None:
@@ -60,6 +61,10 @@ def keep():
             what = flowhome.asked()
             if what in DO:
                 apart(*DO[what])
+            if time.time() > look:
+                look = time.time() + 6 * 3600
+                if not printer.browser():  # a computer that got this version by an update, or where it did not come at the install
+                    apart(["scripts/printer.py"], HOME / "update.log")
             time.sleep(1)
     finally:
         if board is not None and board.poll() is None:
@@ -235,7 +240,7 @@ def _put_in(again, pressed):
                 _rename(now, before)
                 update.state(before="" if found["back"] else version)
             shutil.rmtree(now, ignore_errors=True)
-            update.state(failed="", back="", done={"version": version, "from": was, "at": time.time(), "back": found["back"], "settings": with_settings})
+            update.state(failed="", back="", dev_version=version if found["dev"] else "", done={"version": version, "from": was, "at": time.time(), "back": found["back"], "settings": with_settings})
             return f"{'taken back' if found['back'] else 'updated'}: {was} → {version}" + (", with the settings from before" if with_settings else "") + (f"; not all of them, they are in {kept}" if kept else "")
         update.state(failed=version)
         wrong, end = why, "was not replaced"

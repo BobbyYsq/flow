@@ -25,4 +25,4 @@
 .hmore{margin-top:10px;font-size:14px}.hmore summary{color:var(--blue);min-height:32px;display:flex;align-items:center;cursor:pointer}
 .hcs{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.pfoot .hcs{justify-content:flex-start}
 /* the small panel of the health ring: four numbers beside each other */
-.hpanel{margin-bottom:0}.hcells{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:14px;text-align:center}.hcells b{display:flex;align-items:center;justify-content:center;gap:5px;font-size:20px}.hcells span{font-size:12px;color:var(--sub);line-height:1.25;display:block;margin-top:2px}
+.look .hv-t{font-size:inherit;letter-spacing:inherit}.look .hv-n{font-size:14px;margin-top:0}.hcells{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:0;text-align:center}.hcells b{display:flex;align-items:center;justify-content:center;gap:5px;font-size:20px}.hcells span{font-size:12px;color:var(--sub);line-height:1.25;display:block;margin-top:2px}

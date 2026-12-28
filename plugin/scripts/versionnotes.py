@@ -6,18 +6,13 @@ an update, and the history of every version. One source: plugin/versions/<versio
   ## English
   ## 中文
 
-A development version reads the notes of the version it is on its way to. Old notes stand as they were written."""
+A development version has the number it goes out with, so its notes may not be written yet."""
 import re
 
 import update
 from flowhome import PLUGIN
 
 FOLDER = PLUGIN / "versions"
-
-
-def public(version):
-    """The version a development one is on its way to; any other: itself."""
-    return version.partition(".dev.")[0]
 
 
 def read(text, lang="中文"):
@@ -38,12 +33,13 @@ def every(lang):
 def news():
     """After an update he was not told of yet: "page" (it opens by itself), "line" (he does not want that, or the version was
     taken back: a line on the home page); "" when there is nothing to tell. The record of an update is written by the keeper
-    of the version before it, and one up to 3.27.0-beta.1 says nothing of "back": it could not take a version back."""
+    of the version before it, and one up to 3.35.1 says nothing of "back": it could not take a version back."""
     s = update.state()
     done, seen = s.get("done"), s.get("seen") or {}
     if not done or seen.get("at") == done["at"]:
         return ""
-    if not done.get("back") and seen.get("version") == public(done["version"]):  # one more on the way to a version he read of
+    if not done.get("back") and (update.now_called(seen.get("version")) == done["version"]  # what he read as a development version, now published
+                                     or not (FOLDER / f"{done['version']}.md").is_file()):  # a development one, its notes not written yet
         return ""
     return "line" if done.get("back") or s.get("tell") is False else "page"
 
@@ -51,18 +47,18 @@ def news():
 def about(lang):
     """What the page needs: every version, and which came since he was last told."""
     s, here = update.state(), update.installed()
-    done, seen = s.get("done") or {}, (s.get("seen") or {}).get("version")
-    after = max((v for v in (seen, done.get("from")) if update.order(v)), key=update.order, default="") if not done.get("back") else here
-    notes = every(lang)
-    new = [n["version"] for n in notes if after and update.order(after) < update.order(n["version"]) <= update.order(public(here))]
-    return {"notes": notes, "new": new or [public(here)], "here": public(here), "tell": s.get("tell") is not False}
+    done, seen = s.get("done") or {}, (s.get("seen") or {}).get("version")  # both may be from before the new numbers
+    after = max((v for v in map(update.now_called, (seen, done.get("from"))) if update.order(v)), key=update.order, default="") if not done.get("back") else here
+    notes = [{**n, **update.named(n["version"])} for n in every(lang)]
+    new = [n["version"] for n in notes if after and update.order(after) < update.order(n["version"]) <= update.order(here)]
+    return {"notes": notes, "new": new or [here], "here": here, "tell": s.get("tell") is not False}
 
 
 def act(do, on=None):
     """seen: he was told of this update. tell: does the page open by itself after one. What is still to tell comes back."""
     if do == "seen":
         done = update.state().get("done") or {}
-        update.state(seen={"at": done.get("at"), "version": public(update.installed())})
+        update.state(seen={"at": done.get("at"), "version": update.installed()})
     elif do == "tell":
         update.state(tell=on is True)
     return {"news": news()}

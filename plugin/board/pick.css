@@ -5,7 +5,7 @@
 .ptest{flex:none;color:var(--blue);font-size:14px;padding:8px 6px;white-space:nowrap}.ptest:active{opacity:.4}.ptest:disabled{color:var(--sub)}
 .pad>*{transition:opacity .2s}.pwait>*{opacity:.55;pointer-events:none}
 /* how hard it thinks stays in sight, however many models there are */
-.peff{position:sticky;bottom:0;z-index:1;background:var(--bg);padding:12px 20px 2px}
+.peff{position:sticky;top:0;z-index:1;background:var(--bg);padding:2px 20px 12px}.look .hard{font-weight:400;color:var(--sub)}
 .ph{display:flex;align-items:baseline;gap:8px;font-size:15px}.pv{color:var(--sub);flex:1}
 .ptrack{position:relative;height:40px;--w:28px}
 .ptrack::before,.ptrack::after{content:"";position:absolute;left:0;top:17px;height:6px;width:100%;border-radius:3px;background:var(--fill)}

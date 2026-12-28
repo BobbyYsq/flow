@@ -2,8 +2,8 @@
 import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING} from "./core.js";
 import {tr} from "./words.js";
 import {ask, toast} from "./bits.js";
-import {closeSheet} from "./sheet.js";
-import {loadChat, render} from "./data.js";
+import {closeSheet, sheet} from "./sheet.js";
+import {loadChat, refresh, render} from "./data.js";
 import {sayTo, sayWhy} from "./say.js";
 import {viewFile} from "./viewer.js";
 import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
@@ -22,8 +22,8 @@ export function settle(){const p=pending.get();if(!p)return;const after=S.chat.f
      lag. It also settles a line whose answer the page never heard (reloaded while sending). Without it a line could
      wait forever and block the next one (one line on its way at a time). */
   if(!S.running&&Date.now()/1000-p.t>120)after.some(e=>e.who==="him")?pending.set(null):giveBack(p,lost(p))}
-/* the list the 「/」 button opened closes on a tap anywhere but the list and the button (like any popover) */
-document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash,[data-act='slash']"))slashAll(false)},true);
+/* the whole list of skills (「＋」 → 「技能」) closes on a tap anywhere but the list (like any popover) */
+document.addEventListener("click",e=>{if(S.slashAll&&!e.target.closest("#slash"))slashAll(false)},true);
 /* the composer's buttons never take the focus from the box, as in any chat app: the keyboard stays, and nothing moves
    between pressing and lifting (the tab bar comes back when typing ends, which would move the button away) */
 document.addEventListener("pointerdown",e=>{if(e.target.closest(".composer .acts button,.asks,.tip,.course,.tobottom button,[data-copy],[data-cbcopy]")&&document.activeElement?.id==="say")e.preventDefault()});
@@ -44,9 +44,9 @@ const skillName=n=>{const k=allSkills().find(x=>x.id===n);return k?tr(k.name):n}
 const skillDesc=n=>{const k=allSkills().find(x=>x.id===n);return k&&k.desc?tr(k.desc):""};
 /* a skill he picked shows as a tag above his words; what is sent is still "/plan <his words>" */
 export function pickSkill(n){slashAll(false);const c=compose.get();c.chip=n;compose.set(c);const t=$("#say");if(t&&/^\/[a-z-]*$/.test(t.value)){t.value="";draft.set("");grow(t)}$("#slash")&&($("#slash").hidden=true);refreshCompose();t?.focus()}
-/* one skill list: typing "/x" lists the skills starting so (flat); the 「/」 button (S.slashAll) lists all of them in
+/* one skill list: typing "/x" lists the skills starting so (flat); 「＋」 → 「技能」 (S.slashAll) lists all of them in
    groups; anything else closes it. Recomputed after every render, so it never depends on what the page redrew. */
-export function slashAll(on){S.slashAll=on;$("[data-act='slash']")?.classList.toggle("on",on);slashMenu()}
+export function slashAll(on){S.slashAll=on;slashMenu()}
 export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return;const m=t.value.match(/^\/([a-z-]*)$/),skills=allSkills().map(k=>k.id);
   const row=n=>`<button class="row" data-sk="${n}"><div class="main"><div class="t">${esc(skillName(n))} <span style="color:var(--sub);font-weight:400">/${n}</span></div><div class="s">${esc(skillDesc(n))}</div></div></button>`;
   const list=m?skills.filter(n=>n.startsWith(m[1])):[];
@@ -59,11 +59,13 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
 export function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".chat");if(!box||box.hidden||!c||!app)return;
   const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().top:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
-/* 「＋」 opens the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do; a
-   sheet of our own before it only repeated the same choices (he: 「这样重复了」). It is told which kinds the developer
+/* 「＋」: what can go with his words, a photo or file or one of flow's skills (a chat project has no skills: there 「＋」 is openPlus itself) */
+export const openPut=from=>sheet(tr("添加"),`<div class="group">${[["plus",tr("照片或文件"),tr("和你的话一起发给它")],["slash",tr("技能"),tr("挑一套做法，例如查进度；打「/」也会列出来")]].map(([a,t,s])=>`<button class="row" data-act="${a}"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><span class="chev">›</span></button>`).join("")}</div>`,null,{small:from});
+/* the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do: straight from his tap, or an
+   iPhone does not open it. It is told which kinds the developer
    AI can see (accepts), so the phone greys out the rest and turns library photos into a kind it can see */
 export function openPlus(){const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=accepts();
-  i.onchange=()=>addFiles([...i.files]);i.click()}
+  i.onchange=()=>addFiles([...i.files]);i.click();closeSheet()}
 export function attsHTML(){const c=compose.get();const l=c.att.concat(UPLOADING);return l.length?tiles(l,true):""}
 /* what the developer AI can see (its entry's reads, from the board): the only list that decides */
 const reads=()=>(S.proj&&S.proj.reads)||["text"];
@@ -117,13 +119,14 @@ export async function send(){
   const text=c.chip?("/"+c.chip+(words?" "+words:"")):words;  /* as the chat will show it */
   const p={text,words,chip:c.chip,att:c.att,t:Date.now()/1000};
   draft.set("");compose.set(null);t.value="";grow(t);refreshCompose();return deliver(p)}
-/* one line of his on its way: shown at once, given back when it did not get there */
+/* one line of his on its way: shown at once, given back when it did not get there. Then the project is read before the chat: his line in the chat ends the wait,
+   and a button whose words it was would stand there again for a moment, by what the task was before */
 async function deliver(p){pending.set(p);render(true);  /* his own line: go to the end, as chat apps do */
   try{const r=await sayTo(p.text,p.att.map(a=>a.f));
     if(r==="declined")return giveBack(p,"");
     if(r==="queued"){pending.set(null);await loadChat();return}
     if(r!=="ok"){giveBack(p,sayWhy(r));return loadChat()}
-    S.running=true;render();await loadChat()}catch(e){giveBack(p,tr("没发出去：")+e.message)}}
+    S.running=true;render();await refresh()}catch(e){giveBack(p,tr("没发出去：")+e.message)}}
 /* what the button beside what waits for him says for him: the words the rules know (RULES.md, the rows of skills do and plan; skill done). One task or
    several of one kind, named in the order they are to be built. What he has begun to write stays in the box */
 export const goText=ts=>{const t=ts.map(x=>x.title).join(tr("」「"));return ts[0].wishes?tr("说完了，更新方案：「{t}」",{t}):ts[0].state==="awaiting-acceptance"?tr("收：「{t}」",{t}):tr("开工：「{t}」",{t})};

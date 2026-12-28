@@ -1,7 +1,7 @@
 /* the overview tab: the whole state of development on one page */
 import {esc, S, WIDE} from "./core.js";
 import {orig, STATE, tr} from "./words.js";
-import {bar, pill} from "./bits.js";
+import {bar, pill, taskRow} from "./bits.js";
 import {focusTask, OPEN} from "./nav.js";
 import {workList} from "./cards.js";
 import {hsum, isRed} from "./health.js";
@@ -42,7 +42,7 @@ export function overviewView(){
   /* ⑥ the other tasks, folded */
   const others=T.filter(t=>t!==F);
   if(others.length){const open=others.filter(OPEN),closed=others.filter(t=>!OPEN(t));
-    const list=a=>`<div class="group">`+a.map(t=>`<button class="row" data-task="${esc(t.id)}"><div class="main"><div class="t">${orig(t)}${esc(t.title)}</div><div class="s">${esc(t.line)}</div>${bar(t)}</div>${pill(t.state)}<span class="chev">›</span></button>`).join("")+`</div>`;
+    const list=a=>`<div class="group">`+a.map(taskRow).join("")+`</div>`;
     if(open.length)h+=`<div class="sec">${tr("其他进行中的任务")}</div>`+list(open);
     if(closed.length)h+=`<details class="more" id="more-done"><summary><div class="sec"><span>${tr("做完的 {n} 件",{n:closed.length})}</span><span class="chev">›</span></div></summary>${list(closed)}</details>`}
   return h}

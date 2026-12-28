@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -40,6 +41,9 @@ def publish(version, broken=False, latest="{v}\n{mark}\n", spoils=True):
             if broken and n == "flow/plugin/board/server.py":
                 data = (b"import pathlib; (pathlib.Path.home() / '.flow3' / 'settings.json').write_text('spoilt on purpose')\n" if spoils else b"") + b"raise SystemExit('broken on purpose')\n"
             new.writestr(n, data)
+        notes = [n for n in old.namelist() if n.startswith("flow/plugin/versions/") and n.endswith(".md")]
+        if notes:  # every published version has its own
+            new.writestr(f"flow/plugin/versions/{version}.md", re.sub(r"^# \S+", f"# {version}", old.read(notes[0]).decode()))
     (PACK / "flow.zip").write_bytes(out.getvalue())
     (PACK / "latest").write_text(latest.format(v=version, mark=hashlib.sha256(out.getvalue()).hexdigest()))
 

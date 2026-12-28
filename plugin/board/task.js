@@ -25,7 +25,7 @@ function draw(tid,t){const h=t.header,sec=t.sections,row=(S.proj.tasks||[]).find
     `<button class="btn" id="tgo" style="margin:0;width:100%">${w&&!w.board&&w.id?tr("换成它，去「对话」里说"):tr("去「对话」里说这件事")}</button></div>`}
   if(h["needs-him"]&&h["needs-him"]!=="-")b+=`<div class="needs"><b>${tr("需要你")}</b><div class="s">${esc(h["needs-him"])}</div></div>`;
   for(const [k,label] of [["handback",tr("验收（做完了什么、怎么试）")],["plan",tr("方案")],["summary",tr("总结")],["progress",tr("每一步的记录")],["asked",tr("你的原话")]])
-    if(sec[k])b+=`<div class="sec">${label}</div><div class="doc md">${md(sec[k])}</div>`;
+    if(sec[k])b+=`<div class="sec">${label}</div><div class="doc md" data-part="${k}">${md(sec[k])}</div>`;
   sheet(h._title||tid,b,sh=>{
     const tm=$("#tmap",sh);if(tm)tm.onclick=()=>{closeSheet();showStructure({task:tid})};
     const ad=$("#tadopt",sh);if(ad)ad.onclick=async()=>{if(await adoptChat(w.id,w.name)){closeSheet();toast(tr("看板换成了「{n}」",{n:w.name}))}};

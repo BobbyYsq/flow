@@ -79,7 +79,7 @@ def project(pid):
     for p in projects():
         if p["id"] == pid:
             return p
-    return None
+    return projectlist.practice() if pid == projectlist.PRACTICE else None
 
 
 def choices(p):

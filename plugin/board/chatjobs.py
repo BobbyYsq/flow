@@ -70,11 +70,11 @@ def language_preview(lang, ids=None):
 
 
 def translate_all(lang, ids):
-    """He chose 「换并全部翻译」: each project he ticked (ids; None: all)
+    """He chose 「换并全部翻译」: each project he ticked (ids; none named: none)
     with something untranslated (language_preview) gets skill language in its own chat (the one the preview named also writes the board's
     words, `board`, and flow's own documents, `flow`). Returns per project what happened: ok / busy / open / background."""
     results = {}
-    for p in language_preview(lang, ids)["projects"]:
+    for p in language_preview(lang, ids or [])["projects"]:
         if not (p["docs"] or p["shown"] or p["words"] or p["flow"]):
             continue
         r = conversation.say(p["id"], f"/language {lang}" + (" board" if p["words"] else "") + (" flow" if p["flow"] else ""), board=True)

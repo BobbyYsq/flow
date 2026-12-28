@@ -21,7 +21,7 @@ BEFORE = HOME / "before"  # his things (HIS) as they were before the version tha
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
 # every folder of flow's own program directly in HOME (python: only Windows' install makes it); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", *(["python"] if os.name == "nt" else []), ".claude-plugin")
+PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", *(["python"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser
 BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 
@@ -46,6 +46,7 @@ UPLOADS = _his("uploads", False, "聊天里发过的附件")
 REMOVED = _his("removed", False, "在看板上删掉的文档留的备份")
 FEEDBACK = _his("feedback", False, "写过的反馈")
 USAGE = _his("usage", False, "用量记录")
+PRACTICE = _his("practice", False, "")  # made anew each time he practises (board/practice.py)
 KEYS = _his("keys", False, "给项目程序用的密钥")
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
@@ -70,7 +71,7 @@ GOES, PROJECT, KEY, OWN, STAYS = "goes", "project", "key", "own", "stays"
 MOVES = {**dict.fromkeys(("settings.json", "guide.json", "feedback.json", "learned.json", WORDS.name, TRANSLATIONS.name, ISSUES.name, FEEDBACK.name), GOES),
          **dict.fromkeys((CHATS.name, UPLOADS.name, REMOVED.name), PROJECT), **dict.fromkeys(("apikeys.json", "backup-keys.json", USAGE.name), KEY),  # usage: what the paid keys spent today, so a daily limit does not begin anew
          **dict.fromkeys(("projects.json", "update.json"), OWN),
-         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
+         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, PRACTICE.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))

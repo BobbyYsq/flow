@@ -1,6 +1,6 @@
 /* the chat page: his words, the AI's, what it is doing now */
 import {esc, pending, S} from "./core.js";
-import {effortName, orig, said, tr, withName} from "./words.js";
+import {orig, said, tr} from "./words.js";
 import {copyFailed, copyText} from "./bits.js";
 import {md} from "./md.js";
 import {outputTiles} from "./files.js";
@@ -9,6 +9,7 @@ import {attsHTML, chipHTML, givenNow, going} from "./compose.js";
 import {route, tip} from "./guide.js";
 import {sheet} from "./sheet.js";
 import {status} from "./status.js";
+import {workShare} from "./nav.js";
 import {hring} from "./health.js";
 import {low, tightest} from "./quota.js";
 
@@ -62,9 +63,9 @@ export function chatView(){
   const p=pending.get();if(p)h+=`<div style="opacity:.55">${p.text?`<div class="msg him">${esc(p.text)}</div>`:""}${p.att?.length?`<div class="msg him-files">${tiles(p.att)}</div>`:""}</div><div class="msg note" style="text-align:right">${tr("发送中…")}</div>`;
   /* thinking (dots, stop button) only while it is really answering; held in his terminal or with work still running in
      the background, it is done answering: what he sends goes in beside that */
-  if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span>${tr("{ai} 正在做，你可以离开，做完回来看。",{ai})} <span id="took">${took()}</span></div>`;
-  else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等你在终端里退出这个对话就交接；或点输入框下面的长度圈，再点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
-  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或点输入框下面的长度圈，再点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
+  if(S.running)h+=`<div class="working"><span class="dots"><i></i><i></i><i></i></span><span class="what">${tr("{ai} 正在做，可以先离开",{ai})}</span><span id="took">${took()}</span></div>`;
+  else if(S.open==="open")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等你在终端里退出这个对话就交接；或点输入框下面的气泡圈，再点「交接」现在就交。"):tr("这个对话也在你的终端里开着。可以在终端里接着说，也可以在这里发。")}</div>`;
+  else if(S.open==="background")h+=`<div class="msg note">${S.handover?tr("照你说的交接给新对话：等它后台的事跑完就交接；或点输入框下面的气泡圈，再点「交接」现在就交。"):tr("回答完了；它在后台还有事在跑。")}</div>`;
   else if(S.open==="asks")h+=`<div class="msg note">${tr("它停下来等你点「允许」或选一个答案：在终端里运行 {cmd} 打开它来回答。",{cmd:W.attach||""})}</div>`;
   /* what he sent and could not go at once: kept by the board and handed over together as soon as it can; why it waits is the board's answer (conversation.waits) */
   const why={working:tr("排队中，这一轮做完就发"),open:tr("排队中，等终端里的它空出来就发"),background:tr("排队中，等它后台的事做完就发"),asks:tr("排队中，等你回答了它问的就发"),unknown:tr("排队中，读不到 Claude 的对话列表，读到了就发")}[W.waits]||tr("排队中，马上就发");
@@ -72,7 +73,7 @@ export function chatView(){
     (S.running||W.waits==="asks"?`<button class="qnow" data-act="now">${tr("停下，先听这句")}</button>`:S.open&&W.waits?`<div class="msg note">${tr("不想等：点「撤回」，再在这里重新发，它会先问你要不要停掉占着它的事。")}</div>`:"")+`</div>`;
   h+=`</div><div class="tobottom"><button data-act="bottom" aria-label="${tr("回到最底部")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div><div class="slash" id="slash" hidden></div>
   <div class="composer">${route()}${asks()||tip()}<div class="box"><div id="catts">${attsHTML()}</div><div id="cchip">${chipHTML()}</div><textarea id="say" rows="1" placeholder="${S.running?((S.with||{}).interject?tr("说点什么，它这一轮就读到"):tr("说点什么，这一轮做完就交给它")):tr("对 {ai} 说…",{ai})}" aria-label="${tr("输入要说的话")}"></textarea>
-  <div class="acts"><button class="plus" data-act="plus" aria-label="${tr("添加照片或文件")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>${chatP?"":`<button class="plus${S.slashAll?" on":""}" data-act="slash" aria-label="${tr("技能")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 4 9 20"/></svg></button>`}<span class="grow">${status({name:withName(W.ai||ai,W.model)+(W.effort?" · "+effortName(W.effort):""),quota:q&&{i:qi,pct:used,low:low(used)},L:S.proj.length,health:chatP?null:hring()})}</span>
+  <div class="acts"><button class="plus" ${chatP?`data-act="plus" aria-label="${tr("添加照片或文件")}"`:`data-look="add" aria-label="${tr("添加")}"`}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><span class="grow">${status({who:{ai:W.ai||ai,model:W.model,effort:W.effort,levels:W.takes_effort},quota:q&&{i:qi,pct:used,low:low(used)},L:S.proj.length,health:chatP?null:hring(),work:chatP?null:workShare()})}</span>
   ${S.running?`<button class="send stop" data-act="stop" aria-label="${tr("停下")}"><svg width="12" height="12" viewBox="0 0 14 14"><rect width="14" height="14" rx="2" fill="#fff"/></svg></button>`:""}
   <button class="send" data-act="send" aria-label="${S.running?((S.with||{}).interject?tr("插话"):tr("排队发送")):tr("发送")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></div></div>`;
   return h}

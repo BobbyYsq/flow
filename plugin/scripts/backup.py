@@ -252,7 +252,7 @@ def to_host(folder, host, key=""):
 
 def _clear(folder):
     """The name free again. An address flow did not put there (no mark on it) is his own: it stays under another name, and so does
-    one a flow before 3.31.0-beta.4 put there: it cannot be told from his, and one too many does no harm."""
+    one a flow before 3.48.0 put there: it cannot be told from his, and one too many does no harm."""
     if git(folder, "config", "--get", f"remote.{NAME}.flow")[0]:
         git(folder, "remote", "remove", NAME)
     elif _places(folder, NAME):

@@ -8,6 +8,7 @@ what the files hold.
   remove(path)                the file and its copy gone
   alone(path)                 hold this lock while several files are written from others
   patient(do)                 do this, again for a moment while Windows refuses it
+  wipe(folder)                a folder gone with all in it, what is marked read-only too (git's files on Windows)
 
 A file is never half written: the new one is complete on the disk before it takes the old one's place. Beside it stays
 a second copy of the same (<name>.last), read when the file itself cannot be. When neither can be read: Broken, and
@@ -21,6 +22,7 @@ import json
 import locale
 import os
 import secrets
+import shutil
 import time
 from pathlib import Path
 
@@ -54,7 +56,7 @@ def _parse(path, default):
     try:
         text = raw.decode("utf-8-sig")
     except ValueError:
-        text = raw.decode(locale.getpreferredencoding(False))  # kept by flow 3.27.0-beta.1 or older on Windows
+        text = raw.decode(locale.getpreferredencoding(False))  # kept by flow 3.35.1 or older on Windows
     value = json.loads(text)
     if default is not None and not isinstance(value, type(default)):
         raise ValueError("it holds another kind of thing")
@@ -170,3 +172,11 @@ def change(path, fn, default=None, lost_ok=False, theirs=None, indent=1):
             if (path.stat().st_mtime_ns if path.exists() else None) == seen:
                 write(path, _text(new, indent))
                 return new
+
+
+def wipe(folder):
+    def again(do, path, _):
+        with contextlib.suppress(OSError):
+            os.chmod(path, 0o700)
+            do(path)
+    shutil.rmtree(folder, onerror=again)

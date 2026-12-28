@@ -57,26 +57,32 @@ def find_programs():
     os.environ["PATH"] = os.pathsep.join(now + [str(d) for d in own if str(d) not in now])
 
 
+def _stands(ai):
+    """Where he is with this AI (state), and whether it is surely signed out, not only unknown (out)."""
+    if not shutil.which(program(ai)):
+        return "install", False
+    signed = ais_models.signed_in_here(ai)
+    return "in" if signed else "login", signed is False
+
+
 def state(ai):
     """Where he is with this AI: "install", "login" or "in", signed in (asked of its own program now, nothing kept)."""
-    if not shutil.which(program(ai)):
-        return "install"
-    return "in" if ais_models.signed_in_here(ai) else "login"
+    return _stands(ai)[0]
 
 
 def accounts():
     """Everything 「AI 账号」 shows: the AIs he signs in to, the ones he pastes a key for (a monthly plan, or paid by use),
-    where he is with each (state), whether it ever answered him a real question here (answered: ready.json), and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
+    where he is with each (state), whether it ever answered him a real question here (worked: ready.json) and still can (answered: not when it is surely signed out, out), and the names he may know them by (ask: one list, "pick" the one for who knows none)."""
     known, answered = ais.entries(), store.load(READY, [])
     saved = {e.get("vendor"): e for e in sorted(ais.paid(), key=lambda e: e["id"] == e.get("vendor"))}  # a vendor's own entry before one he named
     asked = {}
-    threads = [threading.Thread(target=lambda k=k: asked.update({k: state(k)})) for k, e in known.items() if not e.get("paid")]
+    threads = [threading.Thread(target=lambda k=k: asked.update({k: _stands(k)})) for k, e in known.items() if not e.get("paid")]
     for t in threads:
         t.start()
     for t in threads:
         t.join(40)
     chinese = language.language() == "中文"  # not shown to him
-    logins = [{"id": k, "name": known[k]["name"], "state": asked.get(k, "login"), "answered": k in answered, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", ""), "account": known[k].get("account", ""), "in_china": bool(known[k].get("in_china")),
+    logins = [{"id": k, "name": known[k]["name"], "state": asked[k][0], "answered": k in answered and not asked[k][1], "out": asked[k][1], "worked": k in answered, "untried": bool(known[k].get("untested")), "buy": known[k].get("buy", ""), "account": known[k].get("account", ""), "in_china": bool(known[k].get("in_china")),
                "ask": {"name": msg(known[k]["known_as"]), "why": msg("要有它的账号，多数要付月费。") if known[k].get("in_china") else msg("要有它的账号，多数要付月费。它不对中国大陆提供服务。")} if known[k].get("known_as") else None} for k in known if k in asked]
     keyed = [{"vendor": v, "name": p["name"], "ask": p.get("ask"), "plan": "plan" in p, "price": msg("用多少付多少"), **(p.get("plan") or p["start"]), "untried": not (p.get("plan") or p["start"]).get("tried"),
               "id": "api:" + saved[v]["id"] if v in saved else "", "answered": v in saved and "api:" + saved[v]["id"] in answered,

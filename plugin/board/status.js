@@ -1,27 +1,26 @@
-/* the small things in the row under the box he writes in (module page-chat): who answers, that AI's quota, how full the chat
-   is and how healthy the project is, each a tap from its own small panel (sheet.js). When something needs him
-   (the chat is long enough to change, the quota is nearly gone) that ring turns orange. The numbers come in ready: the
-   chat's length and advice from scripts/chatlength.py, the quota from quota.js, the health from
-   health.js (hring). */
+/* the small things in the row under the box he writes in (module page-chat): who answers and how hard it thinks, in words; then four
+   rings, each with the picture of what it is about: that AI's quota, how full the chat is, how healthy the project is, how far its
+   work got. Each is a tap from its own small panel (sheet.js, bits.js look). When something needs him (the chat is long enough to
+   change, the quota is nearly gone, a task waits for him) that ring turns orange. The numbers come in ready: the chat's length and
+   advice from scripts/chatlength.py, the quota from quota.js, the health from health.js (hring), the tasks from nav.js (workShare). */
 import {$, esc} from "./core.js";
-import {tr} from "./words.js";
-import {parts, ring} from "./bits.js";
+import {effortName, shortModel, tr} from "./words.js";
+import {mark} from "./bits.js";
 
 /* a tap here opens a page over the chat: typing ends, or the phone's keyboard would cover it (the row's buttons do not
    take the focus by themselves, compose.js) */
-document.addEventListener("click",e=>{if(e.target.closest(".st-who,.st-ring,.asks [data-task],.asks [data-asks],.asks .go,.tip .go"))$("#say")?.blur()},true);
+document.addEventListener("click",e=>{if(e.target.closest(".st-who,.st-ring,.plus[data-look],.asks [data-task],.asks [data-asks],.asks .go,.tip .go"))$("#say")?.blur()},true);
 
-/* a ring with its number inside (no room beside it on a phone), the whole of it said to who cannot see it */
-const button=(act,share,what,warn)=>{const n=share==null?null:Math.round(share),says=[n==null?what:tr("{a}：{b}",{a:what,b:tr("用了 {p}%",{p:n})}),warn].filter(Boolean).join(" · ");
-  return `<button class="st-ring" ${act} aria-label="${esc(says)}" title="${esc(says)}">${ring(n,32,3,n==null?"—":String(n),warn?"var(--orange)":"var(--blue)",11)}</button>`};
+/* no number stands beside a ring: the whole of it is said to who cannot see it */
+const button=(name,act,what,says,draw)=>{const s=[tr("{a}：{b}",{a:what,b:says[0]}),says[1]].filter(Boolean).join(" · ");return `<button class="st-ring st-${name}" ${act} aria-label="${esc(s)}" title="${esc(s)}">${mark(name,draw)}</button>`};
+const used=p=>p==null?tr("还不知道"):tr("用了 {p}%",{p:Math.round(p)});
+/* the model without its maker, as there is little room: Opus 5.6 (words.js shortModel); the AI's name while its model is not known */
+const who=({ai,model,effort,levels})=>{const m=model?shortModel(model):ai,e=effort?effortName(effort):levels?tr("默认"):"";
+  return `<button class="st-who" data-who="developer" aria-label="${esc(tr("{a}：{b}",{a:tr("模型和强度"),b:[m,e].filter(Boolean).join(" · ")}))}"><b>${esc(m)}</b>${e?`<span>${esc(tr("强度 {e}",{e}))}</span>`:""}</button>`};
 
-/* the project's health: a ring in the colours of the health page, a part for each as many as the modules it has; in the middle a
-   heartbeat, or in red how many faults are to be repaired first, or a line when it was not measured */
-const pulse=({segments,red,says})=>{const s=tr("{a}：{b}",{a:tr("项目健康"),b:says}),word=(t,col)=>`<text x="16" y="20" text-anchor="middle" font-size="11" ${col}>${t}</text>`;
-  return `<button class="st-ring st-health" data-look="health" aria-label="${esc(s)}" title="${esc(s)}">${parts(segments,32,3,red?word(red,'font-weight="700" fill="var(--red)"'):!segments?word("—",'fill="currentColor"'):'<path d="M8.5 16.5h3.5l2-4.5 3.5 9 2-4.5h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>')}</button>`};
-
-/* name: who answers; quota: null or {i, pct, low (nearly gone)}; L: the chat's length (null or not known: a ring with a
-   line, still the way to its panel); health: {segments, red, says}, or null: this project has none */
-export const status=({name,quota:q,L,health:h})=>`<button class="st-who" data-who="developer" aria-label="${esc(tr("{a}：{b}",{a:tr("模型和强度"),b:name}))}">${esc(name.replace(/^Claude /,""))}</button>`+
-  (q?button(`data-quota="${q.i}"`,q.pct,tr("额度"),q.low&&tr("额度快用完")):"")+
-  button('data-look="length"',L?.known&&L.share!=null?L.share*100:null,tr("对话长度"),L?.level==="switch"&&tr("建议换对话"))+(h?pulse(h):"");
+/* W: who answers {ai, model, effort, levels: it has any}; quota: null or {i, pct, low (nearly gone)}; L: the chat's length (null or not
+   known: an empty ring, still the way to its panel); health: hring(), work: {share, col, says}; null: this project has none */
+export const status=({who:W,quota:q,L,health:h,work:w})=>{const full=L?.known&&L.share!=null?L.share*100:null,change=L?.level==="switch";
+  return who(W)+(q?button("quota",`data-quota="${q.i}"`,tr("额度"),[used(q.pct),q.low&&tr("额度快用完")],{share:q.pct,col:q.low?"var(--orange)":"var(--blue)"}):"")+
+  button("length",'data-look="length"',tr("对话长度"),[used(full),change&&tr("建议换对话")],{share:full,col:change?"var(--orange)":"var(--purple)"})+
+  (h?button("health",'data-look="health"',tr("项目健康"),[h.says],{segments:h.segments,num:h.red}):"")+(w?button("tasks",'data-look="tasks"',tr("任务进度"),[w.says],w):"")};

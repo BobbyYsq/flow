@@ -26,7 +26,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 2. When it is done the board opens in your browser, and a flow icon is on your desktop: click it from then on. A Mac may first show a window asking to install Apple's developer tools; click Install.
    To use it on your phone: on the board's home page open settings (top right) → "Use on your phone", follow the steps, and at the end scan the code with your phone's camera.
 3. The first time flow opens, choose "No, start fresh"; three steps follow: connect your AI, name the project, say what you want to make.
-   Changing computers? Choose "Yes, move from my old computer". With both computers on the same Wi-Fi, type the code it shows into the old one (Board settings → "Move to a new computer"): your projects, conversations and settings come straight across, and you go on where you were.
+   Changing computers? Choose "Yes, move from my old computer". With both computers on the same Wi-Fi, type the code it shows into the old one (Board settings → "Move to another computer" → "Move to a new computer"): your projects, conversations and settings come straight across, and you go on where you were.
 4. If you already have a project: click "I already have a project" and enter the folder location → the AI first reads the whole project, writes the records (your decisions, how-we-build, modules and classes), and gives you a one-screen summary.
 5. From then on just say what you want, e.g. "add an export button" → the AI gives you a complete plan (what, how, who builds it, how long, whether it costs money); say what you want changed bit by bit, it notes each, and rewrites the plan once when you say that's all; you press "Start building" (or send just those words), it builds it to the end, and when done gives you a few steps to try yourself; you say "accept", and it is recorded as a version.
 
@@ -49,7 +49,7 @@ Your project files are then on that server. If you don't want them on someone el
 - **Rolling back**: say "undo that last change" or "roll back to 3.6.0", and the AI reverses the changes since then, adds a line to the version history; the rollback itself can be rolled back too.
 - **Backup** (optional): "Backup" in the project's settings takes a folder (a portable drive, say) or a private repository at GitHub, GitLab or Gitee, and each time the AI finishes a part and merges it into the main line, one more copy is saved there. Nothing is pushed to a public repository.
 - **Quota**: the rings on the board show how much of each provider you've used; when one gets close to the limit, the AI stops and tells you, and you decide whether to switch.
-- **Feedback**: "Feedback" in the board's settings sends a line to flow's maker; you can also email flow.feedback@outlook.com. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
+- **Feedback**: "Report a problem" in the board's settings sends a line to flow's maker; you can also email flow.feedback@outlook.com. Problems of flow itself are sent automatically only if you said yes: only about flow, never your code or chats; you see every note before and after it goes, and can turn it off any time.
 
 ## For people who want to change flow
 

@@ -5,7 +5,7 @@ import {said, tr} from "./words.js";
 import {ask, step, toast} from "./bits.js";
 import {loadHome} from "./data.js";
 import {isTop, SH, sheet} from "./sheet.js";
-import {askBody, bindGuide, guideAsk, link, openKey, row, setGuide, untried, waiting, whyLine} from "./connect.js";
+import {askBody, bindGuide, guideAsk, link, lost, openKey, row, setGuide, untried, waiting, whyLine} from "./connect.js";
 import {openPaid} from "./paid.js";
 
 /* onready(ai): called when an AI has just answered for the first time (the first-run guide goes on from there) */
@@ -14,7 +14,7 @@ export async function openAccounts(onready){
   const draw=async()=>{let d;try{[d]=await Promise.all([api("/api/accounts"),S.home?0:loadHome()])}catch(e){return toast(e.message)}if(!on())return;
     const L=d.logins.map(a=>({...a,title:a.name,line:tr(a.account)})),P=d.keyed.map(a=>({...a,title:said(a.name),line:said(a.price)}));
     const show=()=>{if(!d.guide)return sheet(tr("AI 账号"),guideAsk()+past(d),el=>{bindPast(el,d);bindGuide(el,g=>{d.guide=g;show()})},{over:page});
-     const all=d.guide==="all";sheet(tr("AI 账号"),(all?allBody(L,P,d.left_out):askBody(L,P,d))+past(d)+`<button class="btn plain" id="accall">${all?tr("换成一步一步带我"):tr("看全部 AI 和密钥")}</button>`,el=>{
+     const all=d.guide==="all";sheet(tr("AI 账号"),(all?allBody(L,P,d):askBody(L,P,d)+past(d))+`<button class="btn plain" id="accall">${all?tr("换成一步一步带我"):tr("看全部 AI 和密钥")}</button>`,el=>{
       /* it answered, or its key is gone: the guide goes on; otherwise the list is fresh when he comes back to it */
       const back=ai=>{if(ai&&onready)return onready(ai);if(on())return draw();addEventListener("popstate",draw,{once:true})};
       el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=()=>{const [k,i,why]=b.dataset.acc.split(":"),a=(k==="login"?L:P)[i];
@@ -27,13 +27,16 @@ export async function openAccounts(onready){
 /* his switch: Claude past its quota line (scripts/quota.py), off until he taps it */
 const past=d=>`<div class="sec">${tr("额度用完以后")}</div><div class="group"><label class="row"><div class="main"><div class="t">${tr("Claude 用完订阅后接着用（会花钱）")}</div><div class="s" style="-webkit-line-clamp:none">${tr("关着：用到 95%，flow 就不再开始新的一轮。打开：用过 100% 以后，要是你的 Claude 账号开了超额付费，就会扣钱")}</div></div><input type="checkbox" class="sw" id="claudepast"${d.claude_past?" checked":""}></label></div><div class="explain">${tr("Codex 用到 90% 停下，没有开关。Gemini、Copilot、Grok 的订阅 flow 拦不住：不想多花钱，就别在它们的账号里打开超额付费。")}</div>`;
 function bindPast(el,d){const b=$("#claudepast",el);b.onchange=async()=>{b.disabled=true;try{d.claude_past=(await api("/api/claude-past",{on:b.checked})).on}catch(e){toast(e.message)}b.checked=d.claude_past;b.disabled=false}}
-function allBody(L,P,left){const K=S.home?.paid||[],keyed=f=>P.map((a,i)=>f(a)?row(a,i,"key"):"").join("");
-  return `<div class="explain" style="margin-top:0">${tr("flow 自己不带 AI，用的是你的。有一家能用就够；有两家，可以一家开发、一家检查。")}</div>
-  <div class="sec">${tr("用你的订阅登录")}</div><div class="group">${L.map((a,i)=>row(a,i,"login")).join("")}</div><div class="explain">${tr("{names} 不对中国大陆提供服务。在国内，用下面的国内套餐。",{names:L.filter(a=>!a.in_china).map(a=>a.name).join(tr("、"))})}</div>
-  <div class="sec">${tr("国内的编程套餐：每月固定的钱，粘贴密钥")}</div><div class="group">${keyed(a=>a.plan&&!a.abroad)}</div><div class="explain">${said(left)}</div>
-  <div class="sec">${tr("海外的编程套餐：每月固定的钱，粘贴密钥")}</div><div class="group">${keyed(a=>a.plan&&a.abroad)}</div>
-  <div class="sec">${tr("API 密钥（按量付费）")}</div><div class="explain" style="margin-top:0">${tr("用多少付多少，没有固定月费。每一条都有你设的每天上限。")}</div>
-  <div class="group">${K.map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="chev">›</span></button>`).join("")}<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button></div>`}
+/* what he has first, then the switch about money, then every other AI, folded: with one that works he need not read them */
+function allBody(L,P,d){const K=S.home?.paid||[],has=a=>a.answered||a.state==="in"||a.key_end||lost(a),mine=[...L.map((a,i)=>[a,i,"login"]),...P.map((a,i)=>[a,i,"key"])].filter(([a,,k])=>has(a)&&(k==="login"||a.plan));
+  const rest=(A,kind,f=()=>true)=>A.map((a,i)=>f(a)&&!mine.some(([m])=>m===a)?row(a,i,kind):"").join(""),part=(t,rows,more="",lead="")=>rows||lead?`<div class="sec">${t}</div>${lead}${rows?`<div class="group">${rows}</div>`:""}${more}`:"";
+  const using=mine.map(([a,i,k])=>row(a,i,k)).join("")+K.map(e=>`<button class="row" data-cap="${esc(e.id)}"><div class="main"><div class="t">${esc(e.name)}${e.model?` · ${esc(e.model)}`:""}</div><div class="s">${tr("密钥 …{k}；今天用了 {u} 字，上限 {c}",{k:esc(e.key_end),u:e.used_today,c:e.daily_tokens||tr("没设")})}${e.turns?" · "+tr("大约够 {n} 句",{n:e.turns}):""}</div></div><span class="pill p-blue">${tr("改上限")}</span><span class="chev">›</span></button>`).join("");
+  const add=part(tr("用你的订阅登录"),rest(L,"login"),`<div class="explain">${tr("{names} 不对中国大陆提供服务。在国内，用下面的国内套餐。",{names:L.filter(a=>!a.in_china).map(a=>a.name).join(tr("、"))})}</div>`)+
+    part(tr("国内的编程套餐：每月固定的钱，粘贴密钥"),rest(P,"key",a=>a.plan&&!a.abroad),`<div class="explain">${said(d.left_out)}</div>`)+
+    part(tr("海外的编程套餐：每月固定的钱，粘贴密钥"),rest(P,"key",a=>a.plan&&a.abroad))+
+    part(tr("API 密钥（按量付费）"),`<button class="row" id="paidadd"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 API 密钥")}</div></div></button>`,"",`<div class="explain" style="margin-top:0">${tr("用多少付多少，没有固定月费。每一条都有你设的每天上限。")}</div>`);
+  return (using?`<div class="sec">${tr("你在用的")}</div><div class="group">${using}</div>`:"")+`<div class="explain"${using?"":' style="margin-top:0"'}>${tr("flow 自己不带 AI，用的是你的。有一家能用就够；有两家，可以一家开发、一家检查。")}</div>`+past(d)+
+    `<details class="more"${using?"":" open"}><summary><div class="group" style="margin-top:22px"><div class="row"><div class="main"><div class="t" style="color:var(--blue)">${tr("加一个 AI")}</div></div><span class="chev">›</span></div></div></summary>${add}</details>`}
 /* one AI he signs in to, and out of: install → sign in → one real question, each shown when it is its turn; while he is away signing
    in, the page asks every few seconds and goes on by itself */
 function openLogin(a,back){let line="",left="",timer=0,busy="",began=0;

@@ -29,14 +29,6 @@ FOLDER = re.compile(r"[A-Za-z]:[\\/]|/|~|\\\\|file:")  # an address that is a fo
 
 # ---------- there: laid aside and compared ----------
 
-def _away(folder):
-    def again(do, path, _):
-        with contextlib.suppress(OSError):
-            os.chmod(path, 0o700)
-            do(path)
-    shutil.rmtree(folder, onerror=again)
-
-
 def _long(path):
     """Windows takes a path of more than 260 letters only so written."""
     return "\\\\?\\" + str(path) if os.name == "nt" else str(path)
@@ -72,7 +64,7 @@ def room(manifest):
 def swept():
     """What a move that was cut off (the computer went off) left lying about; asked for only while none is on its way."""
     for left in (Path.home() / "code").glob(".flow-move-*"):
-        _away(left)
+        store.wipe(left)
 
 
 def lay(src, tick=lambda n: None, begun=lambda manifest: None):
@@ -124,7 +116,7 @@ def lay(src, tick=lambda n: None, begun=lambda manifest: None):
         missed += _astray(aside, last["links"])
         return aside, manifest, sorted(set(missed))
     except BaseException:
-        _away(aside)
+        store.wipe(aside)
         raise
 
 
@@ -241,7 +233,7 @@ def place(aside, manifest, missed):
     try:
         return _place(aside, manifest, missed)
     finally:
-        _away(aside)
+        store.wipe(aside)
 
 
 def _place(aside, manifest, missed):
@@ -252,7 +244,7 @@ def _place(aside, manifest, missed):
     except Exception as e:  # whatever it was: no half project may stay
         for at in reversed(done):
             if at.is_dir() and not at.is_symlink():
-                _away(at)
+                store.wipe(at)
             else:
                 with contextlib.suppress(OSError):
                     os.unlink(_long(at))

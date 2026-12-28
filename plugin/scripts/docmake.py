@@ -1,15 +1,17 @@
-"""The form a document is shown and kept in: its pictures put into the text itself, and a page printed as a PDF by Chrome or
-Edge on this computer. Module doc-make."""
+"""The form a document is shown and kept in: its pictures put into the text itself, and a page printed as a PDF by a
+browser on this computer (printer.py). Module doc-make."""
 import base64
+import os
 import re
-import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
 import documents
 import docversions
+import printer
 
 # where a document names a picture beside it: src="a.png", srcset="a.png 1x, b.png 2x", url(a.png) in its styles,
 # ![words](a.png) in markdown. Addresses (https:, data:, #, /…) are left alone.
@@ -47,36 +49,20 @@ def with_pictures(root, path, text, v=None):
     return SRCSET.sub(srcset, text)
 
 
-BROWSERS = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"]
-
-
-def browser():
-    """Chrome, Edge or Chromium on this computer (what prints a page as a PDF), or None."""
-    for b in BROWSERS:
-        found = b if Path(b).is_file() else shutil.which(b)
-        if found:
-            return found
-    return None
-
-
-def pdf_of(html):
+def pdf_of(html, exe):
     """A web page (bytes, everything inside it) printed as a PDF by the browser on this computer, the way Chrome's
-    「打印 → 存储为 PDF」 does: bytes, or None when no such browser is here. Scripts in the page never run."""
-    exe = browser()
-    if not exe:
-        return None
+    「打印 → 存储为 PDF」 does: bytes, b"" when nothing was made. Scripts in the page never run. exe: the browser (printer.browser)."""
     seal = b'<meta http-equiv="Content-Security-Policy" content="script-src \'none\'">'  # the browser's own switch for scripts stops printing too
     m = re.search(rb"<head[^>]*>", html, re.I) or re.search(rb"<!doctype[^>]*>", html, re.I)
     html = html[:m.end()] + seal + html[m.end():] if m else seal + html
     with tempfile.TemporaryDirectory(prefix="flow-pdf-") as tmp:
         page, out = Path(tmp) / "page.html", Path(tmp) / "page.pdf"
         page.write_bytes(html)
+        # flow's own on Linux: many a Linux lets only programs it installed itself shut themselves in (AppArmor), and it would not start.
+        # As root, on a rented server, no Chrome starts without this either. What it opens is his own document, with every script in it off
+        free = ["--no-sandbox"] if sys.platform == "linux" and (exe == printer.own() or os.geteuid() == 0) else []
         try:
-            subprocess.run([exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            subprocess.run([exe, *free, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                             f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
                             "--run-all-compositor-stages-before-draw", "--virtual-time-budget=4000",
                             f"--print-to-pdf={out}", page.as_uri()], capture_output=True, timeout=120)

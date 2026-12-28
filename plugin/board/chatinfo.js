@@ -1,9 +1,10 @@
 /* a chat's details: how long it is, every chat of this project, changing to another one, handing over to a new one */
 import {api, esc, S} from "./core.js";
 import {effortName, modelName, said, tr, withName} from "./words.js";
-import {ask, dial, toast} from "./bits.js";
+import {ask, look, mark, taskRow, toast} from "./bits.js";
 import {loadChat, loadProject} from "./data.js";
 import {closeSheet, sheet, whenRead} from "./sheet.js";
+import {workNow, workShare} from "./nav.js";
 import {askChat, sayWhy} from "./say.js";
 
 /* 「交接」: the old chat ends and a new one continues from the project files at once (rules: Changing chats) */
@@ -16,14 +17,18 @@ export async function handOver(){
     closeSheet();await loadChat(true);toast(tr("已交接，新对话正在接手"))}catch(e){toast(e.message)}}
 /* how long this chat is, and when it is time to change, why, with the button beside it (scripts/chatlength.py; a chat
    project has no handover: a new chat is the 「＋」 of its page) */
-function lengthRows(L){if(!L)return `<div class="explain">${tr("还不知道这个对话有多长。")}</div>`;
+function lengthLook(L,to){if(!L)return look({art:mark("length",{}),line:tr("还不知道这个对话有多长。"),to});
   const wan=n=>Math.round(n/1e4),change=L.level==="switch",chatP=S.proj.kind==="chat";
   const size=!L.known?said(L.why):L.share==null?tr("装了 {now} 万",{now:wan(L.now)}):tr("装了 {now} 万，约 {full} 万就满",{now:wan(L.now),full:wan(L.full)});
   const sub=!L.known?"":[tr("压缩 {n} 次",{n:L.compactions}),L.days>=1?tr("开了 {d} 天",{d:Math.floor(L.days)}):tr("开了 {h} 小时",{h:Math.floor(L.days*24)})].join(" · ");
-  return `<div class="group">${dial(L.known&&L.share!=null?L.share*100:null,change?"var(--orange)":"var(--blue)",size,sub)}`+
-    (change?`<div class="row"><div class="main"><div class="s" style="color:var(--text);display:block;overflow:visible">${esc(said(L.why))}${chatP?" "+esc(tr("回到这个项目的首页，点「＋」开一个新对话。")):""}</div></div>${chatP?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="handover">${tr("交接")}</button>`}</div>`:"")+`</div>`}
+  return look({art:mark("length",{share:L.known&&L.share!=null?L.share*100:null,col:change?"var(--orange)":"var(--purple)"}),line:esc(size),sub,to,
+    body:change?`<div class="group"><div class="row"><div class="main"><div class="s" style="color:var(--text);display:block;overflow:visible">${esc(said(L.why))}${chatP?" "+esc(tr("回到这个项目的首页，点「＋」开一个新对话。")):""}</div></div>${chatP?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="handover">${tr("交接")}</button>`}</div></div>`:""})}
 /* the small panel of the length ring (from): how long it is, and the way to every chat of this project */
-export const openLength=from=>sheet(tr("对话长度"),lengthRows(S.proj?.length)+`<button class="btn plain" data-act="chatinfo">${tr("对话详情和其他对话")} ›</button>`,null,{small:from});
+export const openLength=from=>sheet(tr("对话长度"),lengthLook(S.proj?.length,[tr("对话详情和其他对话"),'data-act="chatinfo"']),null,{small:from});
+/* the small panel of the task ring: the one being built and its step, then every task not done yet, those that need him last */
+export function openTasks(from){const {at,doing,waiting,his}=workNow(),part=(t,a)=>a.length?`<div class="sec">${t}</div><div class="group">${a.map(taskRow).join("")}</div>`:"";
+  return sheet(tr("任务进度"),look({art:mark("tasks",workShare()),line:at?tr("第 {a} / {b} 步",{a:at.done,b:at.total}):workShare().says,sub:at||!his.length&&doing.length?esc((at||doing[0]).title):"",
+    body:part(tr("正在做"),doing)+part(tr("排队中"),waiting)+part(tr("等你"),his),to:[tr("去概览看全部"),'data-tab="overview"']}),null,{small:from})}
 /* the chat's details: its length, who the board talks to and this chat's name, the terminal command, then every chat in this
    project's folder (every AI's, his own from a terminal or SSH too) grouped by AI as a chat app's history: one group
    per entry (subscription or which key), newest used first, 5 shown and 「再看 N 个」 for the rest, each with 「换成它」;
@@ -36,7 +41,7 @@ function open(C){const W=S.with||{},ai=(S.proj.ais||{})[S.proj.ai]||S.proj.ai;
   C.filter(c=>!c.board).forEach(c=>{let g=G.find(x=>x.ai===c.ai);if(!g)G.push(g={ai:c.ai,rows:[]});g.rows.push(c)});
   const gName=g=>!A[g.ai]?tr("那把密钥已经删掉了"):g.rows[0].paid?A[g.ai]:tr("{ai} · 订阅",{ai:A[g.ai]});
   const chatRow=(c,i)=>`<div class="row"${i>=5?" data-later hidden":""}><div class="main"><div class="t" style="overflow-wrap:anywhere">${esc(c.name)}</div><div class="s">${esc([c.paid?c.model:c.model&&modelName(c.model),stName(c.state),c.compactions?tr("压缩 {n} 次",{n:c.compactions}):"",when(c.last)?tr("{t} 用过",{t:when(c.last)}):"",c.parked?tr("换回原来的 AI 时接着用"):""].filter(Boolean).join(" · "))}</div></div>${!A[c.ai]?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 10px" data-adopt="${esc(c.id)}" data-name="${esc(c.name)}" data-ai="${esc(c.ai)}">${tr("换成它")}</button>`}</div>`;
-  sheet(tr("对话详情"),(S.proj.length?`<div class="sec">${tr("对话长度")}</div>${lengthRows(S.proj.length)}`:"")+`<div class="group"${S.proj.length?' style="margin-top:12px"':""}><div class="row"><div class="main"><div class="t">${esc(withName(W.ai||ai,W.model))}</div><div class="s">${W.model&&modelName(W.model)!==W.model?esc(W.model)+" · ":""}${W.takes_effort?tr("强度：{e}",{e:W.effort?effortName(W.effort):tr("它自己的默认")}):tr("强度：这家不提供")}</div></div><button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-who="developer">${tr("换")}</button></div>
+  sheet(tr("对话详情"),(S.proj.length?`<div style="padding-top:10px">${lengthLook(S.proj.length)}</div>`:"")+`<div class="group"${S.proj.length?' style="margin-top:12px"':""}><div class="row"><div class="main"><div class="t">${esc(withName(W.ai||ai,W.model))}</div><div class="s">${W.model&&modelName(W.model)!==W.model?esc(W.model)+" · ":""}${W.takes_effort?tr("强度：{e}",{e:W.effort?effortName(W.effort):tr("它自己的默认")}):tr("强度：这家不提供")}</div></div><button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-who="developer">${tr("换")}</button></div>
     <div class="row"><div class="main"><div class="t">${now?tr("对话「{n}」",{n:esc(now)}):tr("这个对话")}</div><div class="s">${W.started?tr("{t} 开始",{t:when(W.started)}):""}</div></div></div></div>`+
     (W.attach?`<div class="sec">${tr("在终端打开同一个对话")}</div><div class="doc"><code style="user-select:all;font-size:14px">${esc(W.attach)}</code></div><div class="explain">${W.sees?tr("两边是同一个对话。终端里开着时，在看板上发话会先问你，同意了就把终端那边关掉（内容都在）。"):tr("两边是同一个对话。看板看不出终端里开没开着它，别在两边同时说话：先关掉一边。")}</div>`:"")+
     (G.length?`<div class="sec">${tr("这个项目里的其他对话")}</div><div class="explain" style="margin-top:0">${tr("按 AI 分组，最近用过的在上，你在终端（或 SSH）里自己开的也在。点「换成它」，看板就跟那个对话说；现在这个不会结束，随时能换回来。")+(S.proj.kind==="chat"?"":tr("想改名、藏起来，跟 AI 说一声。"))}</div>`+

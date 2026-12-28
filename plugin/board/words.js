@@ -30,6 +30,8 @@ let LANG="";export function myLang(){return LANG}  /* his language, as the board
 /* a model id as its maker writes the name (claude-opus-5-5 → Claude Opus 5.5, gpt-6.3-astra → GPT-6.3-Astra); others as they are */
 export const modelName=id=>{if(!id)return "";const w=id.split("-");if(w[0]==="claude"){const v=[],n=[];w.slice(1).forEach(x=>/^\d+$/.test(x)?v.push(x):n.push(x[0].toUpperCase()+x.slice(1)));return ["Claude",...n,v.join(".")].filter(Boolean).join(" ")}
   if(w[0]==="gpt")return "GPT-"+w.slice(1).map(x=>/^[a-z]/.test(x)?x[0].toUpperCase()+x.slice(1):x).join("-");return id};
+/* without its maker, where there is little room: Opus 5.6, 6.3-Astra */
+export const shortModel=id=>modelName(id).replace(/^(Claude |GPT-)/,"");
 /* when something was last used, as a chat app says it: 刚刚, 3 分钟前, 2 小时前, then the day */
 export function ago(t){if(!t)return "";const s=Date.now()/1000-t;if(s<90)return tr("刚刚");if(s<3600)return tr("{n} 分钟前",{n:Math.round(s/60)});
   if(s<86400)return tr("{n} 小时前",{n:Math.round(s/3600)});return new Date(t*1000).toLocaleDateString([], {month:"numeric",day:"numeric"})}
