@@ -1,7 +1,7 @@
 /* the box he writes in: words, a skill, attachments, sending, stopping, and what waits in the queue */
 import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING, WIDE} from "./core.js";
 import {tr} from "./words.js";
-import {ask, toast} from "./bits.js";
+import {allSkills, ask, skillName, toast} from "./bits.js";
 import {closeSheet, sheet} from "./sheet.js";
 import {loadChat, refresh, render} from "./data.js";
 import {sayTo, sayWhy} from "./say.js";
@@ -41,8 +41,6 @@ function giveBack(p,why){pending.set(null);const d=draft.get(),w=p.words??p.text
 export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.trim();t.value=d?text+"\n"+t.value:text;draft.set(t.value);grow(t);if(WIDE.matches)t.focus()}
 /* slash commands, as in a terminal or Slack: typing "/" lists flow's skills; picking one only fills "/plan " in, he goes on writing and sends himself */
 /* the skills, their short names and lines for him, and their groups come from the board (skills.json) */
-const allSkills=()=>(S.proj?.skills||[]).flatMap(g=>g.skills);
-const skillName=n=>{const k=allSkills().find(x=>x.id===n);return k?tr(k.name):n};
 const skillDesc=n=>{const k=allSkills().find(x=>x.id===n);return k&&k.desc?tr(k.desc):""};
 /* a skill he picked shows as a tag above his words; what is sent is still "/plan <his words>" */
 export function pickSkill(n){slashAll(false);const c=compose.get();c.chip=n;compose.set(c);const t=$("#say");if(t&&/^\/[a-z-]*$/.test(t.value)){t.value="";draft.set("");grow(t)}$("#slash")&&($("#slash").hidden=true);refreshCompose();t?.focus()}
@@ -61,13 +59,15 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
 export function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".chat");if(!box||box.hidden||!c||!app)return;
   const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().top:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
-/* 「＋」: what can go with his words, a photo or file or one of flow's skills (a chat project has no skills: there 「＋」 is openPlus itself) */
-export const openPut=from=>sheet(tr("添加"),`<div class="group">${[["plus",tr("照片或文件"),tr("和你的话一起发给它")],["slash",tr("技能"),tr("挑一套做法，例如查进度；打「/」也会列出来")]].map(([a,t,s])=>`<button class="row" data-act="${a}"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><span class="chev">›</span></button>`).join("")}</div>`,null,{small:from});
+/* 「＋」: what can go with his words, a photo or file or one of flow's skills (a chat project has no skills: there 「＋」 is openPlus itself). Photos last, right above 「＋」: the phone's own menu opens where his finger was */
+export const openPut=from=>sheet(tr("添加"),`<div class="group">${[["slash",tr("技能"),tr("挑一套做法，例如查进度；打「/」也会列出来")],["plus",tr("照片或文件"),tr("和你的话一起发给它")]].map(([a,t,s])=>`<button class="row" data-act="${a}"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><span class="chev">›</span></button>`).join("")}</div>`,null,{small:from});
 /* the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do: straight from his tap, or an
-   iPhone does not open it. It is told which kinds the developer
-   AI can see (accepts), so the phone greys out the rest and turns library photos into a kind it can see */
-export function openPlus(){const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=accepts();
-  i.onchange=()=>addFiles([...i.files]);i.click();closeSheet()}
+   iPhone does not open it. got(files): what he picked. One control for every place, always in the page: one that nothing holds on to is
+   cleared by an iPhone while he is still picking, and what he picked is lost without a word (tests/iphone_walk.py) */
+const PICK=document.createElement("input");PICK.type="file";PICK.multiple=true;PICK.hidden=true;PICK.id="pick";document.body.append(PICK);
+export function pickFiles(accept,got){PICK.accept=accept;PICK.value="";PICK.onchange=()=>got([...PICK.files]);PICK.click()}
+/* with his words: told which kinds the developer AI can see (accepts), so the phone greys out the rest and turns library photos into a kind it can see */
+export function openPlus(){pickFiles(accepts(),addFiles);closeSheet()}
 export function attsHTML(){const c=compose.get();const l=c.att.concat(UPLOADING);return l.length?tiles(l,true):""}
 /* what the developer AI can see (its entry's reads, from the board): the only list that decides */
 const reads=()=>(S.proj&&S.proj.reads)||["text"];

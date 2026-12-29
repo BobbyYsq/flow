@@ -6,6 +6,7 @@ from pathlib import Path
 
 from msg import msg
 from tools.base import Tool, home, json_lines, lines_from, mtime, obj, opened, tokens_of, utc
+from tools.tally import Tally
 
 
 HIS = ("typed", "queued", "suggestion_accepted")  # promptSource of a person's words (typed, queued while busy, a suggestion he took);
@@ -44,6 +45,7 @@ class ClaudeRecord(Tool):
     def __init__(self):
         self._record = {}  # chat id -> its record file
         self._left = {}  # chat id -> what left() read so far
+        self._runs = {}  # record file -> what _ran() found
 
     def record(self, sid):
         """Looked up again whenever the known place is gone: Claude moves the record when the chat moves to another
@@ -177,6 +179,81 @@ class ClaudeRecord(Tool):
             out["now"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
             out["model"] = m.get("model") or out["model"]
         return {**out, "pos": pos}
+
+    def tallied(self, root):
+        """The chats that began in this folder, and what they started (each has files of its own beside the chat's)."""
+        here, out = str(Path(root).resolve()), []
+        for f in map(Path, self.chats(root)):
+            cwd, helper = self._ran(f)
+            if cwd == here:
+                out.append((f, "helper" if helper else "chat", f.stem))
+                out += [(x, "helper", f"{f.stem}/{x.stem}") for x in f.with_suffix("").glob("subagents/**/*.jsonl")]
+        return out
+
+    def _ran(self, f):
+        """(the folder a record's chat ran in, whether it is a checker's), read from its start once."""
+        if f in self._runs:
+            return self._runs[f]
+        cwd = mode = ""
+        try:
+            with open(f, encoding="utf-8", errors="replace") as h:
+                for i, line in enumerate(h):
+                    d = obj(line) if '"cwd"' in line or '"permissionMode"' in line else {}
+                    cwd, mode = cwd or d.get("cwd") or "", mode or d.get("permissionMode") or ""
+                    if cwd and mode or i > 200:
+                        break
+        except OSError:
+            return "", False
+        got = str(Path(cwd).resolve()) if cwd else "", mode == self.READ_ONLY[1]
+        if cwd and mode:  # else it only just began
+            self._runs[f] = got
+        return got
+
+    def tally(self, f, seen):
+        """One answer is several rows, one after the other, each with the whole usage: counted at the first (measured 2026-12-28 on
+        53,000 rows). Rows that hold nothing to count are not parsed."""
+        lines, pos, again = lines_from(f, seen.get("pos", 0))
+        t = Tally(None if again else seen)
+        for line in lines:
+            if '"type":"assistant"' in line and '"usage"' in line:
+                d = obj(line)
+                m = d.get("message")
+                if d.get("type") != "assistant" or not isinstance(m, dict) or m.get("model") == "<synthetic>":
+                    continue
+                t.when(d.get("timestamp"))
+                t.answered()
+                if m.get("id") != t.at.get("id"):
+                    t.at["id"], u = m.get("id"), m.get("usage") or {}
+                    t.add("answers")
+                    t.add("models", 1, m.get("model") or "?")
+                    t.add("wrote", u.get("output_tokens") or 0)
+                    t.add("read", (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0))
+                    t.add("read_again", u.get("cache_read_input_tokens") or 0)
+                for b in self._blocks(d):
+                    if b.get("type") == "tool_use":
+                        t.tool(str(b.get("name") or "?"))
+                        if b.get("name") == "Skill":
+                            t.skill(str((b.get("input") or {}).get("skill") or ""))
+            elif '"turn_duration"' in line or "compact_boundary" in line:
+                d = obj(line)
+                if d.get("type") == "system" and t.when(d.get("timestamp")):
+                    if d.get("subtype") == "turn_duration":
+                        t.turn((d.get("durationMs") or 0) / 1000)
+                    elif d.get("subtype") == "compact_boundary":
+                        c = d.get("compactMetadata") or {}
+                        t.add("compactions")
+                        t.add("compacted_away", max(0, (c.get("preTokens") or 0) - (c.get("postTokens") or 0)))
+            elif '"type":"tool_result"' in line:
+                if '"is_error":true' in line:
+                    d = obj(line)
+                    if d.get("type") == "user" and t.when(d.get("timestamp")):  # an api-request-blob holds a copy of such rows
+                        t.add("tool_errors", sum(b.get("type") == "tool_result" and b.get("is_error") is True for b in self._blocks(d)))
+            elif '"promptSource"' in line or "<command-message>" in line or '"queued_command"' in line:
+                d = obj(line)
+                for x in self.recorded(d):
+                    if "his" in x and t.when(d.get("timestamp")):
+                        t.his(x["his"], sum(b.get("type") in ("image", "document") for b in self._blocks(d)), "command" in x, d.get("type") == "attachment")
+        return t.kept(pos)
 
     def left(self, sid, since=0):
         """The call that started such work is a row of its own; the row of what it gave back names the task (backgroundTaskId of a

@@ -1,13 +1,14 @@
 /* what a tap does: one listener for the whole page, and the page following the keyboard */
-import {$, draft, openPage, pushed, S, WIDE} from "./core.js";
+import {$, draft, S, WIDE} from "./core.js";
+import {openPage} from "./opening.js";
 import {tr} from "./words.js";
 import {ask, copyFailed, copyText, toast} from "./bits.js";
 import {render} from "./data.js";
-import {closeSheet} from "./sheet.js";
+import {closeSheet, SH} from "./sheet.js";
 import {focusTask, go, setTab, showStructure} from "./nav.js";
 import {openDoc, openFile} from "./docview.js";
 import {openAccounts} from "./accounts.js";
-import {openCls, openMod} from "./cards.js";
+import {openCls, openMod, pickTask} from "./cards.js";
 import {handOver, openChatInfo, openLength, openTasks} from "./chatinfo.js";
 import {dropAtt, dropChip, fillBox, goPlan, openPlus, openPut, pickSkill, placeSlash, sayFor, sayNow, send, slashAll, stopAI, unqueue, viewAtt, wrong} from "./compose.js";
 import {setGuide} from "./connect.js";
@@ -17,6 +18,7 @@ import {answer, course, demo, HEALTH, openFeatures} from "./guide.js";
 import {begin} from "./lesson.js";
 import {openNotices} from "./notices.js";
 import {openHealth, openPrinciple, openPrinciples} from "./health.js";
+import {openKey, openVital} from "./longrun.js";
 import {openBackup} from "./backup.js";
 import {openCap} from "./paid.js";
 import {openAdd, openPSettings, removeProject} from "./psettings.js";
@@ -26,7 +28,7 @@ import {openPick} from "./roles.js";
 import {openSettings} from "./settings.js";
 import {openLanguage} from "./language.js";
 import {foldClass, foldClasses} from "./structure.js";
-import {copyTurn, openAsks, TURNS} from "./talk.js";
+import {copyTurn, openAsks, openAsksAll} from "./talk.js";
 import {openTask} from "./task.js";
 import {openMove, openMoveIn, openMoveOut} from "./moving.js";
 import {openUninstall} from "./uninstall.js";
@@ -48,18 +50,18 @@ document.addEventListener("gesturestart",e=>e.preventDefault());
    is made of these names; something carrying two of them does the first */
 const TAPS={
   back:()=>history.back(),close:()=>closeSheet(),
-  cbcopy:(v,d,el)=>copyBox(el),copy:(v,d,el)=>copyTurn(TURNS[+v],el),
+  cbcopy:(v,d,el)=>copyBox(el),copy:(v,d,el)=>copyTurn(+v,el),
   homeGuide:v=>setGuide(v).then(render,e=>toast(e.message)),
   act:v=>{if(!ACTS[v])throw new Error("no such action: "+v);return ACTS[v]()},
   tab:v=>setTab(v),
   open:(v,d)=>v===S.pid?d.task&&openTask(d.task):openPage(v,"overview",d.task),
   task:v=>openTask(v),mod:v=>openMod(v),cls:v=>openCls(v),doc:v=>openDoc(v),file:v=>openFile(v),quota:(v,d,el)=>openQuota(+v,el),who:(v,d,el)=>openPick(v,el),whoall:v=>openPick(v),look:(v,d,el)=>LOOKS[v](el),cap:v=>openCap(v),
-  sv:v=>{S.sview=v;go()},cf:v=>foldClass(v),cfall:v=>foldClasses(!v),
+  sv:v=>{S.sview=v;go()},lr:v=>openVital(v),lrk:v=>openKey(v),cf:v=>foldClass(v),cfall:v=>foldClasses(!v),
   hf:v=>{S.hfilter=v===S.hfilter?"":v;render()},pr:v=>openPrinciple(+v),
-  go:v=>goPlan(v),wrong:v=>wrong(v),asks:v=>openAsks(v),
+  go:v=>goPlan(v),wrong:v=>wrong(v),asks:v=>openAsks(v),asksall:v=>openAsksAll(v),show:v=>{S.show=v===S.show?"":v;render()},pick:(v,d,el)=>pickTask(v,el),
   lesson:v=>begin(v),
   skip:v=>answer(v,"no"),
-  of:v=>{S.ofocus=v;go()},sf:v=>{const [k,x]=v.split(":");S.sfilter=k==="task"?{task:x}:null;render()},
+  of:v=>{S.ofocus=v;S.show="";return SH.stack.length?closeSheet().then(go):go()},sf:v=>{const [k,x]=v.split(":");S.sfilter=k==="task"?{task:x}:null;S.show="";if(SH.stack.length)closeSheet();render()},
   unq:v=>unqueue(v),sk:(v,d,el)=>{if(el.closest(".sheet"))closeSheet();pickSkill(v)},
   rmp:v=>removeProject(v).then(ok=>{if(ok&&!(S.home?.projects||[]).length){S.editP=false;render()}}),
   unchip:()=>{dropChip();$("#say")?.focus()},rmatt:v=>dropAtt(+v),viewatt:v=>viewAtt(v)};
@@ -73,6 +75,6 @@ if(window.visualViewport&&!WIDE.matches){const vv=window.visualViewport;/* the k
    tag above), Safari itself shrinks the page with the keyboard and this only follows. The visible area also moves while the whole
    page bounces at its top (no field being typed in, so no keyboard): following that moved the page against his finger */
 const typing=()=>document.activeElement?.matches?.("input,textarea,[contenteditable]");
-const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";const up=typing()?pushed():0;a.style.transform=up?`translateY(${up}px)`:"";a.classList.toggle("kb",!!typing())};vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit);addEventListener("scroll",fit)  /* the window's own: the page is moved before the visible area says so */
+const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";a.style.transform=vv.offsetTop&&typing()?`translateY(${vv.offsetTop}px)`:"";a.classList.toggle("kb",!!typing())};vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)
 /* typing starts or ends: the tab bar slides away or back with the keyboard (focus moving between two fields is not an end) */
 document.addEventListener("focusin",fit);vv.addEventListener("resize",placeSlash);document.addEventListener("focusout",()=>setTimeout(fit,0))}

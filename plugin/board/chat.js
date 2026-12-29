@@ -11,11 +11,12 @@ import {closeSheet, sheet} from "./sheet.js";
 import {helpBtn} from "./guide.js";
 import {setTab} from "./nav.js";
 import {viewFile} from "./viewer.js";
-import {listPage, outputs, outRow} from "./files.js";
+import {listPage, outputs, outRow, wholes} from "./files.js";
 import {KINDS} from "./kinds.js";
-import {fits, sendFile} from "./compose.js";
+import {fits, pickFiles, sendFile} from "./compose.js";
 import {adoptChat} from "./chatinfo.js";
 import {askChat, sayWhy} from "./say.js";
+import {BONES, page as inner} from "./opening.js";
 import {KIND_VIEWS} from "./page.js";
 import {chatView} from "./talk.js";
 
@@ -29,12 +30,12 @@ function chatRows(){const all=P().chats||[],C=all.filter(c=>!c.hidden),H=all.fil
 function body(){const p=P();
   return `<div class="large">${esc(p.name||"")}</div>
   ${p.about?.trim()?`<button class="cp-about md" data-cp="about">${md(p.about,true)}</button>`:`<button class="cp-about cp-ph" data-cp="about">${tr("写一段说明：这个项目是用来聊什么的")}</button>`}
-  <div class="cp-btns"><button data-cp="instructions"><b>${tr("指令")}</b><span>${p.instructions?.trim()?tr("已写"):tr("未写")}</span></button><button data-cp="files"><b>${tr("文件")}</b><span>${tr("{n} 个",{n:(p.outputs||[]).length+(p.files||[]).length})}</span></button><button data-cp="memory"><b>${tr("记忆")}</b><span>${tr("{n} 条",{n:(p.memory||"").split("\n").filter(l=>l.trim().startsWith("-")).length})}</span></button></div>
+  <div class="cp-btns"><button data-cp="instructions"><b>${tr("指令")}</b><span>${p.instructions?.trim()?tr("已写"):tr("未写")}</span></button><button data-cp="files"><b>${tr("文件")}</b><span>${tr("{n} 个",{n:wholes(outputs()).length+(p.files||[]).length})}</span></button><button data-cp="memory"><b>${tr("记忆")}</b><span>${tr("{n} 条",{n:(p.memory||"").split("\n").filter(l=>l.trim().startsWith("-")).length})}</span></button></div>
   <div class="sec">${tr("最近")}</div>${chatRows()}`}
 function page(){const name=P().name||"";
-  if(S.tab==="chat")return `<div class="nav solid"><div class="side"><button class="navbtn" data-cp="list" aria-label="${tr("回到 {p}",{p:name})}">‹ ${esc(name)}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}`;
+  if(S.tab==="chat")return `<div class="nav solid"><div class="side"><button class="navbtn" data-cp="list" aria-label="${tr("回到 {p}",{p:name})}">‹ ${esc(name)}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${inner(chatView())}`;
   return `<div class="nav"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(name)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>
-  <div class="scroll" id="sc-cp"><div class="pad">${body()}</div></div><button class="cp-fab" data-cp="new" aria-label="${tr("新对话")}">＋</button>`}
+  ${inner(`<div class="scroll" id="sc-cp"><div class="pad">${S.waits?`<div class="large">${esc(name)}</div>${BONES}`:body()}</div></div>`)}<button class="cp-fab" data-cp="new" aria-label="${tr("新对话")}">＋</button>`}
 function desk(){return `<div class="nav"><h1 style="text-align:left">${esc(P().name||"")}</h1><div class="side r"><button class="navbtn" data-cp="new">＋ ${tr("新对话")}</button></div></div><div class="scroll" id="sc-cp-r"><div class="pad">${body()}</div></div>`}
 KIND_VIEWS.chat={page,desk};
 render();
@@ -69,10 +70,9 @@ function openFiles(){
       if(d.cpopen)return viewFile("chat-file",d.cpopen,d.cpopen);
       if(d.cprm){if(!await ask(tr("从这个项目里移除「{f}」？存档里还留着，要找回跟 AI 说一声。",{f:d.cprm}),tr("移除"),true))return;
         const r=await api("/api/chat-file/remove",{p:S.pid,f:d.cprm});if(r.result!=="ok")toast(r.result==="failed"?tr("没删成，文件还在。过一会儿再试。"):tr("那个文件已经不在了"));return redraw()}
-      if("cpadd" in d){const i=document.createElement("input");i.type="file";i.multiple=true;
-        i.accept=(P().reads||["text"]).map(k=>(KINDS()[k]||{}).accept).filter(Boolean).join(",");
-        i.onchange=async()=>{for(const file of i.files)if(fits(file,true)){const j=await sendFile("/api/chat-file",file);if(j&&j.kept===false)toast(tr("放进去了，但没存进版本历史，以后找不回这一版。"))}
-          redraw()};i.click()}})})}
+      if("cpadd" in d)pickFiles((P().reads||["text"]).map(k=>(KINDS()[k]||{}).accept).filter(Boolean).join(","),async files=>{
+        for(const file of files)if(fits(file,true)){const j=await sendFile("/api/chat-file",file);if(j&&j.kept===false)toast(tr("放进去了，但没存进版本历史，以后找不回这一版。"))}
+        redraw()})})})}
 /* 「…」 on a chat: rename it, or hide it from the list (nothing deleted) */
 function openMore(id){const c=(P().chats||[]).find(x=>x.id===id);if(!c)return;
   sheet(tr("对话"),`<div class="large">${tr("对话")}</div><div class="sec">${tr("名字")}</div><div class="group"><div class="row"><input class="field" id="cpname" value="${esc(c.name)}"></div></div><button class="btn" id="cpren">${tr("改名")}</button>

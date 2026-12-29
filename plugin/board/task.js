@@ -24,13 +24,13 @@ function whoDoes(w){const other=w&&!w.board&&w.id;
     (other?`<button class="btn plain" id="tadopt" style="margin:0 0 8px;width:100%">${tr("换成它")}</button>`:"")+
     `<button class="btn" id="tgo" style="margin:0;width:100%">${other?tr("换成它，去「对话」里说"):tr("去「对话」里说这件事")}</button>`}
 /* who made it, how often it was checked, which checks it touched */
-const facts=(t,h)=>(h.ai&&h.ai!=="-"?small(tr("在做的 AI：")+esc(h.ai)):"")+(t.checks>0?small(tr("已查 {n} 次（要再查一次，说一声就行）",{n:t.checks})):"")+
+const facts=(t,h)=>(h.ai&&h.ai!=="-"?small(tr("在做的 AI：")+esc(h.ai)):"")+(t.checks>0?small(tr("已查 {n} 次（要再查一次，说一声就行）",{n:t.checks})):"")+(t.looks>0?small(tr("画面走过 {n} 次",{n:t.looks})):"")+
   (t.checks_changed?small(t.checks_changed.length?`<b>${tr("这次动过检查：")}</b>${esc(t.checks_changed.join("、"))}`:tr("这次没动过检查（按文件名认，起了怪名字的认不出）"),";overflow-wrap:anywhere"):
     ["planning","awaiting-approval","queued"].includes(h.state)?"":small(tr("没查出这次动没动过检查：找不到这件任务的分支，或读不出它的历史")));
 function draw(tid,t){const h=t.header,sec=t.sections,row=(S.proj.tasks||[]).find(x=>x.id===tid)||{};  /* row: as the lists show it, also when its file cannot be read as a task */
   const live=OPEN(t),st=h.state||row.state,w=row.who,needs=h["needs-him"]&&h["needs-him"]!=="-"?h["needs-him"]:"",his=answers(row);
   const doc=(k,more="")=>sec[k]?`<div class="doc md" data-part="${k}">${more}${md(sec[k])}</div>`:"",titled=(label,b)=>b?`<div class="sec">${label}</div>`+b:"",steps=stepList(row);
-  const boxed=b=>b?`<div class="group" style="padding:10px 16px">${b}</div>`:"",buttons=his?(needs?`<div class="legend">${esc(needs)}</div>`:"")+`<div class="askb big">${his}</div>`:"";
+  const boxed=b=>b?`<div class="group" style="padding:10px 16px">${b}</div>`:"",buttons=his?(needs?`<div class="legend">${esc(needs)}</div>`:"")+(st==="awaiting-acceptance"?`<div class="legend">${tr("没做对，就点「有地方不对」；想要新的，先收下再说。")}</div>`:"")+`<div class="askb big">${his}</div>`:"";
   /* what stands first, by where the task is. shown: the parts it takes, which are then not folded below */
   const shown=new Set(),part=(k,b)=>{if(b)shown.add(k);return b},DID=tr("做了什么、查过什么"),PLAN=tr("方案"),TRY=tr("怎么试");
   const tries=()=>part("try",titled(TRY,sec.try&&tryList(sec.try))),did=()=>part("handback",titled(DID,doc("handback"))),stepped=()=>part("steps",titled(live&&!row.started?tr("要做的步骤"):tr("做到哪了"),boxed(steps)));

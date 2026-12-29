@@ -5,6 +5,7 @@ import {ask, look, mark, taskRow, toast} from "./bits.js";
 import {loadChat, loadProject} from "./data.js";
 import {closeSheet, sheet, whenRead} from "./sheet.js";
 import {workNow, workShare} from "./nav.js";
+import {lengthMark} from "./status.js";
 import {askChat, sayWhy} from "./say.js";
 
 /* 「交接」: the old chat ends and a new one continues from the project files at once (rules: Changing chats) */
@@ -15,19 +16,21 @@ export async function handOver(){
     if(r.result==="unsent"){closeSheet();await loadChat(true)}
     if(r.result!=="ok")return toast(sayWhy(r.result));
     closeSheet();await loadChat(true);toast(tr("已交接，新对话正在接手"))}catch(e){toast(e.message)}}
-/* how long this chat is, and when it is time to change, why, with the button beside it (scripts/chatlength.py; a chat
+/* how long this chat is: first how often it was compacted and what that means, then how full it is now; and when it is
+   time to change, why, with the button beside it (scripts/chatlength.py; a chat
    project has no handover: a new chat is the 「＋」 of its page) */
-function lengthLook(L,to){if(!L)return look({art:mark("length",{}),line:tr("还不知道这个对话有多长。"),to});
+function lengthLook(L,to){if(!L)return look({art:mark("length",lengthMark(L)),line:tr("还不知道这个对话有多长。"),to});
   const wan=n=>Math.round(n/1e4),change=L.level==="switch",chatP=S.proj.kind==="chat";
   const size=!L.known?said(L.why):L.share==null?tr("装了 {now} 万",{now:wan(L.now)}):tr("装了 {now} 万，约 {full} 万就满",{now:wan(L.now),full:wan(L.full)});
-  const sub=!L.known?"":[tr("压缩 {n} 次",{n:L.compactions}),L.days>=1?tr("开了 {d} 天",{d:Math.floor(L.days)}):tr("开了 {h} 小时",{h:Math.floor(L.days*24)})].join(" · ");
-  return look({art:mark("length",{share:L.known&&L.share!=null?L.share*100:null,col:change?"var(--orange)":"var(--purple)"}),line:esc(size),sub,to,
-    body:change?`<div class="group"><div class="row"><div class="main"><div class="s" style="color:var(--text);display:block;overflow:visible">${esc(said(L.why))}${chatP?" "+esc(tr("回到这个项目的首页，点「＋」开一个新对话。")):""}</div></div>${chatP?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="handover">${tr("交接")}</button>`}</div></div>`:""})}
+  const line=!L.known?size:L.compactions?tr("压缩过 {n} 次",{n:L.compactions}):tr("还没压缩过");
+  const sub=!L.known?"":[size,L.days>=1?tr("开了 {d} 天",{d:Math.floor(L.days)}):tr("开了 {h} 小时",{h:Math.floor(L.days*24)})].join(" · ");
+  return look({art:mark("length",lengthMark(L)),line:esc(line),sub:esc(sub),to,
+    body:(L.known?`<div class="explain" style="margin-top:0">${L.level==="fine"?`<div style="color:var(--text);margin-bottom:4px">${esc(said(L.why))}</div>`:""}${chatP?tr("圈画的是这一轮装了多满，满了就压缩一次：前面的话缩成一段摘要。次数越多，早先的细节越少。"):tr("圈画的是这一轮装了多满，满了就压缩一次：前面的话缩成一段摘要。次数越多，早先的细节越少。项目的记录在文件里，不会丢。")}</div>`:"")+(change?`<div class="group"><div class="row"><div class="main"><div class="s" style="color:var(--text);display:block;overflow:visible">${esc(said(L.why))}${chatP?" "+esc(tr("回到这个项目的首页，点「＋」开一个新对话。")):""}</div></div>${chatP?"":`<button class="btn plain" style="width:auto;flex:none;margin:0;padding:6px 12px" data-act="handover">${tr("交接")}</button>`}</div></div>`:"")})}
 /* the small panel of the length ring (from): how long it is, and the way to every chat of this project */
 export const openLength=from=>sheet(tr("对话长度"),lengthLook(S.proj?.length,[tr("对话详情和其他对话"),'data-act="chatinfo"']),null,{small:from});
 /* the small panel of the task ring: the one being built and its step, then every task not done yet, those that need him last */
 export function openTasks(from){const {at,doing,waiting,his}=workNow(),part=(t,a)=>a.length?`<div class="sec">${t}</div><div class="group">${a.map(taskRow).join("")}</div>`:"";
-  return sheet(tr("任务进度"),look({art:mark("tasks",workShare()),line:at?tr("第 {a} / {b} 步",{a:at.done,b:at.total}):workShare().says,sub:at||!his.length&&doing.length?esc((at||doing[0]).title):"",
+  return sheet(tr("任务进度"),look({art:mark("tasks",workShare()),line:at?tr("做完 {a} / {b} 步",{a:at.done,b:at.total}):workShare().says,sub:at||!his.length&&doing.length?esc((at||doing[0]).title):"",
     body:part(tr("正在做"),doing)+part(tr("排队中"),waiting)+part(tr("等你"),his),to:[tr("去概览看全部"),'data-tab="overview"']}),null,{small:from})}
 /* the chat's details: its length, who the board talks to and this chat's name, the terminal command, then every chat in this
    project's folder (every AI's, his own from a terminal or SSH too) grouped by AI as a chat app's history: one group

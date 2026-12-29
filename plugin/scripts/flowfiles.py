@@ -12,7 +12,7 @@ import translations
 import words  # a sentence this module writes itself, in his language
 
 # the lines of a task file's header as RULES.md describes them (Task file header) and templates/task.md starts them: a new line goes into all three
-HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "wishes", "broke", "repairs", "chat", "modules", "classes", "updated")
+HEADER_KEYS = ("state", "line", "needs-him", "queue", "step", "ai", "checks", "looks", "wishes", "redo", "broke", "repairs", "chat", "modules", "classes", "updated")
 # every state a task can be in and what it means for the board, in the order tasks are listed (the one being built first,
 # then those he approved in his order). "building": an AI works on it now; "held": begun, and standing still; "waiting":
 # its turn comes; "his": he must judge it.
@@ -75,8 +75,19 @@ def text_of(root, path, lang=None, own=None):
 
 
 def step(value):
-    m = re.match(r"^\s*(\d+)\s*/\s*(\d+)", value or "")
-    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    """A task header's `step:`, each step by itself: they are not always done in order. `2,3/6`: steps 2 and 3 of 6 are done, 1 was
+    passed over and waits for a result, 4 is being done; `2,3/6 now 1`: 1 is being done after all; `3,/6`: only step 3; `3/6`: the
+    first 3. finished: the numbers of those done; done: how many; waits: those passed over; now: the one being done: the one written,
+    else the first after the last one done, else (only waiting ones left) the first of these; past the total when all are done."""
+    m = re.match(r"^\s*(\d[\d\s,，、]*)/\s*(\d+)(?:[\s,，;；]*now\s*[:：]?\s*(\d+))?", value or "", re.I)
+    if not m:
+        return {"finished": [], "done": 0, "waits": [], "total": 0, "now": 1}
+    ns, total, at = [int(n) for n in re.findall(r"\d+", m.group(1))], int(m.group(2)), int(m.group(3) or 0)
+    ends = sorted(set(ns) - {0}) if re.search(r"[,，、]", m.group(1)) else list(range(1, ns[0] + 1))
+    written = at if 0 < at <= total and at not in ends else 0
+    last = max([written, *ends])
+    waits = [n for n in range(1, last) if n not in ends and n != written]
+    return {"finished": ends, "done": len(ends), "waits": waits, "total": total, "now": written or (last + 1 if last < total or not waits else waits[0])}
 
 
 def queue(value):
@@ -85,9 +96,17 @@ def queue(value):
     return int(m.group(1)) if m else 0
 
 
+REDO = ("bad", "aim", "wish", "unsure")  # not shown to him: what kind each thing was that he said after trying the work (RULES.md, Task file header); only bad is work done wrong
+
+
+def redo(value):
+    """A task header's `redo: bad 1, aim 0, wish 2` as {kind: how many}; {} while nobody judged. The AI judges; read here only."""
+    return {k: int(n) for k, n in re.findall(r"([a-z]+) *(\d+)", value or "") if k in REDO}
+
+
 # a task as every reader finds it (card.py, the board): a row that lacks something says it with these
-ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, "done": 0, "total": 0, "ai": "", "chat": "-", "checks": 0, "wishes": 0,
-       "broke": "", "repairs": "", "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
+ROW = {"id": "", "title": "", "state": "", "line": "", "needs": "-", "queue": None, **step(""), "ai": "", "chat": "-", "checks": 0, "looks": 0, "wishes": 0,
+       "redo": {}, "broke": "", "repairs": "", "problem": "", "updated": "", "mtime": 0, "src": "", "modules": [], "classes": [], "unread": ""}
 
 
 def _faulty(p, why):
@@ -121,11 +140,10 @@ def tasks(root, lang=None, own=None):
                 out.append(_faulty(p, words.word("这个任务文件缺了 state: 那一行，不知道它做到哪了：让 AI 补上", lang)))
             continue
         own_parts = parts(text, read(p))
-        done, total = step(h.get("step"))
         live = is_open(h.get("state", ""))
         out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
-                    "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), "done": done, "total": total,
-                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": count(h.get("checks")), "wishes": count(h.get("wishes")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
+                    "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), **step(h.get("step")),
+                    "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": count(h.get("checks")), "looks": count(h.get("looks")), "wishes": count(h.get("wishes")), "redo": redo(h.get("redo")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
                     "problem": problem(own_parts.get("asked", "")),
                     "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
@@ -148,7 +166,7 @@ def problem(asked):
 
 
 def count(v):
-    """A number a task's header keeps (none written: 0): `checks:`, how many checks of built work it has had; `wishes:`, how many of
+    """A number a task's header keeps (none written: 0): `checks:`, how many checks of built work it has had; `looks:`, how often its screens were gone through; `wishes:`, how many of
     his wishes are noted and not in the plan yet. The AI writes them; read here, never judged."""
     m = re.match(r"\s*(\d+)", v or "")
     return int(m.group(1)) if m else 0
@@ -221,7 +239,7 @@ def task(root, tid, lang=None, own=None):
     text, src = text_of(root, p.relative_to(root), lang, own)
     h = header(text, HEADER_KEYS)
     return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, read(p)), "src": src,
-            "done": step(h.get("step"))[0], "total": step(h.get("step"))[1], "checks": count(h.get("checks"))}
+            **step(h.get("step")), "checks": count(h.get("checks")), "looks": count(h.get("looks"))}
 
 
 def rows_of(card):

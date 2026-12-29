@@ -190,6 +190,27 @@ def _classes(root, kept):
     return out
 
 
+def _breaks(h, classes, n, red):
+    """Who breaks a principle: [id], a class written class:<id>; one with a red fault against it is not counted among the orange again."""
+    all_ = {**h["modules"], **{CLASS + c: x for c, x in classes.items()}}
+    by = {i: {p["state"] in (OPEN, REPAIRED) for p in x["problems"] if n in (p["principles"] or [])} for i, x in all_.items()}
+    return sorted(i for i, s in by.items() if s and (True in s) == red)
+
+
+def counted(root):
+    """The numbers of the last measure, for whoever counts how the project goes (module vitals): numbers(), with rules ({principle: how many
+    modules and classes break it}), cards_old (how many modules' cards say something else than the code) and before (the newest version's
+    numbers, None when not known). None: not measured yet. Reads only, measures nothing."""
+    kept = _kept(root)
+    h = kept.get("h") or {}
+    if not h or h.get("cannot"):
+        return None
+    classes, last = _classes(root, kept), _last(root, kept)
+    rules = sorted({n for x in [*h["modules"].values(), *classes.values()] for p in x["problems"] for n in p["principles"] or []})
+    return {**numbers({**h, "classes": classes}), "rules": {n: len(_breaks(h, classes, n, True)) + len(_breaks(h, classes, n, False)) for n in rules},
+            "cards_old": sum(bool(m["extra"] or m["ghosts"] or m.get("misclassed")) for m in h["modules"].values()), "before": last and last["numbers"]}
+
+
 def first(root):
     """The first sentence (health_verdict.verdict) with all the numbers the health page shows below it, as last measured: the page,
     the overview and the status card say the same."""
@@ -232,10 +253,6 @@ def _shown(root, stamp, rules, explain):
     roots = sum(NEW_ROOT in x["reasons"] for x in classes.values())
     found = {n: sum({**now, "roots": roots}[k] for k in keys) for n, keys in RULERS.items()}
     unseen = sum(bool(x["unjudged"]) for x in [*h["modules"].values(), *h["classes"].values()])
-    def breaks(n, red):  # who breaks a principle: [id], a class written class:<id>; one with a red fault against it is not counted among the orange again
-        all_ = {**h["modules"], **{CLASS + c: x for c, x in classes.items()}}
-        by = {i: {p["state"] in (OPEN, REPAIRED) for p in x["problems"] if n in (p["principles"] or [])} for i, x in all_.items()}
-        return sorted(i for i, s in by.items() if s and (True in s) == red)
     ex, since = explained(explain), kept.get("since") or {}
     untold = since.get("cannot") or ("" if last or pending or not hist else "；".join(hist[0].get("cannot", [])))  # why it cannot be told what went since the last version: said, never an empty list
     gone = health_watch.gone(last["faults"], h, since["moved"]) if last and not untold and since.get("tag") == last["tag"] else []
@@ -248,7 +265,7 @@ def _shown(root, stamp, rules, explain):
             "classes": classes, "cycles": h["cycles"], "dups": h["dups"][:20],
             "unproven": h["unproven"], "homeless": {"unmapped": h["unmapped"][:20], "twice": dict(list(h["twice"].items())[:20]), "noclass": h["noclass"][:20]},
             "explain": {k: v for k, v in ex.items() if k != "why"},
-            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "found": found.get(p["n"], 0), "unjudged": unseen, "red": breaks(p["n"], True), "orange": breaks(p["n"], False)}
+            "principles": [{**p, "why": ex["why"].get(p["n"], ""), "found": found.get(p["n"], 0), "unjudged": unseen, "red": _breaks(h, classes, p["n"], True), "orange": _breaks(h, classes, p["n"], False)}
                            for p in principles(rules)] if rules else [], "rulers": RULERS, "limits": {"lines": LIMIT, "letters": LETTERS}, "check": last_check(root), "now": now, "history": [{k: x[k] for k in ("tag", "numbers", "cannot") if k in x} for x in hist],
             "measuring": measuring}
 

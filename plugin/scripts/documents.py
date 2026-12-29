@@ -64,19 +64,52 @@ def changed(root):
 
 
 def outward(root):
-    """The paths of the documents for others: what flow/outward.md names (the AI's judgment), else README and docs/.
-    Only kinds he can read, look at or listen to: no program file, no leftovers of one."""
+    """The documents for others, {path: the one it is a part of, or None}: what flow/outward.md names (the AI's judgment),
+    else README and docs/. A path written indented under a file's line is a part of that file (an appendix), not a
+    document by itself. Only kinds he can read, look at or listen to: no program file, no leftovers of one."""
     root = Path(root)
     try:
-        names = re.findall(r"^\s*[-*]\s+`?([^`\n（]+?)`?\s*(?:（.*)?$", (root / OUTWARD).read_text(encoding="utf-8"), re.M)  # not shown to him
+        lines = re.findall(r"^([ \t]*)[-*]\s+`?([^`\n（]+?)`?\s*(?:（.*)?$", (root / OUTWARD).read_text(encoding="utf-8"), re.M)  # not shown to him
     except OSError:
-        names = ["README.md", "docs"]
-    out = []
-    for n in names:
+        lines = [("", "README.md"), ("", "docs")]
+    out, above = {}, None
+    for indent, n in lines:
         n = n.strip().strip("/")
         inside = (root / n).resolve().is_relative_to(root.resolve())
-        out += [] if not inside else [n] if (root / n).is_file() else files_in(root, n)
-    return [p for p in dict.fromkeys(out) if p.lower().endswith(LISTED)]
+        found = [] if not inside else [n] if (root / n).is_file() else files_in(root, n)
+        found = [p for p in found if p.lower().endswith(LISTED)]
+        if not indent:
+            above = n if found == [n] else None  # under a folder nothing says which file is meant
+        for p in found:
+            out.setdefault(p, None)
+            if indent and above and p != above and not out[above] and p not in out.values():
+                out[p] = above
+    return out
+
+
+def _source_first(end):
+    """Which of the same document's formats is its original: the web page, then what is plain words, a print of it (PDF) last."""
+    return (end not in (".html", ".htm"), end not in WORDS, end == ".pdf", TEXT.index(end))
+
+
+def _as_one(rows, named=()):
+    """Mark, among documents listed together, the files that are one document: the same name in the same folder, only the
+    format differs (报告.html, 报告.pdf). Which is the original: one that is named, then _source_first. A copy: "copy"
+    (its original); every file that is not a document by itself: "of" ([the document]), and the document names them in "parts"."""
+    same, by = {}, {d["id"]: d for d in rows}
+    for d in rows:
+        if d["path"].lower().endswith(TEXT):
+            same.setdefault(str(Path(d["path"]).with_suffix("")), []).append(d)
+    for many in same.values():
+        first, *more = sorted(many, key=lambda d: (d["id"] not in named, _source_first(Path(d["path"]).suffix.lower())))
+        whole = first.get("of") or [first["id"]]
+        for d in more:
+            if not d.get("of") and not any(x.get("of") == [d["id"]] for x in rows):  # one the AI placed, or that has parts of its own, stays so
+                d.update(copy=first["id"], of=whole)
+    for d in rows:
+        if d.get("of"):
+            by[d["of"][0]].setdefault("parts", []).append(d["id"])
+    return rows
 
 
 def rest(root):
@@ -87,9 +120,9 @@ def rest(root):
     listed = {d["path"] for d in docs(root)}
     names = git(root, "ls-files", "-z", "-co", "--exclude-standard").split("\0")
     when = changed(root)
-    return [{"id": p, "path": p, "group": "rest", "text": is_text(p), "t": when(p)} for p in sorted(set(names))
+    return _as_one([{"id": p, "path": p, "group": "rest", "text": is_text(p), "t": when(p)} for p in sorted(set(names))
             if p.lower().endswith((*TEXT, *TABLES)) and p not in listed and not p.startswith(("flow/", OUTPUT + "/"))
-            and p.split("/")[-1] not in FOR_AIS and (root / p).is_file() and not (root / p).is_symlink()]
+            and p.split("/")[-1] not in FOR_AIS and (root / p).is_file() and not (root / p).is_symlink()])
 
 
 def has(root, doc):
@@ -113,16 +146,23 @@ def docs(root):
     the agreed records (agreed) or the documents for others (outward()); every other one is in rest();
     text: made to be read as words (is_text); flow: one of flow's own documents (it lives in the plugin);
     t: when it last changed (changed()).
-    A document for others carries the pictures beside it: pictures in the same folder as one or more documents in
+    One document is one row, whatever files it has: what is part of another carries of (_as_one, outward), and that one
+    names them in parts. A document for others carries the pictures beside it: pictures in the same folder as one or more documents in
     words belong to them (pics on the document, of on the picture) and are not listed on their own; a picture in a
-    folder without one is a document by itself. What AIs made for him is each one thing on its own."""
+    folder without one is a document by itself. A picture among what AIs made for him is always one thing on its own."""
     root = Path(root)
     when = changed(root)
     out = [{"id": "CHANGELOG.md", "path": "CHANGELOG.md", "group": "history"}] if (root / "CHANGELOG.md").is_file() else []
-    out += sorted(({"id": p, "path": p, "group": "output"} for p in files_in(root, OUTPUT)), key=lambda d: -when(d["path"]))
+    out += _as_one(sorted(({"id": p, "path": p, "group": "output"} for p in files_in(root, OUTPUT)), key=lambda d: -when(d["path"])))
     out += [{"id": k, "path": v, "group": "agreed"} for k, v in AGREED.items() if (root / v).is_file()]
     out += [{"id": k, "path": v, "group": "agreed", "flow": True} for k, v in PLUGIN_DOCS.items()]
-    others = [{"id": p, "path": p, "group": "outward"} for p in outward(root)]
+    named = outward(root)
+    others = [{"id": p, "path": p, "group": "outward", **({"of": [of]} if of else {})} for p, of in named.items()]
+    stems = {(str(Path(p).parent), Path(p).stem) for p in named if is_text(p)}
+    beside = {str(f.relative_to(root)) for folder in {x for x, _ in stems} for f in (root / folder).iterdir()
+              if (folder, f.stem) in stems and f.suffix.lower() in TEXT and f.is_file()} - set(named)  # the same document in a format the list does not name
+    others = _as_one([*others, *({"id": p, "path": p, "group": "outward"} for p in sorted(beside))], named)
+    by = {d["id"]: d for d in others}
     texts = {}
     for d in others:
         if is_text(d["id"]):
@@ -130,7 +170,7 @@ def docs(root):
     for d in others:
         folder = str(Path(d["path"]).parent)
         if Path(d["path"]).suffix.lower() in PICTURES and texts.get(folder):
-            d["of"] = texts[folder]
+            d["of"] = list(dict.fromkeys(by[x].get("of", [x])[0] for x in texts[folder]))
         elif d["id"] in texts.get(folder, []):
             d["pics"] = [x["id"] for x in others if str(Path(x["path"]).parent) == folder and Path(x["path"]).suffix.lower() in PICTURES]
     out += others
@@ -147,5 +187,10 @@ def history(root, doc):
 
 
 def remove_output(root, doc):
-    """Take something an AI made for the owner out of output/ (swiped away on the board): docversions.take_out's answers."""
-    return docversions.take_out(root, doc, f"board: output {doc} removed by the owner") if doc in {d["id"] for d in docs(root) if d["group"] == "output"} else "gone"
+    """Take something an AI made for the owner out of output/ (swiped away on the board), its copies in other formats with it:
+    docversions.take_out's answers."""
+    made = [d for d in docs(root) if d["group"] == "output" and doc in (d["id"], d.get("copy"))]
+    if doc not in {d["id"] for d in made}:
+        return "gone"
+    done = [docversions.take_out(root, d["id"], f"board: output {d['id']} removed by the owner") for d in sorted(made, key=lambda d: d["id"] == doc)]
+    return "failed" if "failed" in done else "ok"

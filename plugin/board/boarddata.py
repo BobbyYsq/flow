@@ -17,6 +17,7 @@ import words  # noqa: E402
 import language  # noqa: E402
 import conversation  # noqa: E402
 import flowfiles  # noqa: E402
+import steps  # noqa: E402
 import taskwork  # noqa: E402
 import health_board  # noqa: E402
 import chatlist  # noqa: E402
@@ -85,8 +86,9 @@ def langs(p):
 def summary(p, rows):
     tasks = taskwork.tasks(p["path"], *langs(p))
     board_sid = background_chat(session(p["id"]))[2]
+    used = steps.used(p["id"])
     for t in tasks:
-        t["who"] = who(t, board_sid, rows)
+        t["who"], t["used"] = who(t, board_sid, rows), used.get(t["id"], {})  # used: the skills really opened at each step
     open_tasks = [t for t in tasks if t["open"]]
     return {"id": p["id"], "name": p.get("name") or p["id"], "path": p["path"], "tasks": tasks,
             "open": len(open_tasks), "needs": [t for t in tasks if t["needs"] not in ("", "-")
@@ -277,7 +279,7 @@ def page_marks(p, rows):
     sess = session(p["id"])
     _, tool, sid = background_chat(sess)
     f = tool.record(sid) if sid else None
-    return [taskwork.version(p["path"]), *_when(flowhome.chat_dir(p["id"]) / "chat-notes.json"),  # names, hidden ones
+    return [taskwork.version(p["path"]), *_when(flowhome.chat_dir(p["id"]) / "chat-notes.json", steps.USED),  # names, hidden ones; the skills opened
             str(log_len(p["id"])), str(f.stat().st_size) if f else "",
             "r" if conversation.busy(p["id"], rows) else (conversation.held(p["id"], rows) or "-")[0],
             str(len(sess.get("queue") or [])), str(sess.get("translating") or "")]

@@ -6,7 +6,9 @@ queue: -
 step: 0/0
 ai: -
 checks: 0
+looks: 0
 wishes: 0
+redo: -
 broke: -
 repairs: -
 chat: -

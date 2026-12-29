@@ -60,6 +60,7 @@ class Claude(ClaudeRecord):
     name, format, events = "claude", "anthropic", "claude_stream"
     background = True
     joining = typed.CAN
+    rereads = "/reload-plugins"  # it holds every skill's text from its start, also of one not opened yet; typed while it works, it runs when that turn ends (measured 2026-12-29, 2.1.358)
     logins = ("CLAUDE_CODE_OAUTH_TOKEN",)
     once = {"CLAUDE_CODE_MAX_RETRIES": "2"}
 

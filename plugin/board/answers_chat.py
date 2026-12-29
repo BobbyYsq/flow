@@ -3,6 +3,7 @@ project's own texts and files (module answers-chat). Each answer is one function
 page reads and (h, pid, body) for what he does: h is the open request (server.Handler), h.send and h.send_file answer it.
 LOOK, DO and TAKE (h, pid, name, bytes: a file he sends) at the end say which address each one is; the page calls them by it (plugin/board/*.js)."""
 import functools
+import time
 
 import ais  # (server.py put plugin/scripts on the path)
 import ais_models
@@ -11,7 +12,7 @@ import chatproj
 import conversation
 import switching
 import tools
-from chatlog import chat_entries, log_append
+from chatlog import chat_entries, last_part, log_append
 import projectlist
 from home import choice, project, set_role
 from sessions import session
@@ -32,14 +33,22 @@ def of_chat_project(answer):
 
 
 def chat(h, pid, q):
-    """What was said since the page last asked, and whether the AI is working."""
-    conv = session(pid)
-    entries, nxt, reset = chat_entries(pid, q.get("since", ["0"])[0], conv)
-    rows = tools.running()
-    return h.send(200, {"entries": entries, "next": nxt, "reset": reset, "running": conversation.busy(pid, rows), "took": conversation.took(pid),
+    """What was said since the page last asked, and whether the AI is working. A chat read from its start: only its last lines
+    (last: how many; from: when the words he waits for were sent), with how many came before them; those, when he scrolls up (first: how many)."""
+    conv, asked = session(pid), lambda k: q.get(k, [""])[0]
+    since, earlier = asked("since") or "0", 0
+    entries, nxt, reset = chat_entries(pid, since, conv)
+    rows, took = tools.running(), conversation.took(pid)
+    now_with = conversation.chat_info(pid, rows)
+    if asked("first"):
+        entries = entries[:int(asked("first"))]
+    elif asked("last") and (reset or since == "0"):  # not cut off: this round, and what the page looks for in the chat (compose.js settle, givenNow, under)
+        needed = [time.time() - took if took else time.time(), *(g["t"] for g in now_with["given"]), float(asked("from") or time.time())]
+        entries, earlier = last_part(entries, int(asked("last")), min(needed) - 6)
+    return h.send(200, {"entries": entries, "earlier": earlier, "next": nxt, "reset": reset, "running": conversation.busy(pid, rows), "took": took,
                            "open": conversation.held(pid, rows), "left": conversation.left(pid, rows), "handover": bool(session(pid).get("handover_wanted")), "ai": conv["ai"],
                            "queue": [{"id": conversation.qid(q), "text": q.get("text", ""), "files": q.get("files") or []} for q in session(pid).get("queue") or []],
-                           "with": conversation.chat_info(pid, rows)})
+                           "with": now_with})
 
 
 def chats(h, pid, q):

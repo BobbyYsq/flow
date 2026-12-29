@@ -19,9 +19,10 @@ TOKEN = HOME / "token"
 ASKED = HOME / "asked"
 BEFORE = HOME / "before"  # his things (HIS) as they were before the version that is here now
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
+NEW = HOME / "plugin.new"  # the program about to take its place (install.py), there only while it is copied
 # every folder of flow's own program directly in HOME (python: only Windows' install makes it); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", *(["python"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser
+PROGRAM = ("plugin", OLD.name, NEW.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", "screen", *(["python"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser; screen: screen-walk
 BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 
@@ -48,6 +49,7 @@ FEEDBACK = _his("feedback", False, "写过的反馈")
 USAGE = _his("usage", False, "用量记录")
 PRACTICE = _his("practice", False, "")  # made anew each time he practises (board/practice.py)
 KEYS = _his("keys", False, "给项目程序用的密钥")
+VITALS = _his("vitals", True, "项目的监测数字")  # numbers of chats whose records are gone: they cannot be counted again
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
 NOT_BACK = _his("not-given-back-*", False, "没能放回去的设置的备份")  # what an update could not put back (keeper.py): the only good copy, keys too
@@ -59,7 +61,7 @@ for _n in OTHERS:
 # NEVER: what happened to flow itself, and the way in at his web address, whose other half (WEB, the door) is not kept either.
 # One list, by name: a file he put there himself is his (not_ours), and a new one of flow's is a line here (tests/outcome_walk.py looks).
 ALWAYS, UNDONE, NEVER = "always", "undone", "never"
-SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json", "learned.json"), ALWAYS),
+SINGLE = {**dict.fromkeys(("settings.json", "projects.json", "ready.json", "models.json", "model-lists.json", "guide.json", "backup.json", "feedback.json", "steps.json", "skills-used.json", "learned.json"), ALWAYS),
           "apikeys.json": UNDONE, "backup-keys.json": UNDONE, "login.json": NEVER, "logins.json": NEVER, "update.json": NEVER, "phones.json": NEVER}
 # the other single files flow writes there: what the store puts beside each, what flow's
 # programs said, a sign-in window, his settings on their way back (keeper.step_back: a key may be in there), skill move's list; and what a Mac puts in any folder it shows
@@ -69,9 +71,9 @@ FILES = (*(n + end for n in SINGLE for end in ("", ".last", ".new", ".was")), *(
 # someone in. Everything in HIS and SINGLE is here (tests/outcome_walk.py looks), and what is not would stay.
 GOES, PROJECT, KEY, OWN, STAYS = "goes", "project", "key", "own", "stays"
 MOVES = {**dict.fromkeys(("settings.json", "guide.json", "feedback.json", "learned.json", WORDS.name, TRANSLATIONS.name, ISSUES.name, FEEDBACK.name), GOES),
-         **dict.fromkeys((CHATS.name, UPLOADS.name, REMOVED.name), PROJECT), **dict.fromkeys(("apikeys.json", "backup-keys.json", USAGE.name), KEY),  # usage: what the paid keys spent today, so a daily limit does not begin anew
+         **dict.fromkeys((CHATS.name, UPLOADS.name, REMOVED.name, VITALS.name), PROJECT), **dict.fromkeys(("apikeys.json", "backup-keys.json", USAGE.name), KEY),  # usage: what the paid keys spent today, so a daily limit does not begin anew
          **dict.fromkeys(("projects.json", "update.json"), OWN),
-         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, PRACTICE.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
+         **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "skills-used.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, PRACTICE.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
 PORT = int(os.environ.get("FLOW3_PORT", "8871"))

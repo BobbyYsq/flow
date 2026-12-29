@@ -10,6 +10,7 @@ and replaces some of its steps: the ones marked "login.py replaces this".
 Home: ~/.flow3 (FLOW3_HOME): projects.json, settings.json, token, chats/<project>/.
 Access: a token given once as ?token= and kept in a cookie; listens on localhost and his Tailscale address.
 """
+import gzip
 import html
 import json
 import mimetypes
@@ -42,6 +43,7 @@ import remote  # noqa: E402
 import store  # noqa: E402
 import turns  # noqa: E402
 import update  # noqa: E402
+import vitals  # noqa: E402
 import words  # noqa: E402
 from boarddata import BOARD, at_work, version  # noqa: E402
 from flowhome import PORT  # noqa: E402
@@ -89,8 +91,25 @@ def libs():
     return str(int(max(f.stat().st_mtime for f in (BOARD / "vendor").iterdir())))
 
 
+def own_version(f):
+    """Which one of a page file this is: in the address the page asks it by, so a browser keeps it for a year and asks anew only for the ones that changed."""
+    s = f.stat()
+    return f"{s.st_mtime_ns:x}-{s.st_size:x}"
+
+
+def the_page():
+    """index.html with every program and style of the board asked for by its version. The programs through the page's import map, so
+    `import "./core.js"` in any of them, and a browser too old for such a map, still mean the one same file."""
+    page = chatproj.on_page((BOARD / "index.html").read_bytes().replace(b"{libs}", libs().encode()))
+    programs = {f"/board/{f.name}": f"/board/{f.name}?v={own_version(f)}" for f in sorted(BOARD.glob("*.js")) if PAGE_FILE.match(f"/board/{f.name}")}
+    page = re.sub(rb' type="module" src="(/board/[a-z]+\.js)"></script>', rb' type="module">import "\1"</script>', page)  # an address in a script tag does not go through the map
+    page = page.replace(b"<script", b'<script type="importmap">' + json.dumps({"imports": programs}).encode() + b"</script>\n<script", 1)  # before any program
+    return re.sub(rb'(href|src)="/board/([a-z]+\.(?:css|js))"', lambda m: b'%s="/board/%s?v=%s"' % (m[1], m[2], own_version(BOARD / m[2].decode()).encode()), page)
+
+
 NAME = re.compile(r"^[\w.\-]{1,64}$")
 SHOWN = {*documents.PICTURES.values(), "application/pdf", "text/plain", "text/markdown"}  # files opened in the page (svg: a logo, shown as a picture; see send_file)
+PACKED = re.compile(r"text/|application/(json|manifest\+json)|image/svg")  # what packing makes much smaller: words, not pictures
 BODY_MAX = 1_000_000  # bytes of one thing he does (his longest text, answers_chat.TEXT_MAX letters, is up to three bytes a letter)
 
 
@@ -127,8 +146,14 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False)
         data = body.encode("utf-8") if isinstance(body, str) else body
+        packed = len(data) > 1400 and PACKED.match(ctype) and "gzip" in (self.headers.get("Accept-Encoding") or "")  # less than one parcel of the network gains nothing
+        if packed:
+            data = gzip.compress(data, 5)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         extra = dict(extra or {})
         self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
@@ -156,7 +181,10 @@ class Handler(BaseHTTPRequestHandler):
         self.url = url = urlparse(self.path)
         own = PAGE_FILE.match(url.path)  # the page's own code and styles (plugin/board/*.js, *.css): public, as the plugin is
         if own and (BOARD / own[1]).is_file():
-            return self.send(200, (BOARD / own[1]).read_bytes(), "text/css" if own[1].endswith(".css") else "text/javascript")
+            f = BOARD / own[1]
+            now, data = own_version(f), f.read_bytes()
+            kept = url.query == f"v={now}" and own_version(f) == now  # asked by another version, or replaced this very moment: never kept under a wrong name
+            return self.send(200, data, "text/css" if own[1].endswith(".css") else "text/javascript", {"Cache-Control": "max-age=31536000, immutable"} if kept else None)
         if url.path in STATIC:
             name, ctype = STATIC[url.path]
             cache = {"Cache-Control": "max-age=31536000, immutable"} if name.startswith("vendor/") else None
@@ -172,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         pid = q.get("p", [""])[0]
         # one page per project: /p/<project> is the same page; the page reads the project from its address
         if url.path == "/" or (url.path.startswith("/p/") and (NAME.match(unquote(url.path[3:])) or practice.mine(unquote(url.path[3:])))):
-            return self.send(200, chatproj.on_page((BOARD / "index.html").read_bytes().replace(b"{libs}", libs().encode())), "text/html; charset=utf-8", extra)
+            return self.send(200, the_page(), "text/html; charset=utf-8", extra)
         if url.path == "/api/version":
             # page: the board page itself; an open page whose flow was updated reloads, so it never runs old code
             asks, since = (lambda k: q.get(k, [""])[0][:64]), q.get("since", [""])[0]
@@ -263,6 +291,7 @@ def serve():
     threading.Thread(target=update.watch, args=(answers_flow.at_rest,), daemon=True).start()
     threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module chat-jobs)
     threading.Thread(target=notices.watch, args=(version, at_work), daemon=True).start()
+    threading.Thread(target=vitals.watch, daemon=True).start()  # the projects' numbers (module vitals)
     on, awake = set(), False
     if not listen("127.0.0.1"):
         return 1

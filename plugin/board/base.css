@@ -61,7 +61,7 @@ button.row:active,label.row:active,button.needs:active,.card:active{background:v
 .pill{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap;flex:none}
 .p-blue{background:rgba(0,122,255,.14);color:var(--blue)}.p-green{background:rgba(52,199,89,.16);color:var(--green)}
 .p-orange{background:rgba(255,149,0,.16);color:var(--orange)}.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--blue);cursor:pointer}.p-red{background:rgba(255,59,48,.14);color:var(--red)}
-.p-gray{background:var(--fill);color:var(--sub)}
+.p-gray{background:var(--fill);color:var(--sub)}.p-purple{background:rgba(175,82,222,.16);color:var(--purple)}
 .bar{height:6px;background:var(--fill);border-radius:3px;overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:var(--blue);border-radius:3px;transition:width .4s}
 .needs{background:var(--card);border-radius:12px;margin:8px 16px;padding:14px 16px;border-left:4px solid var(--orange);transition:background-color .25s}
@@ -75,7 +75,7 @@ button.row:active,label.row:active,button.needs:active,.card:active{background:v
 .tabbar button:active svg{transform:scale(.9)}
 .tabbar svg{width:26px;height:26px;transition:transform .1s}
 /* the top of a small panel (bits.js look): the ring he tapped, one sentence, a line under it */
-.look{display:flex;align-items:center;gap:14px;padding:2px 20px 14px}.look svg{flex:none;width:52px;height:52px;color:var(--sub)}.look .main{flex:1;min-width:0}
+.look{display:flex;align-items:center;gap:14px;padding:8px 20px 14px}.look svg{flex:none;width:52px;height:52px;color:var(--sub);overflow:visible}.look .main{flex:1;min-width:0}
 .lk-t{font-size:20px;font-weight:700;line-height:1.25;letter-spacing:-.2px;overflow-wrap:anywhere}.look .s{font-size:14px;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}
 /* overview */
 .card{display:block;width:calc(100% - 32px);margin:0 16px 10px;background:var(--card);border-radius:12px;padding:12px 16px;text-align:left;transition:background-color .25s}
@@ -84,7 +84,7 @@ button.row:active,label.row:active,button.needs:active,.card:active{background:v
 .steps{margin:10px 0 2px;display:flex;flex-direction:column;gap:2px}
 .stp{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--sub);padding:3px 0}
 .stp .n{flex:none;width:20px;height:20px;border-radius:50%;background:var(--fill);font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
-.stp.done .n{background:var(--green);color:#fff}.stp.cur{color:var(--text);font-weight:600}.stp.cur .n{background:var(--blue);color:#fff}
+.stp.done .n{background:var(--green);color:#fff}.stp.cur{color:var(--text);font-weight:600}.stp.cur .n{background:var(--blue);color:#fff}.stp .main{flex:1;min-width:0}.stp .sk{font-size:12px;font-weight:400;color:var(--sub);margin-top:1px;overflow-wrap:anywhere}
 .recent{font-size:13px;color:var(--sub);padding:8px 16px;overflow-wrap:anywhere}.recent+.recent{border-top:.5px solid var(--line)}
 details.more{margin:0}details.more>summary{list-style:none;cursor:pointer}details.more>summary::-webkit-details-marker{display:none}
 details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{transform:rotate(90deg)}
@@ -118,3 +118,10 @@ details.more>summary .sec{margin-top:22px}details.more[open]>summary .chev{trans
 .dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gray);margin-right:3px;animation:b 1.2s infinite}
 .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
 @keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+/* going between the list and a project (opening.js), and from one tab to another: the page comes in, the tab he tapped answers */
+.app.next,.app.gone{transition:transform .28s var(--settle);will-change:transform}.app.next{z-index:60;box-shadow:0 0 24px rgba(0,0,0,.18)}.app.next:has(+#app){z-index:auto;box-shadow:none}
+.app.next.in,.app.gone{transform:translateX(100%)}
+.bones{margin:0 16px}.bones i{display:block;height:13px;width:46%;border-radius:6px;background:rgba(120,120,128,.18);margin:4px 0}.bones i+i{width:72%;height:10px;margin-top:9px}.bones.talk{margin:0}.bones.talk i{width:92%;margin:10px 2px}.bones.talk i+i+i{width:58%}.bones.talk b{display:block;width:44%;height:36px;margin:18px 0 18px auto;border-radius:18px;background:rgba(120,120,128,.18)}
+.page{flex:1;min-height:0;display:flex;flex-direction:column}#app{overflow-x:clip}
+.tabbar button.on svg{animation:tabin .35s var(--spring)}@keyframes tabin{from{transform:scale(.78)}}
+@media (prefers-reduced-motion:reduce){.app.next,.app.gone{transition:opacity .2s}.app.next.in,.app.gone{transform:none;opacity:0}.tabbar button.on svg{animation:none}}

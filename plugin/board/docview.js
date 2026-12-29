@@ -1,7 +1,8 @@
 /* one of his documents in the viewer: one original, with its versions (the version history: module documents), its
    languages (module translations) and its formats (made when he keeps it). Every drawer of the documents page and
    every file an AI made for him opens here, the same way.
-   Above the canvas: 「版本」 (only when it has more than one) and 「语言」 (only for a document in words). The language
+   Above the canvas: 「附录」 (only when other files are part of it: module documents), 「语言」 (only for a document in words)
+   and last 「版本」 (only when it has more than one: coming and going, it moves neither of the others). The language
    menu lists the languages it has, nothing it lacks; its last item 「翻成别的语言…」 asks the project's AI, the way
    anything he says in the chat does (say.js). The icon at the top right opens the box to keep it: version, language,
    format; a language it does not have yet is asked of the AI first, and the box shows where that stands. */
@@ -11,12 +12,13 @@ import {ask, toast} from "./bits.js";
 import {md} from "./md.js";
 import {sayTo, sayWhy} from "./say.js";
 import {whenRead} from "./sheet.js";
-import {kindOf} from "./kinds.js";
+import {kindName, kindOf} from "./kinds.js";
 import {draw, give, PHONE, sheetHtml, show, viewFile, workbook} from "./viewer.js";
-import {loadOthers, others} from "./files.js";
+import {fileOf, loadOthers} from "./files.js";
 
 const enc=encodeURIComponent,base=f=>(f||"").split("/").pop();
-const docOf=id=>[...(S.proj?.docs||[]),...others()].find(x=>x.id===id);
+/* the languages the AI can be asked to translate into: a chat project has no skills, so none there */
+const newLangs=have=>S.proj?.kind==="chat"?[]:LANGS.filter(x=>!have.includes(x));
 const fileUrl=(id,lang,v)=>`/api/doc-file?p=${enc(S.pid)}&f=${enc(id)}${lang?"&lang="+enc(lang):""}${v?"&v="+enc(v):""}`;
 const getDoc=(id,lang,v)=>api(`/api/doc?p=${enc(S.pid)}&d=${enc(id)}&lang=${enc(lang||"")}${v?"&v="+enc(v):""}`);
 const day=t=>{const d=new Date(t*1000),z=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`};
@@ -24,31 +26,39 @@ const opts=(list,on)=>list.map(([k,t])=>`<option value="${esc(k)}"${k===on?" sel
 
 /* ---------- opening ---------- */
 /* one of his documents by its id (any drawer, any kind); a file the lists no longer name opens as a plain file */
-export function openFile(id){if(docOf(id))return openDoc(id);viewFile("doc-file",id,base(id))}
+export function openFile(id){if(fileOf(id))return openDoc(id);viewFile("doc-file",id,base(id))}
 /* over: the page it is drawn over (another version or language of the same document). at: {lang ("" as written; undefined: his language when it has one), v (a version; "" now)} */
-export function openDoc(id,at={},over){const d=docOf(id)||{id,path:id,langs:{},text:false},L=myLang();
+export function openDoc(id,at={},over){const d=fileOf(id)||{id,path:id,langs:{},text:false},L=myLang();
   const lang=at.lang!==undefined?at.lang:d.langs?.[L]&&d.own!==L?L:"",v=at.v||"";
   return whenRead(()=>Promise.all([getDoc(id,lang,v),api(`/api/versions?p=${enc(S.pid)}&d=${enc(id)}`).then(x=>x.versions)]),([r,vs])=>{
     if(r.gone)return toast(tr("那一版里还没有这份文档"));
     const title=docName(d);
     show({title,kind:kindOf(r.file),file:r.file,text:r.text??undefined,url:r.text==null?fileUrl(id,r.lang,v):undefined,top:bar(d,r,vs),pics:v?[]:d.pics||[],over,
-      onKeep:sh=>keepBox(sh,d,r,vs),bind:sh=>bindBar(sh,d,r,vs)})},e=>tr("打不开：")+e.message)}
+      onKeep:sh=>keepBox(sh,d,r,vs),bind:sh=>bindBar(sh,d,r,vs,lang)})},e=>tr("打不开：")+e.message)}
 
 /* the languages a document has, in the version shown (now: its translations; an older version: the ones it had then) */
 const has=(d,r)=>[d.own,...(r.v?r.langs_at||[]:Object.keys(d.langs||{}))].filter((x,i,a)=>x&&a.indexOf(x)===i);
 const verList=vs=>[["",tr("最新")],...vs.slice(1).map(x=>[x.v,day(x.t)])];  /* the commit's own words are for AIs (English, technical): he sees when */
-function bar(d,r,vs){const shown=r.lang||d.own;
+/* the files that are this one document, whichever of them is open: itself, its appendices, the same in another format. An appendix is
+   called by its own title, without the document's in front of it */
+function partsOf(d){const whole=d.parts?d:fileOf(d.of?.[0]),all=(whole?.parts||[]).map(fileOf).filter(Boolean);
+  if(!all.length||whole!==d&&!all.includes(d))return "";
+  const own=docName(whole),name=x=>x===whole?tr("正文"):x.copy?(x.copy===whole.id?"":name(fileOf(x.copy))+" · ")+kindName(x.path):docName(x).startsWith(own)?docName(x).slice(own.length).replace(/^[\s·:：—–-]+/,"")||docName(x):docName(x);
+  return `<label class="vsel">${all.some(x=>!x.copy)?tr("附录"):tr("格式")}<select data-dp>${opts([whole,...all].map(x=>[x.id,name(x)]),d.id)}</select></label>`}
+function bar(d,r,vs){const shown=r.lang||d.own,parts=partsOf(d);
   const ver=vs.length>1?`<label class="vsel">${tr("版本")}<select data-dv>${opts(verList(vs),r.v)}</select></label>`:"";
-  const lng=d.text?`<label class="vsel">${tr("语言")}<select data-dl>${opts([...has(d,r).map(x=>[x,x]),...(r.v?[]:[["+",tr("翻成别的语言…")]])],shown)}</select></label>`:"";
+  const lng=d.text?`<label class="vsel">${tr("语言")}<select data-dl>${opts([...has(d,r).map(x=>[x,x]),...(r.v||!newLangs(has(d,r)).length?[]:[["+",tr("翻成别的语言…")]])],shown)}</select></label>`:"";
   const old=r.v?`<div class="explain vline">${tr("这是 {d} 的版本，只能看。",{d:esc(day(vs.find(x=>x.v===r.v)?.t||0))})} <button class="linkbtn" data-dback>${tr("退回到这一版")}</button></div>`:"";
   const stale=!r.v&&r.lang&&d.langs?.[r.lang]?.stale?`<div class="explain vline">${tr("原文后来改过，这份译文是照旧的原文翻的。")} <button class="linkbtn" data-dre>${tr("更新")}</button></div>`:"";
-  return (ver||lng?`<div class="vbar">${ver}${lng}</div>`:"")+old+stale+`<div class="vmore"></div>`}
-function bindBar(sh,d,r,vs){const title=docName(d);
+  return (parts||ver||lng?`<div class="vbar">${parts}${lng}${ver}</div>`:"")+old+stale+`<div class="vmore"></div>`}
+/* asked: the language he chose, also when this part of the document has none in it */
+function bindBar(sh,d,r,vs,asked){const title=docName(d);
+  sh.querySelector("[data-dp]")?.addEventListener("change",e=>openDoc(e.target.value,{lang:asked},sh));  /* one it is not in yet: as written */
   sh.querySelector("[data-dv]")?.addEventListener("change",e=>openDoc(d.id,{lang:r.lang,v:e.target.value},sh));
   sh.querySelector("[data-dl]")?.addEventListener("change",e=>{const l=e.target.value;
     if(l!=="+")return openDoc(d.id,{lang:l===d.own?"":l,v:r.v},sh);
     e.target.value=r.lang||d.own;const more=sh.querySelector(".vmore"),have=has(d,r);
-    more.innerHTML=`<div class="explain">${tr("让 AI 把这份翻成：")}</div><div class="vchips">`+LANGS.filter(x=>!have.includes(x)).map(x=>`<button class="btn plain" data-dto="${esc(x)}">${esc(x)}</button>`).join("")+`</div>`;
+    more.innerHTML=`<div class="explain">${tr("让 AI 把这份翻成：")}</div><div class="vchips">`+newLangs(have).map(x=>`<button class="btn plain" data-dto="${esc(x)}">${esc(x)}</button>`).join("")+`</div>`;
     more.querySelectorAll("[data-dto]").forEach(b=>b.onclick=()=>translate(d,b.dataset.dto).then(ok=>ok&&(more.innerHTML="")))});
   sh.querySelector("[data-dre]")?.addEventListener("click",()=>ask(tr("让 AI 照现在的原文重翻「{t}」的 {l} 版？",{t:title,l:r.lang}),tr("重翻")).then(y=>y&&tell(tr("把「{t}」（{f}）的 {l} 译文照现在的原文重翻。",{t:title,f:d.path,l:r.lang}))));
   sh.querySelector("[data-dback]")?.addEventListener("click",()=>{const x=vs.find(y=>y.v===r.v);
@@ -67,8 +77,8 @@ function keepBox(sh,d,r,vs){const box=sh.querySelector(".vkeep");if(box)return b
   const el=document.createElement("div");el.className="vkeep";sh.querySelector(".vbar,.vmore,.vtabs,.zoom")?.before(el);
   const st={v:r.v,lang:r.lang||d.own,doc:r};
   const draw=()=>{const k=kindOf(st.doc.file),fs=FORMATS[k]||["orig"],have=has(d,st.doc);
-    el.innerHTML=`<div class="vbar">`+(vs.length>1?`<label class="vsel">${tr("版本")}<select data-kv>${opts(verList(vs),st.v)}</select></label>`:"")+
-      (d.text?`<label class="vsel">${tr("语言")}<select data-kl>${opts([...have.map(x=>[x,x]),...(st.v?[]:LANGS.filter(x=>!have.includes(x)).map(x=>[x,x+" · "+tr("先让 AI 翻")]))],st.lang)}</select></label>`:"")+
+    el.innerHTML=`<div class="vbar">`+(d.text?`<label class="vsel">${tr("语言")}<select data-kl>${opts([...have.map(x=>[x,x]),...(st.v?[]:newLangs(have).map(x=>[x,x+" · "+tr("先让 AI 翻")]))],st.lang)}</select></label>`:"")+
+      (vs.length>1?`<label class="vsel">${tr("版本")}<select data-kv>${opts(verList(vs),st.v)}</select></label>`:"")+
       `<label class="vsel">${tr("格式")}<select data-kf>${opts(fs.map(f=>[f,fmtName(f,st.doc.file)]),st.f&&fs.includes(st.f)?st.f:fs[fs.length-1])}</select></label></div>`+
       `<button class="btn" data-kgo>${have.includes(st.lang)?tr("导出"):tr("先翻译再导出")}</button><div class="vsteps"></div>`;
     el.querySelector("[data-kv]")?.addEventListener("change",async e=>{st.v=e.target.value;st.doc=await getDoc(d.id,"",st.v);if(!has(d,st.doc).includes(st.lang))st.lang=d.own;draw()});
@@ -80,10 +90,10 @@ function keepBox(sh,d,r,vs){const box=sh.querySelector(".vkeep");if(box)return b
 async function keep(el,d,st){const steps=el.querySelector(".vsteps"),go=el.querySelector("[data-kgo]");go.disabled=true;
   const line=(n,t,on)=>`<div class="vstep${on?" on":""}"><b>${n}</b>${esc(t)}</div>`;
   try{const want=st.lang===d.own?"":st.lang;
-    if(want&&!has(docOf(d.id)||d,st.doc).includes(want)){  /* as it is now: translated since this box opened, it is not asked for again */
+    if(want&&!has(fileOf(d.id)||d,st.doc).includes(want)){  /* as it is now: translated since this box opened, it is not asked for again */
       steps.innerHTML=line("①",tr("AI 翻译中…"),1)+line("②",tr("生成文件"))+line("③",tr("好了 · 存下来"));
       if(!await translate(d,want))return steps.innerHTML="";
-      await until(()=>{if(d.group==="rest")loadOthers(true);const l=docOf(d.id)?.langs?.[want];return l&&!l.stale},el);
+      await until(()=>{if(d.group==="rest")loadOthers(true);const l=fileOf(d.id)?.langs?.[want];return l&&!l.stale},el);
       if(!el.isConnected)return}
     steps.innerHTML=(want&&steps.innerHTML?line("①",tr("翻好了")):"")+line(want&&steps.innerHTML?"②":"①",tr("生成文件…"),1);
     const r=await getDoc(d.id,want,st.v),file=await make(d,r,st.f);

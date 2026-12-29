@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 
 from msg import msg
-from tools.base import Tool, home, json_lines, lines_from, mtime, obj, opened, tokens_of, utc, window
+from tools.base import Tool, home, json_lines, lines_from, mtime, obj, opened, skills_in, tokens_of, utc, window
+from tools.tally import Tally
 
 
 class Codex(Tool):
@@ -22,6 +23,7 @@ class Codex(Tool):
 
     def __init__(self):
         self._names = (None, {})
+        self._runs = {}  # record file -> (the folder it ran in, "chat" | "helper", its id)
 
     def _files(self, pattern="rollout-*.jsonl"):
         return sorted(map(str, self.records.glob(f"*/*/*/{pattern}")), key=mtime, reverse=True)
@@ -102,6 +104,68 @@ class Codex(Tool):
             elif '"turn_context"' in line:
                 out["model"] = (obj(line).get("payload") or {}).get("model") or out["model"]
         return {**out, "pos": pos}
+
+    def tallied(self, root):
+        """Its records say on their first line where they ran; one started by another chat, by itself (a review) or by `codex exec` is a helper's."""
+        here, out = str(Path(root).resolve()), []
+        for f in self._files():
+            if f not in self._runs:
+                try:
+                    with open(f, encoding="utf-8", errors="replace") as h:
+                        m = obj(h.readline()).get("payload") or {}
+                except OSError:
+                    continue
+                if not m.get("id") or not m.get("cwd"):
+                    continue
+                self._runs[f] = (str(Path(m["cwd"]).resolve()), "helper" if m.get("source") == "exec" or not isinstance(m.get("source"), str) or m.get("parent_thread_id") else "chat", m["id"])
+            cwd, whose, sid = self._runs[f]
+            if cwd == here:
+                out.append((Path(f), whose, sid))
+        return out
+
+    def tally(self, f, seen):
+        """item_completed: one thing said or done; token_count: what the last answer used, written again without a new answer (then its
+        running total stands still); task_complete: a turn's length. Its input holds what came from the cache. Measured 2026-12-28 on 401 records."""
+        lines, pos, again = lines_from(f, seen.get("pos", 0))
+        t = Tally(None if again else seen)
+        for line in lines:
+            if not any(k in line for k in ('"item_completed"', '"token_count"', '"task_complete"', '"turn_context"', '"compacted"')):
+                continue
+            d = obj(line)
+            p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
+            kind, it = p.get("type"), p.get("item") if isinstance(p.get("item"), dict) else {}
+            if not t.when(d.get("timestamp")):
+                continue
+            if d.get("type") == "turn_context":
+                t.at["model"] = p.get("model") or t.at.get("model")
+            elif d.get("type") == "compacted":
+                t.add("compactions")
+            elif kind == "token_count":
+                info = p.get("info") or {}
+                total, u = (info.get("total_token_usage") or {}).get("total_tokens"), info.get("last_token_usage") or {}
+                if total and total != t.at.get("total"):
+                    t.at["total"], again_read = total, u.get("cached_input_tokens") or 0
+                    t.add("answers")
+                    t.add("models", 1, t.at.get("model") or "?")
+                    t.add("wrote", u.get("output_tokens") or 0)
+                    t.add("read", max(0, (u.get("input_tokens") or 0) - again_read))
+                    t.add("read_again", again_read)
+            elif kind == "task_complete":
+                t.turn((p.get("duration_ms") or 0) / 1000)
+            elif kind == "item_completed" and it.get("type") == "UserMessage":
+                said = [c for c in it.get("content") or [] if isinstance(c, dict)]
+                t.his("".join(str(c.get("text") or "") for c in said), sum("image" in str(c.get("type")).lower() for c in said))
+            elif kind == "item_completed":
+                t.answered()
+                if it.get("type") in self.TOOLS:
+                    t.tool("mcp__" if it["type"] == "McpToolCall" else it["type"])
+                    t.add("tool_errors", int(bool(it.get("exit_code")) or it.get("status") == "failed"))
+                    if it["type"] == "CommandExecution":
+                        for name in dict.fromkeys(skills_in(it.get("aggregated_output"))):
+                            t.skill(name)
+        return t.kept(pos)
+
+    TOOLS = ("CommandExecution", "FileChange", "McpToolCall", "ImageView", "Extension")  # an item that is work, not words
 
     def chats(self, here):
         return self._files()  # its folders are by date, not by project: the record says where the chat ran

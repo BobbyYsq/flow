@@ -52,11 +52,21 @@ def copy_plugin():
             except OSError as e:  # he locked it, or another program took it away just now: no reason to be without flow
                 print(f"rights left as they are: {e}")
     if DEST.resolve() != SRC:
-        if DEST.exists():  # the version before is kept there: what a keeper goes back to (flowhome.OLD: never leave this out)
+        # whole beside the one that is here before it takes its place: the board and every AI read there all the while. Broken off on the way, the one here stays
+        if flowhome.NEW.exists():
+            shutil.rmtree(flowhome.NEW)
+        shutil.copytree(SRC, flowhome.NEW, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        kept = DEST.exists()
+        if kept:  # the version before is kept there: what a keeper goes back to (flowhome.OLD: never leave this out)
             if flowhome.OLD.exists():
                 shutil.rmtree(flowhome.OLD)
             store.patient(lambda: DEST.rename(flowhome.OLD), 10)
-        shutil.copytree(SRC, DEST, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        try:
+            store.patient(lambda: flowhome.NEW.rename(DEST), 10)
+        except OSError:
+            if kept:
+                store.patient(lambda: flowhome.OLD.rename(DEST), 10)
+            raise
         update.installed_from(SRC)
 
 

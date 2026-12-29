@@ -3,19 +3,19 @@
 .graph svg{display:inline-block;vertical-align:top}.zoom{position:sticky;left:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:0 16px 6px}.zoom button{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--fill);color:var(--blue);min-height:30px}.grp rect{fill:var(--fill);stroke:none}.grp text{fill:var(--sub);font-size:12px;font-weight:600}
 .gfull{position:fixed;inset:0;z-index:19;background:var(--bg);display:flex;flex-direction:column;opacity:0;transition:opacity .25s}.gfull.show{opacity:1}.gfull .graph{flex:1;margin:0;border-radius:0;padding:8px 8px calc(var(--safe-b) + 8px)}
 .node{cursor:pointer}
-.node.stale rect{stroke:var(--gray)}
 .node .box{fill:var(--card);stroke:var(--line);stroke-width:1}
 .node .nm{fill:var(--text);font-size:13px;font-weight:600}
 .node .st{font-size:11px;fill:var(--sub);font-weight:600}
-.node.todo .box,.node.unread .box{stroke:var(--gray)}.node.todo .nm{fill:var(--sub)}
-.node.done .box{fill:var(--green);stroke:none}.node.changing .box{fill:var(--blue);stroke:none;animation:pulse 1.6s ease-in-out infinite}.node.broken .box{fill:var(--red);stroke:none}
-.node.done .nm,.node.done .st,.node.changing .nm,.node.changing .st,.node.broken .nm,.node.broken .st{fill:#fff}
-.node.new .box{stroke:var(--orange);stroke-width:2}.node.stale .box{stroke:var(--gray);stroke-dasharray:4 3}.node.warn.base .box,.node.warn.todo .box{stroke:var(--orange);stroke-width:2}.node.warn.base .st,.node.warn.todo .st{fill:var(--orange)}.mleg i.warn{border:2px solid var(--orange)}
-@keyframes pulse{50%{opacity:.62}}
-.node .csum{font-size:11px;fill:var(--sub);transition:opacity .2s}.node.done .csum,.node.changing .csum,.node.broken .csum{fill:#fff;opacity:.85}.near .node .csum{opacity:0}.node .cls{opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;pointer-events:none}.near .node .cls{opacity:1;visibility:visible;pointer-events:auto}
-.kc rect{fill:var(--fill);stroke:none}.kc text{font-size:10px;fill:var(--text)}.node.done .kc rect,.node.changing .kc rect,.node.broken .kc rect{fill:var(--card)}
-.kc.c-changing rect{stroke:var(--blue);stroke-width:1.6}.kc.c-done rect{stroke:var(--green);stroke-width:1.6}.kc.c-new rect{stroke:var(--orange);stroke-width:1.6}.kc.c-broken rect{stroke:var(--red);stroke-width:1.6}.kc{cursor:pointer}
-.mleg{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 16px 0;font-size:12px;color:var(--sub)}.mleg span{display:inline-flex;align-items:center;gap:5px}.mleg i{width:14px;height:10px;border-radius:3px;display:inline-block;background:var(--card);border:1px solid var(--line)}.mleg i.changing{background:var(--blue);border:0}.mleg i.done{background:var(--green);border:0}.mleg i.broken{background:var(--red);border:0}.mleg i.todo,.mleg i.unread{border-color:var(--gray)}.mleg i.unread,.node.unread .box{stroke-dasharray:2 3}.mleg i.unread{border-style:dotted}.mleg i.new{border:2px solid var(--orange)}.mleg i.dim{opacity:.3}.mleg i.stale{border:1px dashed var(--gray)}
+/* the colour of a box is its health and nothing else: a light wash, an edge and the word in that colour, as the pill of the health page (.p-red …) */
+.h-red{--h:var(--red)}.h-orange{--h:var(--orange)}.h-green{--h:var(--green)}.h-gray{--h:var(--gray)}
+.node[class*="h-"] .box{stroke:var(--h);stroke-width:1.5;fill:color-mix(in srgb,var(--h) 14%,var(--card))}.node[class*="h-"] .st{fill:var(--h)}.node.h-gray .st{fill:var(--sub)}
+/* anything else about a module: a tag on the edge of its box, in the colour of its pill */
+.tag rect{fill:var(--card);stroke:currentColor;stroke-width:1.2}.tag text{fill:currentColor;font-size:10px;font-weight:600}.tag.now text{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+.node .csum{font-size:11px;fill:var(--sub);transition:opacity .2s}.near .node .csum{opacity:0}.node .cls{opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;pointer-events:none}.near .node .cls{opacity:1;visibility:visible;pointer-events:auto}
+.kc rect{fill:var(--fill);stroke:none}.kc text{font-size:10px;fill:var(--text)}.node[class*="h-"] .kc rect{fill:var(--card)}
+.kc[class*="p-"] rect{stroke:currentColor;stroke-width:1.6}.kc{cursor:pointer}
+.mleg{display:flex;flex-wrap:wrap;gap:6px 12px;margin:8px 16px 0;font-size:12px;color:var(--sub)}.mtag{display:inline-flex;align-items:center;gap:5px;font-size:13px;min-height:32px;padding:0 11px;border-radius:16px;background:var(--fill);color:var(--text);transition:background-color .2s}.mtag b{font-weight:600}.mtag:disabled{opacity:.5}.mtag.on{background:var(--blue);color:#fff}.mtag.on .hdot{box-shadow:0 0 0 1.5px #fff}.mtag:active{opacity:.7}.mleg i.key{width:18px;height:11px;border-radius:6px;border:1.4px solid currentColor;background:var(--card)}
 .node.dim{opacity:.25}.edge{stroke:var(--gray);stroke-width:1.2;fill:none;stroke-opacity:.75;pointer-events:none}.edge.hi{stroke:var(--blue);stroke-opacity:1;stroke-width:1.8}.edge.dim{stroke-opacity:.12}
 .tree .row{padding-top:9px;padding-bottom:9px}.tree .crow{padding:0 0 0 4px;gap:0;align-items:stretch}
 .cft{flex:none;width:34px;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--blue)}

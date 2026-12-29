@@ -1,6 +1,7 @@
 /* his words to the project's chat from anywhere on the board (the chat page, a task, a document's 「翻成别的语言」): one
    way in, so every place sends and explains the same */
-import {api, openPage, pending, S} from "./core.js";
+import {api, pending, S} from "./core.js";
+import {openPage} from "./opening.js";
 import {tr} from "./words.js";
 import {ask} from "./bits.js";
 

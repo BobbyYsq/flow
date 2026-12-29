@@ -1,10 +1,10 @@
 /* what each lesson says and points at: only that (lesson.js walks it). at, route: the real buttons, as the page marks them (data-…).
    {id: a feature of guide.js, route: [button, what is said of it] from the first to the last, there(): he has arrived,
-   teach: [{at, say(the button), tap: he taps it; until(): it is over when this holds; else he reads and goes on; wait: with until, he only watches; maybe: not always there; when(): else it is left out;
-   set(): done once when he comes to it; open: he may use what is lit while he reads}],
-   practice: it is walked on the practice project, where every page has something to show; name: for what is no feature; bye: said at the end, and he does not walk alone}.
+   teach: [{at (none: only words, nothing is lit), say(the button), tap: he taps it; until(): it is over when this holds; else he reads and goes on; wait: with until, he only watches; maybe: not always there; when(): else it is left out;
+   set(): the words he sends, put in the box once when he comes to it (again as long as it says false); at is then the arrow, for he only sends them; open: he may use what is lit while he reads}],
+   practice: it is walked on the practice project, where every page has something to show; bye: said at the end, and he does not walk alone; next: the lesson he can go straight on with}.
    One sentence at a time, at most two. What costs money or changes something real is only pointed at */
-import {draft, S, WIDE} from "./core.js";
+import {$, draft, S, WIDE} from "./core.js";
 import {fillBox} from "./compose.js";
 import {tr} from "./words.js";
 import {SH} from "./sheet.js";
@@ -15,24 +15,53 @@ const TAB=k=>`.tabbar [data-tab="${k}"],.dright [data-tab="${k}"]`;
 const CHAT=[TAB("chat"),()=>tr("先点「对话」。")],PLUS=['.composer [data-look="add"]',()=>tr("点输入框左边的「＋」。")],HOME=[['.nav [data-cp="list"]',()=>tr("先退出这个聊天。")],['.nav [data-act="home"]',()=>tr("先回到项目列表。")]];  /* a chat of a chat project has its own way out */
 const board=(act,say)=>[...HOME,['[data-act="settings"]',()=>tr("点「看板设置」。")],[`${TOP} .row[data-act="${act}"]`,say]],here=act=>SH.stack.length>1&&!on(`.row[data-act="${act}"]`);
 const moves=()=>on("[data-mvp]");  /* there is something to move */
-const shopping=()=>S.proj?.tasks?.find(t=>t.id==="list"),built=()=>["awaiting-acceptance","done"].includes(shopping()?.state),write=t=>()=>{if(!draft.get().trim())fillBox(t())},GO='.asks .go,.alert [data-a="1"]',BOX=".composer .box",sure=(a,b)=>el=>el.closest(".alert")?b():a();  /* the board asks once more: what is said changes with it */
+/* the practice project's two tasks, and where the first one is; its buttons */
+const task=id=>S.proj?.tasks?.find(t=>t.id===id),shopping=()=>task("list"),sending=()=>task("send"),is=(...a)=>a.includes(shopping()?.state),built=()=>is("awaiting-acceptance","done"),begun=()=>!is("awaiting-approval"),fixing=()=>shopping()?.total>3;
+const practised=()=>S.proj?.kind==="practice"&&(WIDE.matches||S.tab==="chat")&&!SH.stack.length,PLAN=".asks [data-task]",PLANNED=TOP+' [data-part="plan"]',MADE=".msgs>.ai-files:not(:has(~.ai-files,~.him)) [data-file]";  /* the page made last, once the words that bring it are there: the task is read before the chat */
+/* the words he sends, put in the box in place of what stands there; or behind those a button just put there (false: they, or the box, are not there yet) */
+const fill=x=>{if(!$("#say"))return false;$("#say").value="";fillBox(x)};
+const write=t=>()=>draft.get()===t()?undefined:fill(t()),goOnWith=t=>()=>{const d=draft.get();return d.trim()?d.includes(t())?undefined:fill(d+t()):false};
+const GO='.asks .go,.alert [data-a="1"]',BOX=".composer .box",SEND=".composer .send:not(.stop)",RING='.composer [data-look="tasks"]',sure=(a,b)=>el=>el.closest(".alert")?b():a();  /* the board asks once more: what is said changes with it */
 export const LESSONS={
-  /* his first three minutes, on the practice project (practice.py): from his words to 「收」, each word sent and each button tapped by himself */
-  practice:{name:()=>tr("3 分钟练习"),practice:true,
-    route:[CHAT],there:()=>S.proj?.kind==="practice"&&(WIDE.matches||S.tab==="chat")&&!SH.stack.length,
-    teach:[{at:BOX,set:write(()=>tr("做一个买菜清单网页，买好的能打勾。")),until:()=>!!shopping(),say:()=>tr("用大白话说你想做什么。这次替你写好了一句，点蓝色箭头发出去。")},
-      {at:".asks [data-task]",tap:true,say:()=>tr("AI 先写方案，还没动手。点开看看。")},
-      {at:'.spage:last-child [data-part="plan"]',open:true,say:()=>tr("方案写着做什么、要多久、你会少掉什么。你只用看懂这一段。")},
-      {at:".spage:last-child [data-close]",tap:true,say:()=>tr("看完了，点「完成」。")},
-      {at:BOX,set:write(()=>tr("买好的自动划掉")),until:()=>shopping()?.wishes>0||shopping()?.state!=="awaiting-approval",say:()=>tr("想改哪里，想到一条说一条。这次也写好了一条，发出去。")},
-      {at:GO,until:()=>!shopping()?.wishes,say:()=>tr("AI 先记下，不急着改。都说完了，点这个，它再一起改方案。")},
-      {at:GO,until:()=>shopping()?.state!=="awaiting-approval",say:sure(()=>tr("没有要改的了，就点「开工」。不点，AI 不会动手。"),()=>tr("看板会再问一次。点了，它才真的开始做。"))},
-      {at:'.composer [data-look="tasks"]',tap:true,until:built,say:()=>tr("AI 在做了，这个圈跟着它走。点开看看。")},
-      {at:".spage:last-child .pad",wait:true,until:built,say:()=>tr("每件任务做到第几步，都在这里。真的项目要等久一点，你可以离开。")},
-      {at:".msgs [data-file]",tap:true,say:()=>tr("做好了。先亲手试：点开它。")},
-      {at:".spage:last-child .vview",open:true,say:()=>tr("点几样试试：买好的会划掉。")},
-      {at:".spage:last-child [data-close]",tap:true,say:()=>tr("试完了，关掉它。")},
-      {at:GO,until:()=>shopping()?.state==="done",say:sure(()=>tr("好用，就点「没问题，收下」。不对就点「有地方不对」，AI 改完再给你试。"),()=>tr("收下以后也能退回来，放心点。"))}],
+  /* one whole round on the practice project (practice.py), in three parts, each word sent and each button tapped by himself: from his words to 「开工」 and built;
+     what he tried is not right, back and again to 「收」; then something new, which is a task of its own */
+  practice:{practice:true,route:[CHAT],there:practised,next:"practicefix",
+    teach:[{at:SEND,set:write(()=>tr("做一个买菜清单网页，买好的能打勾。")),until:()=>!!shopping(),say:()=>tr("用大白话说你想做什么。这次替你写好了一句，点蓝色箭头发出去。")},
+      {at:PLAN,tap:true,say:()=>tr("AI 先写方案，还没动手。点开看看。")},
+      {at:PLANNED,open:true,say:()=>tr("方案写着做什么、要多久、你会少掉什么。你只用看懂这一段。")},
+      {at:DONE,tap:true,say:()=>tr("看完了，点「完成」。")},
+      {at:SEND,set:write(()=>tr("买好的自动划掉")),until:()=>shopping()?.wishes>0||begun(),say:()=>tr("想改哪里，想到一条说一条。这次也写好了一条，发出去。")},
+      {at:SEND,set:write(()=>tr("字大一点，老人也看得清")),until:()=>shopping()?.wishes>1||begun(),say:()=>tr("AI 只是记下，方案还没变。又想到一条？接着说。")},
+      {at:GO,until:()=>!shopping()?.wishes,say:()=>tr("都说完了，点这个，AI 把两条一起写进方案。")},
+      {at:PLAN,when:()=>!begun(),tap:true,say:()=>tr("方案更新了。点开看看，两条在不在。")},
+      {at:PLANNED,when:()=>!begun(),open:true,say:()=>tr("两条都写进去了。真用的时候，少了哪条就接着说。")},
+      {at:DONE,when:()=>!begun(),tap:true,say:()=>tr("看完了，点「完成」。")},
+      {at:GO,until:begun,say:sure(()=>tr("没有要改的了，就点「开工」。不点，AI 不会动手。"),()=>tr("看板会再问一次。点了，它才真的开始做。"))},
+      {at:RING,wait:true,until:built,say:()=>tr("AI 在做了，这个圈跟着它走，走满就是做好了。真的项目要等久一点，你可以离开。")}],
+    bye:()=>tr("第 1 段学会了。下一段：不对，退回去改")},
+  practicefix:{practice:true,route:[CHAT],there:practised,next:"practicemore",
+    teach:[{at:RING,when:()=>!fixing(),wait:true,until:built,say:()=>tr("AI 还在做，几秒就好。")},
+      {at:MADE,tap:true,say:()=>tr("做好了。先亲手试：点开它。")},
+      {at:TOP+" .vview",open:true,say:()=>tr("点一样，会划掉。可是字太小，老人看不清：这里没做对。")},
+      {at:DONE,tap:true,say:()=>tr("试完了，点「完成」。")},
+      {at:".asks [data-wrong]",tap:true,until:fixing,say:()=>tr("没做对，就点「有地方不对」。这很正常，不用将就。")},
+      {at:SEND,set:goOnWith(()=>tr("字还是太小；再加上每样买几个")),until:()=>shopping()?.state!=="awaiting-acceptance",say:()=>tr("说哪里不对，还想补什么也一起说。这次替你写好了，发出去。")},
+      {at:PLAN,when:()=>!begun(),tap:true,say:()=>tr("AI 先写好怎么改，还没动手。点开看看。")},
+      {at:PLANNED,when:()=>!begun(),open:true,say:()=>tr("还是同一件任务，你刚说的写在最后一条。")},
+      {at:DONE,when:()=>!begun(),tap:true,say:()=>tr("看完了，点「完成」。")},
+      {at:GO,until:begun,say:sure(()=>tr("改法没问题，就点「开工」。"),()=>tr("看板会再问一次。点了，它才真的开始做。"))},
+      {at:RING,wait:true,until:built,say:()=>tr("在改了。这个圈走满，就是改好了。")},
+      {at:MADE,tap:true,say:()=>tr("改好了，再试一次：点开它。")},
+      {at:TOP+" .vview",open:true,say:()=>tr("字大了，也写着每样买几个。")},
+      {at:DONE,tap:true,say:()=>tr("试完了，点「完成」。")},
+      {at:GO,until:()=>shopping()?.state==="done",say:sure(()=>tr("这次对了，点「没问题，收下」。还不对，就再退一次，几次都行。"),()=>tr("收下以后也能退回来，放心点。"))}],
+    bye:()=>tr("第 2 段学会了。下一段：收下以后，再加新的")},
+  practicemore:{practice:true,route:[CHAT],there:practised,
+    teach:[{at:SEND,set:write(()=>tr("再做一个，能把清单发给家人。")),until:()=>!!sending(),say:()=>tr("收下以后又想要新的？直接说，不用找按钮。这次写好了一句，发出去。")},
+      {at:PLAN,tap:true,say:()=>tr("AI 另开了一件任务，有自己的方案。点开看看。")},
+      {at:PLANNED,open:true,say:()=>tr("这份方案只写新的这一样。刚才收下的那件，不会被动到。")},
+      {at:DONE,tap:true,say:()=>tr("看完了，点「完成」。")},
+      {say:()=>`<b>${tr("什么时候用哪一种")}</b><ul class="lcard"><li><b>${tr("没做对，或者还差一点")}</b>${tr("点「有地方不对」，在这件里接着改")}</li><li><b>${tr("已经能用，又想要另一样")}</b>${tr("先收下，再直接说，AI 会另开一件")}</li><li><b>${tr("分不清")}</b>${tr("直接说，AI 来分，并告诉你怎么分的")}</li></ul>`}],
     bye:()=>tr("学会了！以后每件事都这样走")},
   health:{practice:true,
     route:[[TAB("structure"),()=>tr("想知道项目会不会越改越乱？先点「结构」。")],['.seg [data-sv="health"]',()=>tr("再点「健康」。")]],
@@ -61,12 +90,12 @@ export const LESSONS={
       {at:TOP+" .peff",maybe:true,say:()=>tr("往左拖，快、省额度；往右拖，想得更深，也用得更多。")},
       {at:TOP+" .pms",maybe:true,say:()=>tr("这里换模型。点一下就换好，随时能换回来。")}]},
   length:{practice:true,
-    route:[CHAT,['.composer [data-look="length"]',()=>tr("气泡圈是对话装了多满。点它。")]],there:()=>on(".look")&&!on(".peff"),
+    route:[CHAT,['.composer [data-look="length"]',()=>tr("气泡圈是对话装了多满，角上的数字是压缩过几次。点它。")]],there:()=>on(".look")&&!on(".peff"),
     teach:[{at:TOP+" .look",say:()=>tr("这个练习对话快满了，所以圈是橙色的：太长，AI 会记不清前面的事。")},
       {at:TOP+' [data-act="handover"]',say:()=>tr("点「交接」就换一个新对话。它先读项目里的记录再接着做，你不用重说。现在不用点。")}]},
   attach:{practice:true,
     route:[CHAT,PLUS],there:()=>on('[data-act="plus"]'),
-    teach:[{at:TOP+' [data-act="plus"]',say:()=>WIDE.matches?tr("点它挑照片或文件。也可以直接拖进对话框，或者粘贴截图。"):tr("点它挑照片或文件，也能当场拍一张。")},
+    teach:[{at:TOP+' [data-act="plus"]',say:()=>WIDE.matches?tr("照片和文件从这里挑。也可以直接拖进对话框，或者粘贴截图。"):tr("照片和文件从这里挑，也能当场拍一张。")},
       {at:BOX,say:()=>tr("挑好的先放在框里，写一句你想让 AI 看什么，再一起发出去。")}]},
   skills:{practice:true,
     route:[CHAT,PLUS,[TOP+' [data-act="slash"]',()=>tr("再点「技能」。")]],there:()=>S.slashAll&&!SH.stack.length,
@@ -79,16 +108,16 @@ export const LESSONS={
       {at:TOP+" .kv",say:()=>tr("它做什么、谁用到它、健不健康，都写在这里。")},
       {at:DONE,tap:true,say:()=>tr("看完点「完成」回去。")}]},
   languages:{practice:true,
-    route:[[TAB("docs"),()=>tr("先点「文档」。")],['.row[data-file="README.md"]',()=>tr("随便打开一份。")]],there:()=>on(".vview"),
+    route:[[TAB("docs"),()=>tr("先点「文档」。")],['.row[data-file="README.md"]',()=>tr("打开这一份看看。")]],there:()=>on(".vview"),
     teach:[{at:TOP+" .vsel:has([data-dl])",say:()=>tr("在这里换语言。选「翻成别的语言」，AI 就去翻，翻好自己换过来。")},
       {at:TOP+" .vview",say:()=>tr("原文一直在。原文改了，这里会提醒你译文旧了。")}]},
   backup:{practice:true,
     route:[['[data-act="psettings"]',()=>tr("先点「项目设置」。")],["#pbackup",()=>tr("点「备份到别处」。")]],there:()=>on("#bkfolder"),
-    teach:[{at:TOP+" .group:has(#bkwhere)",say:()=>tr("可以放进移动硬盘，或者网盘的文件夹：填上位置就行。")},
-      {at:TOP+" .group:has([data-host])",say:()=>tr("也可以放到网站上，只有你看得到。点一家，照着做。设好以后，每次改动都自己备份。")}]},
+    teach:[{at:TOP+" .group:has(#bkwhere)",say:()=>tr("以后在这里填文件夹的位置，可以是移动硬盘，也可以是网盘。现在只看。")},
+      {at:TOP+" .group:has([data-host])",say:()=>tr("也可以放到网站上，只有你看得到。以后点一家，照着做；设好了，每次改动都自己备份。现在只看。")}]},
   notices:{route:board("notices",()=>tr("点「提醒」。")),there:()=>on(".explain")&&here("notices"),
-    teach:[{at:TOP+" .row:has(#noon)",maybe:true,say:()=>tr("打开这个开关，AI 做完或在等你时，就弹一条。电脑和手机各开各的。")},
-      {at:"#notry",maybe:true,say:()=>tr("打开以后点这里，马上弹一条给你看。")},
+    teach:[{at:TOP+" .row:has(#noon)",maybe:true,say:()=>tr("这个开关打开以后，AI 做完或在等你时，就弹一条。电脑和手机各开各的。现在只看。")},
+      {at:"#notry",maybe:true,say:()=>tr("打开以后，这里可以试着弹一条。")},
       {at:TOP+" .pad:not(:has(#noon))>.explain+.explain",maybe:true,say:()=>tr("这里现在还没有开关：先照这一句做，做完它就出来了。")},
       {at:TOP+" .pad>.explain",say:()=>tr("你正看着那个对话时不弹，不会吵你。")}]},
   phone:{route:board("remote",()=>tr("点「在手机上用」。")),there:()=>here("remote")&&on(".explain"),
@@ -103,11 +132,11 @@ export const LESSONS={
       {at:"#paidadd",maybe:true,say:()=>tr("从这里加一把密钥。用多少付多少，钱付给那家 AI，不是给 flow。")},
       {at:TOP+" .group:has(#claudepast)",say:()=>tr("怕多花钱？这个开关关着，套餐用完就停。每把密钥也有你设的每天上限，到了就停。")}]},
   chats:{route:[...HOME,['[data-act="add"]',()=>tr("点「添加项目」。")],[TOP+' [data-m="new"]:not(.on)',()=>tr("选「新建项目」。")],[TOP+' [data-k="chat"]:not(.on)',()=>tr("选「聊天」。")]],there:()=>on('[data-k="chat"].on'),
-    teach:[{at:TOP+" .group:has(#addname)",say:()=>tr("起个名字，例如「日常」。")},
+    teach:[{at:TOP+" .group:has(#addname)",say:()=>tr("名字填在这里，例如「日常」。现在只看。")},
       {at:"#addgo",say:()=>tr("点「添加」就建好了。里面能开很多个对话，AI 会记住你说过的事。现在不用点。")}]},
   move:{route:[...board("move",()=>tr("点「换电脑」。")),[TOP+' .row[data-act="moveout"]',()=>tr("这台是旧的，就点「搬到新电脑」。")]],there:()=>SH.stack.length>2&&on(".explain"),
     teach:[{at:TOP+" .pad>.explain",when:()=>!moves(),say:()=>tr("这台电脑上还没有项目。有了以后，在这里勾要搬哪些，填上新电脑的配对码，两台连同一个 Wi-Fi 就能传。")},
-      {at:TOP+" .group:has([data-mvp])",when:moves,say:()=>tr("先勾要搬哪些项目。")},
+      {at:TOP+" .group:has([data-mvp])",when:moves,say:()=>tr("要搬哪些项目，在这里勾。现在只看。")},
       {at:TOP+" .group:has(#mvkeys)",when:moves,say:()=>tr("密钥搬不搬，你自己定。")},
       {at:TOP+" .group:has(#mvcode)",when:moves,say:()=>tr("新电脑上装好 flow，会显示一个配对码，填在这里。")},
       {at:"#mvsend",when:moves,say:()=>tr("两台连同一个 Wi-Fi，点它就开始传。旧电脑上的东西都还在。现在不用点。")}]}};

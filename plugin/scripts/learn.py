@@ -38,7 +38,7 @@ def act(do, feature="", on=False):
     if do == "course":
         _keep(course=accepted() if on else None)
     elif do in ("tried", "learned", "no") and re.fullmatch(r"[a-z]{1,20}", feature):
-        over = {"course": None} if (do, feature) == ("learned", "practice") else {}  # the practice is the course, gone through
+        over = {"course": None} if (do, feature) == ("learned", "practicefix") else {}  # from his words to an accepted task: the course, gone through
         now = {"t": int(time.time()), "n": accepted(), "how": do}
         store.change(STATE, lambda s: {**s, **over, "tips": {**(s.get("tips") or {}), feature: now}}, {}, lost_ok=True)
     return state()

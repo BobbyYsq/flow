@@ -4,12 +4,11 @@ import {orig, STATE, tr} from "./words.js";
 import {bar, pill, stepList, taskRow} from "./bits.js";
 import {focusTask, OPEN} from "./nav.js";
 import {workList} from "./cards.js";
-import {hsum, isRed} from "./health.js";
-import {mapLegend, taskLegend} from "./map.js";
+import {hsum} from "./health.js";
+import {mapTags, unread} from "./map.js";
+import {needsList} from "./talk.js";
 import {ringOf} from "./quota.js";
 
-/* one task button: its turn (1 is being built, then those queued in his order), its state, its name */
-function taskChip(t,on){return `<button class="fchip${on?" on":""}" data-of="${esc(t.id)}">${t.turn?tr("第 {n} 个",{n:t.turn})+" · ":""}${esc(STATE[t.state]?.[0]||t.state)} · ${orig(t)}${esc(t.title)}</button>`}
 export function overviewView(){
   const P=S.proj,T=P.tasks||[],F=focusTask(),W=T.find(OPEN);const ai=(P.ais||{})[P.ai]||P.ai;  /* W: the task being worked on (first in work order); F: the one he follows */
   const dev=(S.usage||[]).findIndex(u=>u.ai===P.ai);const u=dev>=0?S.usage[dev]:null;
@@ -22,19 +21,19 @@ export function overviewView(){
   /* the project's own web product on his phone (产品网页, set in project settings): one tap opens it */
   if(P.web?.url)h+=`<div class="group" style="margin-top:12px"><a class="row" href="${esc(P.web.url)}" target="_blank" rel="noopener"><div class="main"><div class="t">${tr("在手机上打开")}</div><div class="s" style="overflow-wrap:anywhere">${tr("这个项目的网页 · 只有你自己的设备能打开")}</div></div><span class="chev">›</span></a></div>`;
   /* ② what needs him */
-  if(P.needs.length)h+=`<div class="sec">${tr("待你处理")}</div>`+P.needs.map(k=>`<button class="needs" style="display:block;width:calc(100% - 32px);text-align:left" data-task="${esc(k.id)}"><b>${orig(k)}${esc(k.title)}</b><div class="s">${esc(k.needs)}</div></button>`).join("");
+  if(P.needs.length)h+=`<div class="sec">${tr("待你处理")}</div>`+needsList(P.needs.map(t=>({t})));
   if(!T.length)return h+`<div class="empty">${tr("还没有任务。到「对话」里说你要做什么，AI 会写一份方案。")}</div>`;
   /* ③ the task being followed: bar, its steps with the current one lit, who is doing it */
   if(F){const O=T.filter(OPEN);
-    h+=`<div class="sec">${F.started?tr("正在做的任务"):tr("选中的任务")}</div>`+(O.length>1?`<div class="filters">${O.map(t=>taskChip(t,t===F)).join("")}</div>`:"")+`<button class="card" data-task="${esc(F.id)}"><div style="display:flex;gap:8px;align-items:flex-start"><div class="t" style="flex:1">${orig(F)}${esc(F.title)}</div>${pill(F.state)}</div>${bar(F)}`+
+    h+=`<div class="sec"><span>${F.started?tr("正在做的任务"):tr("选中的任务")}</span>${O.length>1?`<button class="fchip" data-pick="of">${tr("看某件任务")} ▾</button>`:""}</div><button class="card" data-task="${esc(F.id)}"><div style="display:flex;gap:8px;align-items:flex-start"><div class="t" style="flex:1">${orig(F)}${esc(F.title)}</div>${pill(F.state)}</div>${bar(F)}`+
       stepList(F)+
       `<div class="s" style="margin-top:8px">${esc(F.line)}</div>${whoLine(F)}</button>`}
   /* ④ the map: what this task changes, lit on the project's module map */
   if((P.modules||[]).length){
-    const mods=F?.modules||[];const bad=P.modules.filter(m=>isRed(m.id)).length;
+    const mods=F?.modules||[];
     h+=`<div class="sec"><span>${tr("架构图")}</span><button data-act="tostructure">${tr("在「结构」里看")} ›</button></div>`+
-      `<div class="graph" data-graph="overview" data-keep id="g-overview" style="min-height:${S.gh.overview||0}px"><div class="empty">${tr("正在排版…")}</div></div>`+
-      mapLegend(mods.length?F:null)+`<div class="legend">${mods.length?taskLegend(F)+"<br>":""}${tr("两指拖动、放大：灰色大框是一组，放大看每个模块由哪些类组成；点一个模块，看它用别的模块做什么。")}${bad?" "+tr("要先修的模块 {n} 个。",{n:bad}):""}</div>`}
+      `<div class="graph" data-graph="overview" data-keep id="g-overview" style="min-height:${S.gh.overview||Math.round(innerHeight*.6)}px"><div class="empty">${tr("正在排版…")}</div></div>`+
+      mapTags("overview")+unread(mods.length&&F)}
   if(P.health?.verdict)h+=`<div class="group" style="margin-top:12px"><button class="row" data-act="tohealth"><div class="main"><div class="t">${tr("健康")}</div><div class="s">${hsum()}</div></div><span class="chev">›</span></button></div>`;
   if(F&&(F.classes||[]).length)h+=workList(F,true);
   /* ⑤ what changed lately (the task's last lines of progress) */

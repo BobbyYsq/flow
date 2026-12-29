@@ -57,17 +57,19 @@ def refuse(vendor):
     return None if vendor == "claude" and goes_past() else tools.of(entry).refuse()
 
 
-def usage():
+def usage(only=None):
     """Every AI's quota as the board's rings show it: [{ai, name, five_hour, seven_day (or limit: one whose window is not known), at, note}]; used in percent.
-    What can't be read says so in note (a msg, shown in his language)."""
+    What can't be read says so in note (a msg, shown in his language). only: the names of the tools to ask, nothing else (some are a program to start)."""
     now = time.time()
     rows = []
     entries = {e["runs_with"]: (ai, e) for ai, e in ais.entries().items() if not e.get("paid")}
     for name, tool in tools.ALL.items():
-        if name in entries:
+        if name in entries and (only is None or name in only):
             (ai, e), said = entries[name], tool.usage()
             if said:  # one that cannot say has no ring
                 rows.append({"ai": ai, "name": e["name"], "stops": tool.line, **said})
+    if only is not None:
+        return rows
     by_use = {e["id"] for e in ais.metered_keys()}
     for e in ais.paid():
         if e["id"] not in by_use:
