@@ -8,6 +8,7 @@ from pathlib import Path
 
 import health_cards  # how a card's fields are read: the same for the ruler and the board
 from health_cards import header
+import taskbranches
 import translations
 import words  # a sentence this module writes itself, in his language
 
@@ -119,33 +120,41 @@ def chat_id(value):
     return (re.split(r"[\s（(]", (value or "").strip(), maxsplit=1)[0]) or "-"  # not shown to him
 
 
+def _record(root, p, kept, lang, own):
+    """A task's text as the board shows it, where it came from (text_of), and as it was written. kept: its record on its branch, when
+    that is the newest: the translations are those of the folder's, so it is read as it was written."""
+    if kept:
+        return kept[0], "original" if lang and lang != own else "", kept[0]
+    return (*text_of(root, p.relative_to(root), lang, own), read(p))
+
+
 def tasks(root, lang=None, own=None):
     """Every task, in the order they are worked on (FOLLOW, then `queue:`, then id). turn: its place among the tasks
     being built or waiting their turn (STATES: 1 is being built), 0 for the rest; open: still to be worked on or judged;
     started: begun, so its next step is the one being done; building: an AI works on it now; modules, classes: the ids the
-    plan means to change. Only files are read: this runs after every tool call (steps.py). Counted, never judged."""
-    out = []
+    plan means to change. Each from its newest record, whichever branch the folder shows (taskbranches). This runs after every
+    tool call (steps.py): nothing slow belongs here. Counted, never judged."""
+    out, newer = [], taskbranches.newest(root)
     folder = Path(root) / "flow" / "tasks"
-    if not folder.is_dir():
-        return out
-    for p in sorted(folder.glob("*.md")):
-        bad = unreadable(p)
+    for p in sorted({*folder.glob("*.md"), *(folder / f"{t}.md" for t in newer)}):
+        kept = newer.get(p.stem)
+        bad = not kept and unreadable(p)
         if bad:  # never left out as if it were no task: the card and the board show it, and why
             out.append(_faulty(p, words.word("读不出这个任务文件（{bad}）：修好它，任务才回到看板上", lang, bad=bad)))
             continue
-        text, src = text_of(root, p.relative_to(root), lang, own)
+        text, src, original = _record(root, p, kept, lang, own)
         h = header(text, HEADER_KEYS)
         if "state" not in h:
             if any(k in h for k in ("line", "step", "needs-him")):  # a task whose state was left out; a note kept beside the tasks has no header at all
                 out.append(_faulty(p, words.word("这个任务文件缺了 state: 那一行，不知道它做到哪了：让 AI 补上", lang)))
             continue
-        own_parts = parts(text, read(p))
+        own_parts = parts(text, original)
         live = is_open(h.get("state", ""))
         out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
                     "line": h.get("line", ""), "needs": h.get("needs-him", "-"), "queue": queue(h.get("queue")), **step(h.get("step")),
                     "ai": h.get("ai", ""), "chat": chat_id(h.get("chat")), "checks": count(h.get("checks")), "looks": count(h.get("looks")), "wishes": count(h.get("wishes")), "redo": redo(h.get("redo")), "broke": h.get("broke", ""), "repairs": h.get("repairs", ""), "modules": planned(h.get("modules")), "classes": planned(h.get("classes")),
                     "problem": problem(own_parts.get("asked", "")),
-                    "updated": h.get("updated", ""), "mtime": p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
+                    "updated": h.get("updated", ""), "mtime": kept[1] if kept else p.stat().st_mtime, "src": src, **(outline(own_parts) if live else {})})
     out.sort(key=lambda t: (FOLLOW.index(t["state"]) if t["state"] in FOLLOW else len(FOLLOW), t["queue"] or 10**6, t["id"]))
     n = 0
     for t in out:
@@ -234,11 +243,14 @@ def planned(value):
 
 def task(root, tid, lang=None, own=None):
     p = Path(root) / "flow" / "tasks" / f"{tid}.md"
-    if not re.match(r"^[\w.\-]+$", tid) or not p.is_file():
+    if not re.match(r"^[\w.\-]+$", tid):
         return None
-    text, src = text_of(root, p.relative_to(root), lang, own)
+    kept = taskbranches.newest(root).get(tid)
+    if not kept and not p.is_file():
+        return None
+    text, src, original = _record(root, p, kept, lang, own)
     h = header(text, HEADER_KEYS)
-    return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, read(p)), "src": src,
+    return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, original), "src": src,
             **step(h.get("step")), "checks": count(h.get("checks")), "looks": count(h.get("looks"))}
 
 

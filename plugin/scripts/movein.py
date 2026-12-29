@@ -14,6 +14,7 @@ from pathlib import Path
 
 import ais
 import backup
+import codehost
 import flowhome
 import projectkeys
 import projectlist
@@ -287,11 +288,11 @@ def _put(aside, manifest, missed, done):
             if came.is_dir():
                 _lay_in(came, folder / name, done, change=(lambda line: _renamed(_repath(line, here, other), ids)) if folder == flowhome.CHATS else None)
         if os.name == "nt":
-            backup.git(at, "config", "core.filemode", "false")  # else every program in it counts as changed here
+            codehost.git(at, "config", "core.filemode", "false")  # else every program in it counts as changed here
         if p.get("crlf") in ("true", "false", "input"):  # his files' line ends are as that computer kept them
-            backup.git(at, "config", "core.autocrlf", p["crlf"])
-        if backup.git(at, "config", "--get", f"remote.{backup.NAME}.flow")[0] and FOLDER.match(backup.git(at, "remote", "get-url", backup.NAME)[1]):
-            backup.git(at, "remote", "remove", backup.NAME)  # a folder on the old computer
+            codehost.git(at, "config", "core.autocrlf", p["crlf"])
+        if codehost.git(at, "config", "--get", f"remote.{backup.NAME}.flow")[0] and FOLDER.match(codehost.git(at, "remote", "get-url", backup.NAME)[1]):
+            codehost.git(at, "remote", "remove", backup.NAME)  # a folder on the old computer
             p["backup"] = True
         _trees(at, p["path"])
         entries.append({**p["entry"], "id": pid, "name": p["entry"].get("name") or at.name, "path": str(at)})
