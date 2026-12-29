@@ -1,10 +1,11 @@
 /* the page itself: draws everything (render), follows the address, reads the board's data and keeps it current; the entry the page loads */
-import {$, api, cut, draft, esc, ICON, openPage, S, WIDE} from "./core.js";
+import {$, api, cut, draft, esc, ICON, S, WIDE} from "./core.js";
+import {BONES, outline, opened, openPage, page, tabbar} from "./opening.js";
 import {ago, loadWords, orig, STATE, TABS, tr} from "./words.js";
 import {bar, seg} from "./bits.js";
 import {loadHome, loadProject, onPage, refresh, render, shows} from "./data.js";
 import {SH} from "./sheet.js";
-import {addr, OPEN} from "./nav.js";
+import {addr, arrive, OPEN} from "./nav.js";
 import {docsView} from "./docs.js";
 import {grow, settle, slashMenu} from "./compose.js";
 import {askFeedback} from "./feedback.js";
@@ -14,7 +15,7 @@ import {overviewView} from "./overview.js";
 import {loadUsage, quotaStrip} from "./quota.js";
 import {phoneCard} from "./remote.js";
 import {structureView, SVIEWS} from "./structure.js";
-import {chatView, took} from "./talk.js";
+import {chatView, needsList, older, tail, took} from "./talk.js";
 import {openTask} from "./task.js";
 import {asking, notice} from "./notices.js";
 import {tellNews, updatedCard} from "./update.js";
@@ -32,6 +33,7 @@ const atEnd=m=>!m||m.scrollHeight-m.scrollTop-m.clientHeight<80;
 function draw(force){
   const a=$("#app");const m=$("#msgs");
   const stick=atEnd(m);  /* at the end of the chat: stay at the end as lines arrive */
+  if(!m||stick&&m.childElementCount>400)tail();  /* come to the chat, or long at its end: only its last part */
   const off=S.online?"":`<div class="offline">${S.trouble?esc(S.trouble):tr("连不上电脑上的看板服务，正在重试…")}</div>`;
   const html=off+(WIDE.matches?deskView():S.view==="home"?homeView():projectView());
   /* what he types belongs to him, not to the page: the redraw never writes a field's value, focused or not (a field is filled only when it first appears) */
@@ -42,7 +44,7 @@ function draw(force){
   scrolled();
   const t=$("#say");if(t){if(!t._seen){t._seen=1;t.value=draft.get()}grow(t);slashMenu()}
   const mm=$("#msgs");if(mm&&(stick||force||!mm._seen)){mm._seen=1;mm.scrollTop=mm.scrollHeight}
-  chatEnd();
+  chatEnd();older();
   a.querySelectorAll("[data-graph]").forEach(drawGraph);
   const gf=$("#g-full");if(gf)drawGraph(gf);
 }
@@ -50,7 +52,7 @@ function draw(force){
 function chatEnd(){$("#app").classList.toggle("up",!atEnd($("#msgs")))}
 /* the large title folds into the bar as he scrolls, as in iOS */
 function scrolled(){const sc=[...document.querySelectorAll("#app .scroll")].find(x=>x.offsetParent);const a=$("#app");a.classList.toggle("scrolled",!!sc&&sc.scrollTop>40)}
-document.addEventListener("scroll",e=>{const el=e.target;if(el.id==="msgs")return chatEnd();if(el.classList&&el.classList.contains("scroll")&&el.id){S.sp[el.id]=el.scrollTop;if(el.closest("#app"))scrolled()}},true);
+document.addEventListener("scroll",e=>{const el=e.target;if(el.id==="msgs"){older();return chatEnd()}if(el.classList&&el.classList.contains("scroll")&&el.id){S.sp[el.id]=el.scrollTop;if(el.closest("#app"))scrolled()}},true);
 /* computer: projects | chat | overview, structure, documents side by side, as three panes with a gap like iPad's split
    view. Dragging a line between two panes changes their widths, kept in this browser; a double click puts it back.
    The widths live here while dragging, so a redraw mid-drag draws them where his mouse is. */
@@ -71,7 +73,7 @@ document.addEventListener("dblclick",e=>{const s=e.target.closest(".dsplit");if(
 function homeList(ps,m,chev){let h=ps.length?quotaStrip():"";
   if(!S.home)return h+`<div class="empty">${tr("载入中…")}</div>`;
   const needs=ps.flatMap(p=>p.needs.map(t=>({p,t})));
-  if(needs.length)h+=`<div class="sec">${tr("待你处理")}</div>`+needs.map(({p,t})=>`<button class="needs" style="display:block;width:calc(100% - ${2*m}px);margin:${m/2}px ${m}px;text-align:left" data-open="${esc(p.id)}" data-task="${esc(t.id)}"><b>${orig(t)}${esc(p.name)} · ${esc(t.title)}</b><div class="s">${esc(t.needs)}</div></button>`).join("");
+  if(needs.length)h+=`<div class="sec">${tr("待你处理")}</div>`+needsList(needs,m);
   if(ps.length)h+=notices()+projSec()+groups(ps,chev,m)+`<button class="btn plain" data-act="add" style="width:calc(100% - ${2*m}px);margin:${m}px">＋ ${tr("添加项目")}</button>`;
   return h}
 function deskView(){
@@ -83,7 +85,7 @@ function deskView(){
   const m=`<main class="dmid"><div class="nav"><div class="side"></div><h1>${esc(P.name)}</h1><div class="side r"><button class="navbtn" data-act="psettings">${tr("项目设置")}</button></div></div>${chatView()}</main>`;
   if(kindView())return desk(l,m,`<section class="dright">${kindView().desk()}</section>`);
   const tabs=TABS.filter(([k])=>k!=="chat");const tab=S.tab==="chat"?"overview":S.tab;
-  const r=`<section class="dright"><div class="nav">${seg(tabs,tab,"data-tab","flex:1;margin:0")}</div><div class="scroll" id="sc-r-${tab}${tab==="structure"?"-"+S.sview:""}"><div class="pad">${VIEWS[tab]()}</div></div></section>`;
+  const r=`<section class="dright"><div class="nav">${seg(tabs,tab,"data-tab","flex:1;margin:0")}</div>${page(`<div class="scroll" id="sc-r-${tab}${tab==="structure"?"-"+S.sview:""}"><div class="pad">${S.waits?BONES:VIEWS[tab]()}</div></div>`)}</section>`;
   return desk(l,m,r)}
 /* 「全部项目」 with 编辑 on its right, as in iOS lists: in edit mode each project gets a red minus that takes it off the
    board (the same removal as in its settings: its AI stopped first, no file deleted, asked first) */
@@ -102,22 +104,20 @@ function projectRow(p,chev){if(S.editP)return `<div class="row prow-edit"><butto
 const notices=()=>updatedCard()+(S.home.projects.length?phoneCard():"")+(S.home.feedback==null?askFeedback():"");
 const firstHome=()=>firstRunView()+(S.home.guide?notices():"");  /* one question at a time */
 function homeView(){
-  const H=S.home,ps=H?H.projects:[];
+  const H=S.home,ps=H?H.projects:[];if(!H)return outline();
   return `<div class="nav"><div class="side"><span class="brand"><img src="/logo.svg" alt=""><span class="wm" role="img" aria-label="flow"></span></span></div><h1><span class="ttl">${tr("项目")}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="settings">${tr("看板设置")}</button></div></div><div class="scroll" id="sc-home"><div class="pad">
-  <div class="large">${tr("项目")}</div>`+homeList(ps,16,true)+(!H?"":ps.length?`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`:firstHome())+`</div></div>`}
+  <div class="large">${tr("项目")}</div>`+homeList(ps,16,true)+(ps.length?`<div class="explain">${tr("添加后，AI 会先把整个项目读一遍，整理出约定、模块和类，再告诉你它发现了什么。")}</div>`:firstHome())+`</div></div>`}
 const VIEWS={overview:overviewView,structure:structureView,docs:docsView};
 const tabTitle=k=>(TABS.find(t=>t[0]===k)||[,""])[1];
 function projectView(){
+  if(!S.proj)return outline({tab:S.tab,...opened()});
   if(kindView())return kindView().page();
-  const P=S.proj;const name=P?P.name:"";const chat=S.tab==="chat";
+  const name=S.proj.name;const chat=S.tab==="chat";
   /* the bar's title: the large title once it has scrolled away (the chat has no large title: the project's name) */
   const big=S.tab==="overview"?name:tabTitle(S.tab);
   let h=`<div class="nav${chat?" solid":""}"><div class="side"><button class="navbtn" data-act="home" aria-label="${tr("返回项目列表")}">‹ ${tr("项目")}</button></div><h1><span class="ttl">${esc(chat?name:big)}</span></h1><div class="side r">${helpBtn()}<button class="navbtn" data-act="psettings" >${tr("项目设置")}</button></div></div>`;
-  if(!P)return h+`<div class="scroll" id="sc-wait"><div class="empty">${tr("载入中…")}</div></div>`+tabbar();
-  if(chat)h+=chatView();
-  else h+=`<div class="scroll" id="sc-${S.tab}${S.tab==="structure"?"-"+S.sview:""}"><div class="pad">${S.tab!=="overview"?`<div class="cap">${esc(name)}</div>`:""}<div class="large">${esc(big)}</div>${VIEWS[S.tab]()}</div></div>`;
-  return h+tabbar()}
-function tabbar(){return `<nav class="tabbar">`+TABS.map(([k,t])=>`<button class="${S.tab===k?"on":""}" data-tab="${k}" aria-label="${t}">${ICON[k]}<span>${t}</span></button>`).join("")+`</nav>`}
+  h+=page(chat?chatView():`<div class="scroll" id="sc-${S.tab}${S.tab==="structure"?"-"+S.sview:""}"><div class="pad">${S.tab!=="overview"?`<div class="cap">${esc(name)}</div>`:""}<div class="large">${esc(big)}</div>${S.waits?BONES:VIEWS[S.tab]()}</div></div>`);
+  return h+tabbar(S.tab)}
 onPage({draw,settle,firstLanguage});
 let beat=null;
 setInterval(()=>{const t=document.getElementById("took");if(t)t.textContent=took()},1000);
@@ -143,12 +143,13 @@ async function route(){
   if(S.pid){let tab=m?.[1]||"overview";
     if(!TABS.some(t=>t[0]===tab))tab="overview";if(WIDE.matches&&tab==="chat")tab="overview";
     const sv=tab==="structure"?(Object.hasOwn(SVIEWS,m?.[2])?m[2]:"mods"):S.sview;
-    const of=m?.[3]?decodeURIComponent(m[3]):S.ofocus;const first=!S.proj;if(S.tab!==tab||S.sview!==sv||S.ofocus!==of||first){S.tab=tab;S.sview=sv;S.ofocus=of;render()}
+    const of=m?.[3]?decodeURIComponent(m[3]):S.ofocus;const first=!S.proj;if(S.tab!==tab||S.sview!==sv||S.ofocus!==of||first){S.tab=tab;S.sview=sv;S.ofocus=of;arrive(swiped)}
     if(first)await loadProject();
     if(m?.[4])history.replaceState({sd:SH.stack.length,n:history.state?.n||0},"",addr());
     if(m?.[4])openTask(decodeURIComponent(m[4]))}
   if(shows("home")&&!S.home)await loadHome();
   if(WIDE.matches&&!S.pid&&S.home?.projects?.length){const ps=S.home.projects;openPage((ps.find(p=>p.needs.length)||ps[0]).id,"overview")}}
+let swiped=false;window.addEventListener("popstate",e=>{swiped=!!e.hasUAVisualTransition;setTimeout(()=>{swiped=false},100)});  /* the browser showed the way back by itself */
 window.addEventListener("hashchange",route);
 (async function start(){
   if(location.search.includes("token="))history.replaceState({sd:0,n:0},"",location.pathname+location.hash);

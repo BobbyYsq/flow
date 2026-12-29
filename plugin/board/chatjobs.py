@@ -10,9 +10,35 @@ import translations  # noqa: E402
 import words  # noqa: E402
 import handover  # noqa: E402
 import conversation  # noqa: E402
+import flowhome  # noqa: E402
 import switching  # noqa: E402
-from home import projects, roles  # noqa: E402
-from sessions import session, session_update  # noqa: E402
+from chatlog import log_append  # noqa: E402
+from home import project, projects, roles  # noqa: E402
+from msg import msg  # noqa: E402
+from sessions import background_chat, chat_notes, note_chat, session, session_update  # noqa: E402
+
+
+def reread(pid):
+    """flow's skills were put in anew (an update, or in another language): a chat whose process began before that still works by the old ones,
+    and is told once to read them again. False: not now (it waits for his yes to something, or its list cannot be read)."""
+    _, tool, sid = background_chat(session(pid))
+    if not tool or not tool.rereads or projectlist.kind(project(pid)) == "chat":  # a chat project's AI uses no skills
+        return True
+    put = max((f.stat().st_ctime for f in (flowhome.PLUGIN / "skills").glob("*/SKILL.md")), default=0)  # when they were put there, whatever date the files carry
+    if chat_notes(pid).get(sid, {}).get("reread", 0) > put:
+        return True
+    with conversation.lock(pid):
+        at, rows = time.time(), tool.running()
+        if rows is None:
+            return False
+        row = tool.row(rows, sid)
+        got = tool.into(project(pid)["path"], row["sid"], tool.rereads) if row and row["held"] and (row["started"] or 0) < put else ""  # no process: the next one reads the new ones
+        if got == "no":
+            return False
+        note_chat(pid, sid, reread=at)
+    if got == "in":
+        log_append(pid, {"who": "note", **msg("flow 的技能更新了。这个对话做完手上这一轮，就用新的。")})
+    return True
 
 
 def watch():
@@ -20,8 +46,8 @@ def watch():
     together as soon as it can, conversation.deliver); a handover he agreed to in the chat (asked for by it, scripts/handover.py), carried out once nothing holds
     that chat (its turn is over and he does not have it open in his terminal); and a translation the board sent, which
     is over when that turn is. Lines Claude would not take wait a minute before the next try (the reason is a line in
-    the chat, chatlog.log_unsent)."""
-    wait = {}
+    the chat, chatlog.log_unsent). And flow's new skills, for a chat that still has the old ones (reread)."""
+    wait, later = {}, {}
     while True:
         time.sleep(3)
         for pid in projectlist.ids():
@@ -39,6 +65,10 @@ def watch():
                         switching.handover(pid, said=s.get("handover_said", ""))
                     else:  # the chat that asked is no longer the board's (he switched or handed over meanwhile)
                         handover.answered(pid)
+                if later.get(pid, 0) < time.time():  # last: whatever is wrong with it, what he said has gone
+                    later[pid] = time.time() + 60
+                    if reread(pid):
+                        later[pid] = 0
             except Exception as e:  # one project's trouble never stops the others; it shows in the board's log
                 print(f"chat jobs {pid}: {e!r}", file=sys.stderr)
 

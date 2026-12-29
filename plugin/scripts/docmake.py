@@ -1,10 +1,8 @@
 """The form a document is shown and kept in: its pictures put into the text itself, and a page printed as a PDF by a
 browser on this computer (printer.py). Module doc-make."""
 import base64
-import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
@@ -58,12 +56,8 @@ def pdf_of(html, exe):
     with tempfile.TemporaryDirectory(prefix="flow-pdf-") as tmp:
         page, out = Path(tmp) / "page.html", Path(tmp) / "page.pdf"
         page.write_bytes(html)
-        # flow's own on Linux: many a Linux lets only programs it installed itself shut themselves in (AppArmor), and it would not start.
-        # As root, on a rented server, no Chrome starts without this either. What it opens is his own document, with every script in it off
-        free = ["--no-sandbox"] if sys.platform == "linux" and (exe == printer.own() or os.geteuid() == 0) else []
         try:
-            subprocess.run([exe, *free, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                            f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
+            subprocess.run([*printer.start(exe), f"--user-data-dir={tmp}/profile", "--no-pdf-header-footer",
                             "--run-all-compositor-stages-before-draw", "--virtual-time-budget=4000",
                             f"--print-to-pdf={out}", page.as_uri()], capture_output=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired):

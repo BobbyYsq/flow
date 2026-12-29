@@ -9,7 +9,7 @@ import {askSetup} from "./say.js";
 import {openAccounts} from "./accounts.js";
 import {guideAsk} from "./connect.js";
 import {phoneState} from "./remote.js";
-import {demo} from "./guide.js";
+import {demo, nameOf, partLeft} from "./guide.js";
 
 /* the very first thing, as on a new phone: begin anew, or bring everything from the old computer. Asked until he answered what comes after it */
 let fresh=false;export const startFresh=()=>{fresh=true};
@@ -17,7 +17,7 @@ const choose=()=>`<div class="explain say">${tr("欢迎用 flow。你以前在�
 export function firstRunView(){if(!S.home.guide&&!fresh)return choose();
   if(!S.home.guide)return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${guideAsk("home-guide")}`;
   const at=(S.home.ready||[]).length?1:0,ph=phoneState();
-  return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${S.home.learn?.tips?.practice?.how==="learned"?"":`<button class="btn plain" data-lesson="practice">${tr("先玩 3 分钟练习，看看怎么用")}</button><div class="explain">${tr("不用连 AI，也不花额度。")}</div>`}<div class="sec">${tr("三步开始")}</div><div class="group">${step(0,at,tr("连上你的 AI"),tr("用你自己的订阅或密钥，flow 不另收钱"))}${step(1,at,tr("给项目起个名字"),tr("电脑上会多一个这个名字的文件夹"))}${step(2,at,tr("说你想做什么"),tr("像跟人说话一样，不用懂编程"))}${ph?`<button class="row" data-act="remote"><div class="main"><div class="t">4. ${tr("在手机上用")}</div><div class="s">${tr("出门也能看 AI 做到哪、跟它说话")}</div></div><span class="pill ${ph==="on"?"p-green":"p-gray"}">${ph==="on"?tr("好了"):tr("想用再弄")}</span><span class="chev">›</span></button>`:""}</div>
+  return `<div class="explain" style="margin-top:0">${tr("欢迎用 flow。你用大白话说想做什么，AI 来写程序，你来做决定。")}</div>${!partLeft()?"":`<button class="btn plain" data-lesson="${partLeft()}">${partLeft()==="practice"?tr("先走一遍练习，看看怎么用"):tr("接着练习，{n}",{n:nameOf(partLeft())})}</button><div class="explain">${tr("不用连 AI，也不花额度。")}</div>`}<div class="sec">${tr("三步开始")}</div><div class="group">${step(0,at,tr("连上你的 AI"),tr("用你自己的订阅或密钥，flow 不另收钱"))}${step(1,at,tr("给项目起个名字"),tr("电脑上会多一个这个名字的文件夹"))}${step(2,at,tr("说你想做什么"),tr("像跟人说话一样，不用懂编程"))}${ph?`<button class="row" data-act="remote"><div class="main"><div class="t">4. ${tr("在手机上用")}</div><div class="s">${tr("出门也能看 AI 做到哪、跟它说话")}</div></div><span class="pill ${ph==="on"?"p-green":"p-gray"}">${ph==="on"?tr("好了"):tr("想用再弄")}</span><span class="chev">›</span></button>`:""}</div>
     <button class="btn" data-act="${at===0?"frai":"frgo"}">${at===0?tr("连上 AI"):tr("起名，说想做什么")}</button>
     <button class="btn plain" data-act="add">${tr("我已经有一个项目")}</button><button class="btn plain" data-act="movein">${tr("从旧电脑搬来")}</button>`}
 export const firstAI=()=>openAccounts(async()=>{await closeSheet();whenRead(loadHome,openStart)});

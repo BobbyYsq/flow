@@ -55,6 +55,14 @@ def browser():
     return own()
 
 
+def start(exe):
+    """How that browser is started without a window; whoever starts it adds a profile folder of its own and what it is to do."""
+    # flow's own on Linux: many a Linux lets only programs it installed itself shut themselves in (AppArmor), and it would not start.
+    # As root, on a rented server, no Chrome starts without this either. What is opened is his own: a document, or the page he is making
+    free = ["--no-sandbox"] if sys.platform == "linux" and (exe == own() or os.geteuid() == 0) else []
+    return [exe, *free, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check"]
+
+
 def system():
     """This computer as PACKAGES calls it; "": there is none for it."""
     arm = platform.machine().lower() in ("arm64", "aarch64")

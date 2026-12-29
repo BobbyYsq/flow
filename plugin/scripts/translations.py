@@ -88,7 +88,7 @@ def translated(doc):
 
 
 def translatable(root):
-    return [d for d in documents.docs(root) if d["text"]]
+    return [d for d in documents.docs(root) if d["text"] and not d.get("copy")]  # a copy in another format is read in his language in its original
 
 
 def text_in(root, doc, lang):

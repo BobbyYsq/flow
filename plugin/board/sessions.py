@@ -47,7 +47,7 @@ def chat_notes(pid):
     """What a chat's own record cannot say, by chat id (chats/<project>/chat-notes.json): entry (which AI ran it: the
     subscription one or which paid key), name (his name for it), hidden (he asked it out of the list; nothing deleted),
     tasks (the tasks it worked on, from the task files' headers: board/chatlist.worked_on), opened (the board started
-    this background chat itself: boards_own)."""
+    this background chat itself: boards_own), reread (when it was last seen to have flow's skills as they are: chatjobs.reread)."""
     return store.load(flowhome.chat_dir(pid) / "chat-notes.json", {})
 
 

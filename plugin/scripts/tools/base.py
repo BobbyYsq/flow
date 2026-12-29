@@ -56,6 +56,9 @@ def opened(got):
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")  # what a model name may be: it goes onto a command line
 
 
+ATTACHED = "[attached file] "  # not shown to him: one line per file he attached, after his words, in what the board sends any AI (board/conversation.py)
+
+
 class Tool:
     name = ""            # as runs_with names it
     format = ""          # the format of the paid keys it runs: anthropic, openai, google
@@ -112,6 +115,8 @@ class Tool:
         with his yes); signed: he is signed in to it on this computer's desktop. Returns (the chat's full id to keep, or None; a msg for him, or None)."""
         raise NotImplementedError(self.name)
 
+    rereads = ""  # the command (for into) that makes a chat its program keeps read flow's skills again: one that has them from when that process began. "": this tool needs none, or it is not known
+
     joining = False      # whether this computer lets his words into a running chat at all (joins, into)
 
     def joins(self, row):
@@ -143,6 +148,11 @@ class Tool:
     def record(self, sid):
         """The chat's record file (a Path); None when there is none."""
         return None
+
+    def left(self, sid, since=0):
+        """What the chat started that still runs by itself while it has answered, the oldest first: [{what (as the AI named it; "" when
+        it did not), since (seconds)}]; nothing that began before `since`, when the process that holds the chat did: it ended with the one before."""
+        return []
 
     def ran_with(self, sid):
         """(model, effort) the chat really runs with, as its record says; ("", "") when it says none."""
@@ -202,6 +212,18 @@ class Tool:
         for the same file, or {}): {pos, now (tokens it holds now; None: no answer yet), full (how much it holds at most:
         where Claude compacted it last, Codex's context window; None: not known yet), compactions [[time, before,
         after]], started, model}. Changed what it counts? Raise LENGTH. None: this tool's records do not say. OSError: the record cannot be read."""
+        return None
+
+    TALLY = 2  # as LENGTH, for tally()
+
+    def tallied(self, root):
+        """Every record of work on this folder, with whose it is: [(record file, "chat" | "helper", its id: the same on
+        another computer)]. A helper: what a chat started, and a checker's run. None: this tool's records are not counted (tally)."""
+        return None
+
+    def tally(self, f, seen):
+        """What a record adds up to by day ({pos, days, at}: tools/tally.py), read on from where `seen` stopped. A number this tool does
+        not write down is left out, never 0. Changed what it counts? Raise TALLY. OSError: the record cannot be read."""
         return None
 
     @staticmethod

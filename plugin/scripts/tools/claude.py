@@ -1,7 +1,7 @@
 """Claude Code: everything flow knows of how it behaves. A chat on his subscription runs as a background chat: Claude
 keeps it, he sees it in his own list, and flow asks about it at the moment it matters, keeping no copy of its state.
 One on a paid key is a turn the board runs (claude -p, its words going in on its input, so he can add some while it
-works)."""
+works). What Claude writes down of a chat is read in claude_record.py."""
 import contextlib
 import json
 import os
@@ -15,34 +15,31 @@ import flowhome
 import store
 from tools import typed
 from msg import msg
-from tools.base import Tool, began, home, json_lines, lines_from, mtime, obj, opened, tokens_of, utc, without_keys
+from tools.base import began, home, obj, opened, tokens_of, without_keys
+from tools.claude_record import ClaudeRecord, results, step
 
 
 SESSIONS = home(".claude", "sessions")  # one file per running process: "unwatched" is true while nobody has the chat attached
 CLAUDE_JSON = home(".claude.json")
 LOGIN = home(".claude", ".credentials.json")  # the login a remote session writes; only whether it is there is asked, never read
 DAEMON = home(".claude", "daemon.lock")  # the process that runs every background chat: {"pid", …}
-HIS = ("typed", "queued", "suggestion_accepted")  # promptSource of a person's words (typed, queued while busy, a suggestion he took);
-                                                  # measured on every record on this computer, the board's own sends included
-COMMAND = re.compile(r"^<command-message>[^<]*</command-message>\s*<command-name>(/[^<\s]+)</command-name>"
-                     r"(?:\s*<command-args>([\s\S]*?)</command-args>)?\s*$")
 
 
 def trust(folder):
     """He added this folder to the board: that is his yes for Claude to work in it (approved 2026-12-11, task open-work).
     Claude keeps that yes in ~/.claude.json (projects.<folder>.hasTrustDialogAccepted); a background chat cannot be
-    started in a folder without it. It looks the folder up letter by letter, on Windows with / (C:/…). Written only when missing; Claude writes the same file without a lock, so a write of
-    Claude's in the same instant can still be lost: that is why the file as it was is kept (store.change, theirs; said in
-    flow/overview.md). Damaged: left alone, Claude itself says so."""
+    started in a folder without it. It looks the folder up letter by letter, on Windows with / (C:/…). Written only when missing, in Claude's own
+    queue (queue=True): Claude writes this file all the time, and written beside that queue the yes was gone again in 6 of
+    25 new folders (measured 2026-12-28 on a Mac; in the queue 0 of 350). Damaged, or never free: left alone, Claude itself says so."""
     def yes(data):
         entry = data.setdefault("projects", {}).setdefault(Path(folder).resolve().as_posix(), {})
         if entry.get("hasTrustDialogAccepted") is True:
             return None
         entry["hasTrustDialogAccepted"] = True
         return data
-    with contextlib.suppress(store.Broken):
+    with contextlib.suppress(store.Broken, TimeoutError):
         if CLAUDE_JSON.exists():
-            store.change(CLAUDE_JSON, yes, {}, theirs=flowhome.HOME, indent=2)
+            store.change(CLAUDE_JSON, yes, {}, theirs=flowhome.HOME, indent=2, queue=True)
 
 
 def run(args, timeout=30, cwd=None):
@@ -56,42 +53,19 @@ def run(args, timeout=30, cwd=None):
         return str(e)
 
 
-def results(content):
-    """What its tools gave back, in a row of its record or output that carries it (type user, blocks tool_result)."""
-    return [b.get("content") for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] if isinstance(content, list) else []
-
-
-def step(name, inp):
-    """One of its tool uses, as the line he reads."""
-    inp = inp or {}
-    if name == "Bash":
-        return msg("运行：{t}", t=(inp.get("description") or inp.get("command", ""))[:120])
-    if name in ("Edit", "Write", "MultiEdit"):
-        return msg("修改：{t}", t=Path(inp.get("file_path", "")).name)
-    if name == "Read":
-        return msg("阅读：{t}", t=Path(inp.get("file_path", "")).name)
-    if name == "Skill":
-        return msg("使用技能：{t}", t=str(inp.get("skill", "")))
-    if name in ("Agent", "Task"):
-        return msg("请帮手：{t}", t=str(inp.get("description", ""))[:80])
-    if name in ("Grep", "Glob"):
-        return msg("查找：{t}", t=str(inp.get("pattern", ""))[:80])
-    return {"text": str(name)}
-
-
-class Claude(Tool):
+class Claude(ClaudeRecord):
     line = 95  # with paid overage on in his account it charges past 100, and flow cannot see whether it is on
     READ_ONLY = ("--permission-mode", "plan")
     OPEN = ("--resume",)
     name, format, events = "claude", "anthropic", "claude_stream"
-    records = home(".claude", "projects")
     background = True
     joining = typed.CAN
+    rereads = "/reload-plugins"  # it holds every skill's text from its start, also of one not opened yet; typed while it works, it runs when that turn ends (measured 2026-12-29, 2.1.358)
     logins = ("CLAUDE_CODE_OAUTH_TOKEN",)
     once = {"CLAUDE_CODE_MAX_RETRIES": "2"}
 
     def __init__(self):
-        self._record = {}  # chat id -> its record file
+        super().__init__()
         self._typing = set()  # the chats this board has open itself for a moment (into): not "open in his terminal"
 
     # a turn's output (claude -p --output-format stream-json)
@@ -216,8 +190,11 @@ class Claude(Tool):
         if signed:
             self._one_login()
         trust(root)
-        out = run(cmd[1:], timeout=120, cwd=root)
-        m = re.search(r"claude attach (\w+)", out)
+        out, begun = run(cmd[1:], timeout=120, cwd=root), re.compile(r"claude attach (\w+)")
+        if "not trusted" in out and not begun.search(out):  # nothing began. Claude itself loses such a yes at times (anthropics/claude-code issue 97888): said once more, never a third time
+            trust(root)
+            out = run(cmd[1:], timeout=120, cwd=root)
+        m = begun.search(out)
         if not m:
             return None, {"text": out.strip()[-600:]} if out.strip() else msg("Claude 没有开起来。")
         short = m.group(1)
@@ -271,150 +248,6 @@ class Claude(Tool):
     def attach(self, row):
         return f"claude attach {row['short']}" if row["short"] and row["shared"] else ""
 
-    def record(self, sid):
-        """Looked up again whenever the known place is gone: Claude moves the record when the chat moves to another
-        folder (measured 2026-12-11: a chat that entered a worktree)."""
-        if sid and not (sid in self._record and self._record[sid].exists()):
-            found = list(self.records.glob(f"*/{sid}.jsonl"))
-            if found:
-                self._record[sid] = found[0]
-        return self._record.get(sid) if sid else None
-
-    def ran_with(self, sid):
-        """Each answer carries message.model and effort (a background chat keeps the ones it was started with): from
-        the last answer in its record."""
-        f = self.record(sid)
-        if not f:
-            return "", ""
-        try:
-            with open(f, "rb") as h:
-                end, tail = f.stat().st_size, b""
-                while end > 0:  # back from the end in parts, until an answer is found
-                    start = max(0, end - 400_000)
-                    h.seek(start)
-                    part = h.read(end - start) + tail
-                    lines = part.split(b"\n")
-                    tail, end = (lines.pop(0) if start else b""), start
-                    for line in reversed(lines):
-                        if b'"assistant"' not in line:
-                            continue
-                        try:
-                            d = json.loads(line)
-                        except ValueError:
-                            continue
-                        m = (d.get("message") or {}).get("model") if d.get("type") == "assistant" else ""
-                        if m and m != "<synthetic>":
-                            return m, str(d.get("effort") or "")
-        except OSError:
-            pass
-        return "", ""
-
-    def recorded(self, ev):
-        """Who said it comes from the record's own mark, never from how the text looks, and only what is marked as a
-        person's words counts (a list of what is his, not of what isn't): any other row (notifications, command output,
-        compaction summaries, "interrupted" marks, sdk calls, kinds added later) is not his. Two marks: promptSource
-        (his typed words), and Claude's command tags (a slash command, on the board or in his terminal: such rows carry
-        no promptSource, measured 2026-12-11)."""
-        if ev.get("isSidechain") or ev.get("isMeta"):
-            return []
-        kind, c = ev.get("type"), (ev.get("message") or {}).get("content")
-        if kind == "user" and results(c):
-            return opened(results(c))
-        if kind == "user":
-            text = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
-            cmd = COMMAND.match(text.strip())
-            if cmd:
-                return [{"his": cmd.group(2) or "", "command": cmd.group(1).replace("/flow:", "/", 1)}]
-            return [{"his": text}] if ev.get("promptSource") in HIS else []
-        said = ev.get("attachment") or {}  # what he said while it worked, where it read it (measured 2026-12-25, 2.1.358)
-        if kind == "attachment" and said.get("type") == "queued_command" and said.get("commandMode") == "prompt" and (said.get("origin") or {}).get("kind") == "human":
-            c = said.get("prompt")
-            return [{"his": c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")}]
-        if kind == "assistant":
-            return [{"say": x["text"]} if x.get("type") == "text" else {"do": step(x.get("name"), x.get("input"))}
-                    for x in c or [] if x.get("type") == "tool_use" or x.get("type") == "text" and x.get("text", "").strip()]
-        if kind == "system" and ev.get("subtype") == "turn_duration":
-            return [{"end": None}]
-        return []
-
-    # its chats
-
-    def chats(self, here):
-        """It names a folder's records after its path with every other character than A-Z, a-z, 0-9 made "-", so
-        ~/code/日常 and ~/code/灵感 share one: the record says where the chat ran."""
-        return sorted(map(str, self.lands(here).glob("*.jsonl")), key=mtime, reverse=True)
-
-    def summary(self, f):
-        """Also title (his /rename) and own (its own title). None for a checker's: its first permission mode is plan (a
-        chat that enters plan mode later is still his)."""
-        out = {"id": Path(f).stem, "program": self.name, "cwd": "", "started": None, "model": "", "said": []}
-        mode = ""
-        with open(f, encoding="utf-8", errors="replace") as h:
-            for i, line in enumerate(h):
-                if i > 200:
-                    break
-                try:
-                    d = json.loads(line)
-                except ValueError:  # the line being written now
-                    continue
-                out["cwd"] = out["cwd"] or d.get("cwd") or ""
-                if not out["model"]:
-                    mode = mode or d.get("permissionMode") or ""
-                    if mode == self.READ_ONLY[1]:
-                        return None
-                out["started"] = out["started"] or utc(d.get("timestamp"))
-                if d.get("type") == "assistant" and not out["model"]:
-                    m = (d.get("message") or {}).get("model") or ""
-                    out["model"] = "" if m == "<synthetic>" else m
-                if d.get("type") == "user" and not d.get("isMeta"):
-                    c = (d.get("message") or {}).get("content")
-                    out["said"].append((c if isinstance(c, str) else next((x.get("text") for x in c or [] if isinstance(x, dict) and x.get("type") == "text"), "")) or "")
-            h.seek(0, 2)  # its titles (written again as they change): the last ones in the record's end, else its start
-            size = h.tell()
-            for key, field in (("customTitle", "title"), ("aiTitle", "own")):
-                for at in (max(0, size - 300_000), 0):
-                    h.seek(at)
-                    found = re.findall(r'"%s":"((?:[^"\\]|\\.)*)"' % key, h.read(300_000))
-                    if found:
-                        out[field] = json.loads('"' + found[-1] + '"')
-                        break
-        return out if out["started"] else None
-
-    def length(self, f, seen):
-        """Its record says what each answer held (usage: input, cache read, cache written) and marks each compaction
-        (system compact_boundary, compactMetadata preTokens/postTokens). Only those lines and the last answer are
-        parsed: a record of hundreds of MB is read in seconds once, then only what was added."""
-        lines, pos, again = lines_from(f, seen.get("pos", 0))
-        out, last = self.length_start(seen, again), None
-        for line in lines:
-            if out["started"] is None and '"timestamp"' in line:
-                out["started"] = utc(obj(line).get("timestamp"))
-            if "compact_boundary" in line:
-                d = obj(line)
-                m = d.get("compactMetadata") or {}
-                if d.get("subtype") == "compact_boundary" and isinstance(m.get("preTokens"), int):
-                    out["compactions"].append([utc(d.get("timestamp")), m["preTokens"], m.get("postTokens")])
-                    out["full"], out["now"] = m["preTokens"], m.get("postTokens")
-            elif '"usage"' in line and '"assistant"' in line:
-                last = line
-        m = obj(last).get("message") if last else None
-        if isinstance(m, dict) and isinstance(m.get("usage"), dict):
-            u = m["usage"]
-            out["now"] = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-            out["model"] = m.get("model") or out["model"]
-        return {**out, "pos": pos}
-
-    rules = (".claude/CLAUDE.md", ".claude/skills", ".claude/agents", ".claude/commands")
-
-    def carried(self, root):
-        """A chat's record, the folder of its name beside it (long answers, its helpers), and Claude's memory of the project."""
-        out = [(at, at.name) for f, _ in self.mine(root) for at in (f, f.with_suffix("")) if at.exists()]
-        memory = self.lands(root) / "memory"
-        return out + ([(memory, "memory")] if memory.is_dir() else [])
-
-    def lands(self, root):
-        return self.records / re.sub(r"[^A-Za-z0-9]", "-", str(Path(root).resolve()))
-
     # quota and use
 
     def usage(self):
@@ -427,22 +260,6 @@ class Claude(Tool):
         if window == "five_hour":
             return msg("Claude 5 小时额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。", p=p, when=when)
         return msg("Claude 每周额度已用 {p}%。你的 Claude 账号要是开了超额付费，用过头就会花钱，所以没有开始。{when} 恢复。想现在接着用：在看板设置 → AI 账号里打开「Claude 用完订阅后接着用（会花钱）」，或在项目设置里换别家 AI。", p=p, when=when)
-
-    def spent(self, sid, since=0):
-        """The chat's record and its subagents/ folder, each answer once by message id; helpers' files not changed since
-        `since` are skipped (the same in both readings)."""
-        seen, total = set(), 0
-        for base in self.records.glob("*"):
-            for f in [base / f"{sid}.jsonl", *(x for x in (base / sid / "subagents").glob("*.jsonl") if mtime(x) >= since)]:
-                for d in json_lines(f):
-                    m = d.get("message")
-                    if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] not in seen and isinstance(m.get("usage"), dict):
-                        seen.add(m["id"])
-                        used = tokens_of(m["usage"])
-                        if used is None:  # words not known here (a new version's): it cannot be told, which is never "used nothing"
-                            raise NotImplementedError(self.name)
-                        total += used
-        return total
 
     def opened(self, pid, root, since):
         """The program keeps the chat it is in now in its own file (sessionId, measured 2.1.355): after /clear, the new one."""

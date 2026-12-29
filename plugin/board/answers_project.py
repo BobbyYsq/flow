@@ -14,6 +14,7 @@ import docversions
 import projectlist
 import taskwork
 import language
+import longrun
 import newproject
 import printer
 import remote
@@ -180,7 +181,16 @@ def pdf(h, pid, name, page):
     return h.send(200, made, "application/pdf") if made else h.send(200, refusal("没印成 PDF，再试一次。"))
 
 
+def long_run(h, pid, q):
+    """How the project goes in the long run: the six on top and every vital sign; at: the counting the page has already."""
+    if not project(pid):
+        return h.send(404, {"error": "no such project"})
+    at = q.get("at", ["0"])[0]
+    return h.send(200, longrun.shown(pid, float(at) if at.replace(".", "", 1).isdigit() else 0))
+
+
 LOOK = {"/api/home": home,
+        "/api/longrun": long_run,
         "/api/project": one_project,
         "/api/task": task,
         "/api/doc": doc,

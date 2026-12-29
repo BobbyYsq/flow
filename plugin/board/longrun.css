@@ -1,0 +1,9 @@
+/* 「长期」 (one of the files index.html links in this order: a later one wins) */
+.lr-keys{display:grid;grid-template-columns:1fr;gap:10px;margin:0 16px}@media (min-width:700px) and (max-width:999px){.lr-keys{grid-template-columns:1fr 1fr}}
+.lr-k{display:flex;flex-direction:column;gap:4px;width:100%;margin:0}.lr-one .lr-k,.spage .lr-k{width:calc(100% - 32px);margin:0 16px 10px}
+.lr-go{position:relative;padding-right:34px}.lr-go>.chev{position:absolute;right:14px;top:50%;transform:translateY(-50%)}.lr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.lr-n{font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.lr-v{font-size:26px;font-weight:700;letter-spacing:-.4px;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.lr-k .s{margin-top:0;overflow-wrap:anywhere}
+.lr-sp{flex:none}.lr-sp path,.lr-ch path{fill:none;stroke:var(--blue);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.lr-sp circle,.lr-ch .dot{fill:var(--blue)}
+.lr-ch{user-select:none;-webkit-user-select:none}.lr-ch svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair}.lr-ch .ax{stroke:var(--line);stroke-width:1}.lr-ch .cur{stroke:var(--sub);stroke-width:1}
+.lr-ch .dot{stroke:var(--card);stroke-width:2}.lr-ch [hidden]{display:none}.lr-ax{display:flex;justify-content:space-between;gap:8px}.lr-c{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:14px;font-weight:400}
+.lr-w{overflow-wrap:anywhere}

@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -49,6 +50,15 @@ if os.name == "nt":  # the board has a console, and nobody sees it: what it runs
 # a first chat in a new project: Claude opens no chat in the background in a folder he has not said yes to (no account needed to see it)
 import ais  # noqa: E402
 import tools  # noqa: E402
+# his yes for a new folder, written while Claude writes the same file: it must still be there afterwards
+lost = 0
+for _ in range(15):
+    folder = Path(tempfile.mkdtemp(dir=Path.home())).resolve()
+    subprocess.run([shutil.which("claude"), "--bg", "reply ok"], cwd=folder, capture_output=True, timeout=90, stdin=subprocess.DEVNULL)
+    tools.claude.trust(folder)
+    time.sleep(1)
+    lost += not json.loads((Path.home() / ".claude.json").read_text(encoding="utf-8")).get("projects", {}).get(folder.as_posix(), {}).get("hasTrustDialogAccepted")
+ok("fifteen new folders in a row: Claude keeps his yes for each", not lost, f"lost {lost}")
 claude, WORDS = tools.of(ais.entries()["claude"]), "第一行，三页都要改\n第二行 hello 😀\n" + "长" * 700
 for name in ("plain", "我的 项目"):
     folder = Path.home() / "code" / f"trust {name}"

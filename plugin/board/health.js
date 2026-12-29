@@ -25,9 +25,12 @@ export const modPill=m=>HM(m.id)?hpill(HM(m.id))+(m.state==="stale"||m.state==="
 export const isRed=id=>HM(id)?.label==="problem";
 const marked=h=>h.label==="warn"||h.label==="problem";
 export const clsBad=c=>HC(c.id)?marked(HC(c.id)):c.fits!=="yes";
-/* what the module map writes on a module: the label's word when something is known of it, else nothing */
-export const hmark=id=>{const h=HM(id);return h&&marked(h)?labelOf(h.label).w():""};
-export const WARN=LABELS.warn.w;
+/* how the module map paints a module: the colour and word it has on the health page; nothing while the project was not measured */
+export const hbox=id=>{const h=HM(id);if(!h)return null;const L=labelOf(h.label);return {col:L.col,w:L.w()}};
+/* which of the four a module or class is under; "" while the project was not measured */
+export const lineOf=h=>h?labelOf(h.label).line:"";
+/* the four colours with their words, in the order of the health page: also the legend of the map */
+export const COLOURS=()=>Object.entries(LINES).map(([l,[w]])=>({col:l,w:w()}));
 /* the colour of the line beside a class in the tree: only what is known of it */
 export const edge=h=>h&&marked(h)?labelOf(h.label).col:"";
 /* 「健康」 of a module or class, the same four lines whatever its colour: which principles it breaks, what is wrong, how it can end, what he
@@ -124,10 +127,11 @@ export function healthView(){const P=S.proj,H=P.health;
   let h=changedRuler(H)+`<button class="linkbtn hintro" data-act="hintro">${tr("这些原则是什么、为什么这样选？")}</button>`;
   if(!H?.now)return h+(H?.verdict?`<div class="card hverdict"><div class="hv-t ${stands(H.verdict)}">${say(H.verdict.say)}</div>${calm(H.verdict)}<div class="s">${say(H.verdict.record)}</div></div>`:"")+`<div class="empty">${H?.cannot?tr("体检没量成：{e}",{e:esc(H.cannot.join("；"))}):H?.measuring?tr("正在量，几秒后出来。"):tr("还没量出来。项目要有模块卡（flow/map），并且是 git 管着的。")}</div>`;
   const n=H.now,by=Object.fromEntries(P.modules.map(m=>[m.id,m])),C=Object.fromEntries((P.classes||[]).map(c=>[c.id,c]));
+  const faulty=P.modules.filter(m=>m.state==="broken");  /* a plain fault: named, never counted as health */
   const V=H.verdict||{},name=id=>id.startsWith("class:")?C[id.slice(6)]?.name||id.slice(6):by[id]?.name||id;
   const his=[...Object.entries(H.modules).map(([id,x])=>({id,x,c:by[id],k:"mod"})),...Object.entries(H.classes).map(([id,x])=>({id,x,c:C[id],k:"cls"}))].filter(f=>f.x.who==="owner");
   h+=`<div class="card hverdict"><div class="hv-t ${stands(V)}">${say(V.say)}</div>${calm(V)}${V.waits?`<div class="hv-n">${say(V.waits)}</div>`:""}${V.repair?`<div class="hv-do"><button class="hdo" data-task="${esc(V.repair.id)}">${esc(V.repair.title)} ›</button></div>`:""}
-    <div class="s">${[V.noted,V.record].filter(Boolean).map(say).join(" · ")}</div>${V.unread?.length?`<div class="s" style="overflow-wrap:anywhere">${tr("这些说明卡读不出来，没算进去，让 AI 修好：{f}",{f:esc(V.unread.join("、"))})}</div>`:""}
+    <div class="s">${[V.noted,V.record].filter(Boolean).map(say).join(" · ")}</div>${faulty.length?`<div class="s hbugs">${tr("另有 {n} 块有毛病：",{n:faulty.length})}${faulty.map(m=>`<button class="linkbtn" data-mod="${esc(m.id)}">${esc(m.name||m.id)}</button>`).join(tr("、"))}${tr("。这是普通的错，不算健康。")}</div>`:""}${V.unread?.length?`<div class="s" style="overflow-wrap:anywhere">${tr("这些说明卡读不出来，没算进去，让 AI 修好：{f}",{f:esc(V.unread.join("、"))})}</div>`:""}
     <div class="hv-l"><b>${tr("模块 {n} 个，类 {k} 个",{n:Object.values(n.modules).reduce((a,b)=>a+b,0),k:Object.values(n.classes).reduce((a,b)=>a+b,0)})}</b></div>${lines(n)}
     ${H.measuring?`<div class="s" style="margin-top:8px">${tr("正在量，几秒后自动更新。")}</div>`:""}</div>`+(S.hfilter?"":healthAsk());
   if(!S.hfilter&&his.length)h+=`<div class="sec">${tr("等你定")}</div><div class="group">`+his.map(f=>`<button class="row" data-${f.k}="${esc(f.id)}"><div class="main"><div class="t">${esc(f.c?.name||f.id)}</div><div class="hwhy">${esc(f.c?.waits||f.x.waits)}</div></div><span class="chev">›</span></button>`).join("")+`</div>`;

@@ -106,7 +106,7 @@ def _project(p, n, keys):
         titles[tool.name] = {i: t for i, t in tool.names().items() if i in ids}
         if tool.records is None and any(tools.of(e) is tool for e in _entries(p)):
             unread.append(tool.name)
-    for folder, mine in ((flowhome.CHATS, p["id"]), (flowhome.UPLOADS, p["id"]), (flowhome.REMOVED, root.name)):
+    for folder, mine in ((flowhome.CHATS, p["id"]), (flowhome.UPLOADS, p["id"]), (flowhome.VITALS, p["id"]), (flowhome.REMOVED, root.name)):
         if (folder / mine).is_dir():
             for name, path in under(folder / mine, f"f/{folder.name}/{n}", lambda rel, path, folder=folder: folder == flowhome.CHATS and bool(LIVE.search(path.name))):
                 if not keys and folder != flowhome.CHATS and path and movekeys.holds(path):

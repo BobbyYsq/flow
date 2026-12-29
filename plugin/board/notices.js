@@ -1,7 +1,8 @@
 /* The page's side of being told when the AI has finished or waits for him. What is told, and when, the board decides (scripts/notices.py).
    On his computer this page shows it, so it must be open somewhere, also behind other windows. On a phone no page need be open: the
    phone is signed up here, its maker wakes it, and sw.js shows it. */
-import {$, api, openPage, S, WIDE} from "./core.js";
+import {$, api, S, WIDE} from "./core.js";
+import {openPage} from "./opening.js";
 import {tr} from "./words.js";
 import {fold, toast} from "./bits.js";
 import {render} from "./data.js";

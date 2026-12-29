@@ -1,10 +1,11 @@
 /* the box he writes in: words, a skill, attachments, sending, stopping, and what waits in the queue */
-import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING} from "./core.js";
+import {$, api, compose, draft, esc, pending, S, sameWords, UPLOADING, WIDE} from "./core.js";
 import {tr} from "./words.js";
-import {ask, toast} from "./bits.js";
+import {allSkills, ask, skillName, toast} from "./bits.js";
 import {closeSheet, sheet} from "./sheet.js";
 import {loadChat, refresh, render} from "./data.js";
 import {sayTo, sayWhy} from "./say.js";
+import {setTab} from "./nav.js";
 import {viewFile} from "./viewer.js";
 import {fileKind, KINDS, shownName, tiles, UP} from "./kinds.js";
 
@@ -35,12 +36,11 @@ export function grow(t){t.style.height="auto";t.style.height=Math.min(t.scrollHe
 function giveBack(p,why){pending.set(null);const d=draft.get(),w=p.words??p.text;draft.set(d&&w?w+"\n"+d:w||d);
   const c=compose.get();if(!c.chip&&p.chip)c.chip=p.chip;c.att=(p.att||[]).concat(c.att);compose.set(c);
   const t=$("#say");if(t){t.value=draft.get();grow(t)}refreshCompose();render();if(why)toast(why)}
-/* another page puts a line in the box for him to go on writing (a task's 「去对话里说这件事」): in front of what he had begun, never over it */
-export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.trim();t.value=d?text+"\n"+t.value:text;draft.set(t.value);grow(t);t.focus()}
+/* another page puts a line in the box for him to go on writing (a task's 「去对话里说这件事」): in front of what he had begun, never over it.
+   On a phone the box is not entered for him: an iPhone opens no keyboard for a program, and the page would make room for one that never comes */
+export function fillBox(text){const t=$("#say");if(!t)return;const d=t.value.trim();t.value=d?text+"\n"+t.value:text;draft.set(t.value);grow(t);if(WIDE.matches)t.focus()}
 /* slash commands, as in a terminal or Slack: typing "/" lists flow's skills; picking one only fills "/plan " in, he goes on writing and sends himself */
 /* the skills, their short names and lines for him, and their groups come from the board (skills.json) */
-const allSkills=()=>(S.proj?.skills||[]).flatMap(g=>g.skills);
-const skillName=n=>{const k=allSkills().find(x=>x.id===n);return k?tr(k.name):n};
 const skillDesc=n=>{const k=allSkills().find(x=>x.id===n);return k&&k.desc?tr(k.desc):""};
 /* a skill he picked shows as a tag above his words; what is sent is still "/plan <his words>" */
 export function pickSkill(n){slashAll(false);const c=compose.get();c.chip=n;compose.set(c);const t=$("#say");if(t&&/^\/[a-z-]*$/.test(t.value)){t.value="";draft.set("");grow(t)}$("#slash")&&($("#slash").hidden=true);refreshCompose();t?.focus()}
@@ -59,13 +59,15 @@ export function slashMenu(){const t=$("#say"),box=$("#slash");if(!t||!box)return
 export function placeSlash(){const box=$("#slash"),c=$(".composer .box"),app=$("#app"),top=$(".chat");if(!box||box.hidden||!c||!app)return;
   const A=app.getBoundingClientRect(),C=c.getBoundingClientRect(),T=top?top.getBoundingClientRect().top:A.top;
   box.style.left=(C.left-A.left)+"px";box.style.width=C.width+"px";box.style.bottom=(A.bottom-C.top+6)+"px";box.style.maxHeight=Math.max(120,Math.min(420,C.top-T-12))+"px"}
-/* 「＋」: what can go with his words, a photo or file or one of flow's skills (a chat project has no skills: there 「＋」 is openPlus itself) */
-export const openPut=from=>sheet(tr("添加"),`<div class="group">${[["plus",tr("照片或文件"),tr("和你的话一起发给它")],["slash",tr("技能"),tr("挑一套做法，例如查进度；打「/」也会列出来")]].map(([a,t,s])=>`<button class="row" data-act="${a}"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><span class="chev">›</span></button>`).join("")}</div>`,null,{small:from});
+/* 「＋」: what can go with his words, a photo or file or one of flow's skills (a chat project has no skills: there 「＋」 is openPlus itself). Photos last, right above 「＋」: the phone's own menu opens where his finger was */
+export const openPut=from=>sheet(tr("添加"),`<div class="group">${[["slash",tr("技能"),tr("挑一套做法，例如查进度；打「/」也会列出来")],["plus",tr("照片或文件"),tr("和你的话一起发给它")]].map(([a,t,s])=>`<button class="row" data-act="${a}"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><span class="chev">›</span></button>`).join("")}</div>`,null,{small:from});
 /* the phone's own picker at once (photo library, camera, files), as the ChatGPT and Claude web pages do: straight from his tap, or an
-   iPhone does not open it. It is told which kinds the developer
-   AI can see (accepts), so the phone greys out the rest and turns library photos into a kind it can see */
-export function openPlus(){const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=accepts();
-  i.onchange=()=>addFiles([...i.files]);i.click();closeSheet()}
+   iPhone does not open it. got(files): what he picked. One control for every place, always in the page: one that nothing holds on to is
+   cleared by an iPhone while he is still picking, and what he picked is lost without a word (tests/iphone_walk.py) */
+const PICK=document.createElement("input");PICK.type="file";PICK.multiple=true;PICK.hidden=true;PICK.id="pick";document.body.append(PICK);
+export function pickFiles(accept,got){PICK.accept=accept;PICK.value="";PICK.onchange=()=>got([...PICK.files]);PICK.click()}
+/* with his words: told which kinds the developer AI can see (accepts), so the phone greys out the rest and turns library photos into a kind it can see */
+export function openPlus(){pickFiles(accepts(),addFiles);closeSheet()}
 export function attsHTML(){const c=compose.get();const l=c.att.concat(UPLOADING);return l.length?tiles(l,true):""}
 /* what the developer AI can see (its entry's reads, from the board): the only list that decides */
 const reads=()=>(S.proj&&S.proj.reads)||["text"];
@@ -140,12 +142,14 @@ const listed=ts=>ts.map((x,i)=>`\n${i+1}. ${x.title}`).join("");
 export function goPlan(ids){const ts=ids.split(",").map(i=>S.proj.tasks.find(x=>x.id===i)).filter(Boolean);if(!ts.length)return;const [t]=ts;
   return sayFor(goText(ts),t.wishes?null:t.state==="awaiting-acceptance"?ts.length>1?[tr("{n} 件都收下？没试过的也会一起收，以后还能退回：",{n:ts.length})+listed(ts),tr("全部收下")]:[tr("收下「{t}」？AI 会把它合进主线，记一个版本；以后还能退回。",{t:t.title}),tr("收下")]:
     ts.length>1?[tr("{n} 份都开工？照这个先后，一件做完再做下一件：",{n:ts.length})+listed(ts),tr("全部开工")]:[tr("照现在这份方案开工？「{t}」",{t:t.title}),tr("开工")])}
+/* to where he talks, whatever page or sheet he is on: on a phone the chat is a page of its own, else it stands beside */
+export const toChat=()=>WIDE.matches?closeSheet():setTab("chat");
 /* a button's words, sent for him: after his yes (q: the question, its button) when there is one to ask */
 export async function sayFor(text,q){if(q&&!await ask(...q))return;
   if(pending.get())return toast(tr("上一句还在发送，等它出现在对话里再发。"));
-  await closeSheet();if(!onItsWay(text))return deliver({text,words:"",att:[],t:Date.now()/1000})}
+  await toChat();if(!onItsWay(text))return deliver({text,words:"",att:[],t:Date.now()/1000})}
 /* 「有地方不对」: which task it is stands in the box, what is wrong he writes himself */
-export async function wrong(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;await closeSheet();fillBox(tr("「{t}」有地方不对：",{t:t.title}));toast(tr("写哪里不对，再发出去。它会先写好怎么改，你看过再开工。"))}
+export async function wrong(id){const t=S.proj.tasks.find(x=>x.id===id);if(!t)return;await toChat();fillBox(tr("「{t}」有地方不对：",{t:t.title}));toast(tr("写哪里不对，再发出去。它会先写好怎么改，你看过再开工。"))}
 export async function unqueue(i){const q=S.queue.find(x=>x.id===i);  /* back into the box, to change or send again */
   try{const r=await api("/api/queue",{p:S.pid,drop:i});if(r.result==="gone")toast(tr("已经交给它了，撤不回来"));else if(q)giveBack({text:q.text,att:(q.files||[]).map(f=>({f}))},"");await loadChat()}catch(e){toast(e.message)}}
 /* 「停下，先听这句」: stop this round; what is queued goes to it as soon as it has stopped */

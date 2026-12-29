@@ -56,7 +56,11 @@ export const FEATURES=[
   {id:"move",level:"more",here:true,name:()=>tr("搬到新电脑"),what:()=>tr("项目、聊天记录和设置直接传到新电脑，不用 U 盘，搬完接着做。"),when:()=>tr("换电脑的时候"),where:()=>tr("看板设置 → 换电脑")},
   {id:"languages",on:["docs"],level:"more",name:()=>tr("翻译文档"),what:()=>tr("项目里的文档可以翻成别的语言，看的时候随时切换。"),when:()=>tr("要给说别的语言的人看的时候"),where:()=>tr("文档 → 打开一份 → 翻成别的语言")}];
 const at=id=>FEATURES.find(f=>f.id===id);
-export const nameOf=id=>at(id)?.name()||"";
+/* the whole round, in three parts (lessons.js, by the same ids) */
+const PARTS={practice:()=>tr("第 1 段：说想法，改方案"),practicefix:()=>tr("第 2 段：不对，退回去改"),practicemore:()=>tr("第 3 段：收下以后，再加新的")};
+/* the part he has not gone through yet, "" when he knows them all */
+export const partLeft=()=>Object.keys(PARTS).find(id=>!learnt(id))||"";
+export const nameOf=id=>at(id)?.name()||PARTS[id]?.()||"";
 /* at most one tip, none while a task waits for something from him. Those about this moment do not wait; the others come one for each task he accepts, or one a day: who had flow long before
    it had tips is not shown five in a row */
 function next(){const l=L();if(!l.tips||(S.proj?.tasks||[]).some(t=>t.state==="stuck"))return null;const last=Object.entries(l.tips).filter(([id])=>!at(id)?.now).map(([,t])=>t).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
@@ -80,9 +84,13 @@ export function route(){const l=L();if(!S.proj||chat()||practising()||l.course==
 /* ---------- 「学着用 flow」, behind the 「？」 of every page: the practice, the lessons of the page he is on, then all others ---------- */
 const LEVELS=[["often",()=>tr("常用")],["more",()=>tr("进阶：想学时再看")]];
 export const helpBtn=()=>`<button class="navbtn help" data-act="features" aria-label="${tr("学着用 flow")}"><span>?</span></button>`;
+/* how to read a page that shows no words of explanation itself: the map, the class tree */
+const ABOUT={mods:()=>tr("项目由哪些模块组成。灰色大框是一组，框里每个方块是一个模块，颜色和「健康」页是同一套；角上的小标签写别的事：任务做到哪、有没有毛病；箭头从用的一方指向被用的一方。点一个模块，看它负责什么、用别的模块做什么。两指拖动、放大，看每个模块由哪些类组成。"),classes:()=>tr("项目里最基本的几种「东西」（母类），以及从它们派生出来的东西：点 ▸ 展开它的子类，左边的竖线连着同一个母类。派生的东西保留母类的全部规矩，只能再加，不能删。「抽象」的类只是一份定义，自己不装东西，下面至少派生一个具体的；「具体」的类下面是项目里真有的东西。蓝色的 ↔ 是另一种关系：不是「是一种」，而是「由谁来当」「用到谁」。右边的标签和「健康」页一样：要先修、不急着修、改过还没复查、从没查过、没发现问题；点开看差在哪（改要你批）。")};
+const about=()=>{const a=S.proj&&(S.tab==="overview"?"mods":S.tab==="structure"&&S.sview);return ABOUT[a]?`<div class="sec">${a==="mods"?tr("架构图"):tr("类图")}</div><div class="explain">${ABOUT[a]()} ${tr("图下面的标签写着每种有几个，点一下只亮这些，再点一下恢复。")}</div>`:""};
 export function openFeatures(){const list=(t,F)=>F.length?`<div class="sec">${t}</div><div class="group">${F.map(row).join("")}</div>`:"",tab=S.pid?S.tab:"",near=FEATURES.filter(f=>tab?f.on?.includes(tab):f.here&&f.level==="often"),rest=v=>FEATURES.filter(f=>f.level===v&&!near.includes(f));
-  return sheet(tr("学着用 flow"),`<div class="group"><div class="row feat"><div class="main"><div class="t">${tr("3 分钟练习")}</div><div class="s wrap">${tr("在一个练习项目里，从说想法到收下亲手走一遍。不用 AI，不花额度，也不会动你的项目。")}</div></div>${side("practice")}</div></div>`+
-    list(tr("这一页能学的"),near)+LEVELS.map(([v,t])=>list(t(),rest(v))).join("")+
+  return sheet(tr("学着用 flow"),`<div class="group"><div class="row feat"><div class="main"><div class="t">${tr("完整走一遍")}</div><div class="s wrap">${tr("在一个练习项目里，亲手走一遍：边看方案边提、不对就退回去改、收下以后再加新的。分三段，每段一两分钟，可以分开走。不用 AI，不花额度，也不会动你的项目。")}</div>${Object.entries(PARTS).map(([id,n])=>`<div class="s wrap">${learnt(id)?"✓ ":""}${n()}</div>`).join("")}</div>${side(partLeft()||"practice",false,Object.keys(PARTS).filter(learnt).length)}</div></div>`+
+    about()+list(tr("这一页能学的"),near)+LEVELS.map(([v,t])=>list(t(),rest(v))).join("")+
     fold(tr("做一件事的五步"),`<div class="group">${GATES.map((g,i)=>`<div class="row"><div class="main"><div class="t">${i+1}. ${g.name()}</div><div class="s wrap">${g.say()}</div></div></div>`).join("")}</div><button class="btn plain" data-act="courseon">${tr("再教我一遍")}</button><div class="explain">${tr("点了以后，在一个项目的对话里，输入框上方会一步一步带着你走，直到你又收下一件。")}</div>`))}
-const side=(id,set)=>`<div class="featb">${set?pill("x",{x:[tr("设好了"),"p-green"]}):learnt(id)?pill("x",{x:[tr("学会了"),"p-green"]}):pill("x",{x:[tr("没学过"),"p-gray"]})}<button class="go" data-lesson="${id}">${tr("带我走一遍")}</button></div>`;
+/* n: how many parts of the practice he knows */
+const side=(id,set,n=0)=>`<div class="featb">${n&&partLeft()?pill("x",{x:[tr("学会了 {n} 段",{n}),"p-gray"]}):set?pill("x",{x:[tr("设好了"),"p-green"]}):learnt(id)?pill("x",{x:[tr("学会了"),"p-green"]}):pill("x",{x:[tr("没学过"),"p-gray"]})}<button class="go" data-lesson="${id}">${n&&partLeft()?tr("接着走"):tr("带我走一遍")}</button></div>`;
 const row=f=>`<div class="row feat"><div class="main"><div class="t">${f.name()}</div><div class="s wrap">${f.what()}</div><div class="s wrap">${tr("什么时候用：{w}",{w:f.when()})}</div><div class="s wrap">${tr("在哪：{w}",{w:f.where()})}</div></div>${side(f.id,f.set?.())}</div>`;

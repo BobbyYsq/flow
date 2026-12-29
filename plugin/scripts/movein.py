@@ -282,7 +282,7 @@ def _put(aside, manifest, missed, done):
                         with contextlib.suppress(OSError):
                             os.unlink(_long(x))
                     unread.append(tool.name)
-        for folder, name in ((flowhome.CHATS, pid), (flowhome.UPLOADS, pid), (flowhome.REMOVED, at.name)):
+        for folder, name in ((flowhome.CHATS, pid), (flowhome.UPLOADS, pid), (flowhome.VITALS, pid), (flowhome.REMOVED, at.name)):
             came = aside / "f" / folder.name / str(n)
             if came.is_dir():
                 _lay_in(came, folder / name, done, change=(lambda line: _renamed(_repath(line, here, other), ids)) if folder == flowhome.CHATS else None)

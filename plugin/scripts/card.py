@@ -106,23 +106,29 @@ def step_line(root, chat, event=None):
         p = projectlist.project_at(root)
         sess = sessions.session(p["id"]) if p else {}
         chat = ais.chat_of(chat, sess) or chat
-        has = steps.opened(chat, steps.given(event or {}))
+        got = steps.given(event or {})
+        has = steps.opened(chat, got)
         s = steps.now(root, chat, sess)
+        if p and s and event is not None:
+            steps.note(p["id"], s, got, has)
         asked, stuck = steps.waiting(root, chat, sess), "" if s else steps.waiting(root, chat, sess, "stuck")
     except store.Broken as e:
         return word("现在哪一步：读不出来（{file} 坏了）", file=e.path)
     page = "" if set(steps.RULES) <= set(has) else word("flow 更新了，规则变了：先把 {path} 重新整页读一遍，照新的做，再接着手上的事" if steps.outdated(chat) else "规则页还没读全：先整页读 {path}" if event is not None else "规则页在这个对话里还没整页读过（压缩后也算没读过），就先读 {path}", path=flowtexts.plugin() / "RULES.md") + "\n"
-    return page + "\n".join(x for x in ("" if stuck else _step(s, has), stuck and word("{task} 的文件头还写着 stuck（负责人看到「等你处理」）。负责人已经答复，或者你正在为它做事：先把文件头改成 state: in-progress、needs-him: -，再动手。还没答复、你只是在回答：别动它", task=stuck), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人又提要求或说哪里不对：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
+    return page + "\n".join(x for x in ("" if stuck else _step(s, has), stuck and word("{task} 的文件头还写着 stuck（负责人看到「等你处理」）。负责人已经答复，或者你正在为它做事：先把文件头改成 state: in-progress、needs-him: -，再动手。还没答复、你只是在回答：别动它", task=stuck), asked and word("{task} 的方案还在等负责人批：别动手做它。只有点「开工」、或整句话只有「开工」才算同意；「好」「可以」「做」都不算。负责人要改这份方案（加要求、说哪里不对）：只记进「他要的」，wishes 加一，先不重写，等负责人说「说完了」。负责人提的是另一件事：不记进这份方案，照规则表走（一处的小改 quick，做好的东西坏了 fix，其余打开 plan，马上单独写它的完整方案）。开工了，就先打开技能 do，把它的文件头改成 in-progress（前面有任务在做就是 queued），再动手", task=asked)) if x)
 
 
 def _step(s, has):
     if not s:
         return "" if {"plan", "quick"} & set(has) else word("这个对话没有正在做的任务：要改项目里的东西，先打开技能 plan 写方案（只有一处的小改用 quick）")
+    # what the board shows, told each time: a header left as it was told the AI the wrong step too, so nobody saw it (2026-12-28)
+    each = lambda ns: "、".join(map(str, ns)) or word("无")
+    shown = word("。看板上写着：做完的步骤：{done}；在等结果的：{waits}。和实际不一样，就先改文件头的 step:", done=each(s["finished"]), waits=each(s["waits"]))
     if not s["skill"]:  # a task written before steps named their skill
-        return word("现在：{task} 第 {n} 步「{name}」，没写归哪个技能：照规则表挑，先打开它", task=s["task"], n=s["n"], name=s["name"])
+        return word("现在：{task} 第 {n} 步「{name}」，没写归哪个技能：照规则表挑，先打开它", task=s["task"], n=s["n"], name=s["name"]) + shown
     if s["skill"] in has:
-        return word("现在：{task} 第 {n} 步，照技能 {skill} 做", task=s["task"], n=s["n"], skill=s["skill"])
-    return word("现在：{task} 第 {n} 步「{name}」，归技能 {skill}：先打开它，再动手", task=s["task"], n=s["n"], name=s["name"], skill=s["skill"])
+        return word("现在：{task} 第 {n} 步，照技能 {skill} 做", task=s["task"], n=s["n"], skill=s["skill"]) + shown
+    return word("现在：{task} 第 {n} 步「{name}」，归技能 {skill}：先打开它，再动手", task=s["task"], n=s["n"], name=s["name"], skill=s["skill"]) + shown
 
 
 def length_line(root, chat):
@@ -171,13 +177,14 @@ def status_card(root, chat="", event=None):
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))
     for t in open_tasks:  # in the order they are worked on: the one being built, then those queued in his order
-        bar = f" {t['done']}/{t['total']}" if t["total"] else ""
+        bar = " " + word("做完 {a} / {b} 步", a=t["done"], b=t["total"]) if t["total"] else ""
         turn = word("（排第 {n}）", n=t["turn"]) if t["state"] == "queued" else ""
         checked = word(" | 已查 {n} 次（还能不能查：规则表里技能 check 那一行）", n=t["checks"]) if t["checks"] else ""
+        looked = word(" | 画面走过 {n} 次", n=t["looks"]) if t["looks"] else ""
         noted = word(" | 记下了 {n} 条，还没写进方案（负责人说「说完了」再一起写）", n=t["wishes"]) if t["wishes"] else ""
         needs = word(" | 要负责人做：{x}", x=t["needs"]) if t["needs"] not in ("", "-") else ""
         hold = word(" | 负责人暂停了它：负责人明说接着做之前，这件任务什么都不改（规则表：负责人说停）") if t["state"] == "paused" else ""
-        lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{noted}{needs}{hold}")
+        lines.append(f"- {t['id']}: {t['state']}{turn}{bar} | {t['line']}{checked}{looked}{noted}{needs}{hold}")
         if t["problem"]:  # every turn: a long conversation stays on the problem the task exists to solve
             p = t["problem"]
             lines.append("  " + word("要解决的问题：{p}", p=p[:80] + ("…" if len(p) > 80 else "")))

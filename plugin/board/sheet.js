@@ -1,4 +1,5 @@
-import {$, esc, openPage, S, WIDE} from "./core.js";
+import {$, esc, S, WIDE} from "./core.js";
+import {openPage} from "./opening.js";
 import {tr} from "./words.js";
 import {toast} from "./bits.js";
 
@@ -150,7 +151,8 @@ export const EDGE=20;  /* px from the left edge where a finger means going back 
       else if(a.id==="app"&&history.state?.n>0){/* the page before is drawn under the finger's page as the address goes back (page.route), then the page is put back in place */
         const home=()=>{clearTimeout(t);removeEventListener("hashchange",home);a.style.transition="none";a.style.transform="";requestAnimationFrame(()=>a.style.transition="")};
         const t=setTimeout(home,600);addEventListener("hashchange",home);history.back()}
-      else{a.style.transition="transform .3s var(--ease)";a.style.transform="translateX(100%)";setTimeout(()=>a.classList.contains("gfull")?history.back():openPage(null),250)}}
+      else if(a.id==="app")openPage(null);
+      else{a.style.transition="transform .3s var(--ease)";a.style.transform="translateX(100%)";setTimeout(()=>history.back(),250)}}
     else{a.style.transition="transform .3s var(--ease)";a.style.transform="";if(b){b.style.transition="";b.style.transform=""}}};
   document.addEventListener("touchend",end);document.addEventListener("touchcancel",end)})();
 function dropFull(){const d=$(".gfull");S.full=null;if(FULL.done){FULL.done();FULL.done=null}if(!d)return;d.classList.remove("show");setTimeout(()=>d.remove(),250)}

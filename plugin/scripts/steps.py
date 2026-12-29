@@ -18,25 +18,26 @@ import store
 from tools.base import skills_in, texts
 
 SEEN = flowhome.HOME / "steps.json"  # {chat id: {a skill whose text is in the chat, or one of RULES: which text it was (_text)}}, the newest KEEP chats; lost, they are only opened once more
-KEEP = 50
+USED = flowhome.HOME / "skills-used.json"  # {project id: {task id: {step number: [the skills opened at it, the last opened last]}}}, each project's newest KEEP_TASKS; for him to see, no reminder reads it
+KEEP, KEEP_TASKS = 50, 30
 COMMAND = re.compile(r"\s*[/$]flow[:-]([\w-]+)")
 
 RULES = ("rules page: top", "rules page: principles")  # its two ends, which may come in two readings; both: the page is in the chat
 
 
 def now(root, chat, session):
-    """{"task", "n", "name", "skill"} of the step this chat is on (skill "": the step names none); None when the task
+    """{"task", "n", "name", "skill", "finished", "waits"} of the step this chat is on (skill "": the step names none; finished, waits: flowfiles.step); None when the task
     being built is not this chat's. session: the project's conversation (sessions.session), which knows the id of board:<ai>."""
     t = next((t for t in flowfiles.tasks(root) if t["building"]), None)
-    if not t or not chat or ais.chat_of(t["chat"], session) != chat or t["done"] >= len(t["steps"]):
+    if not t or not chat or ais.chat_of(t["chat"], session) != chat or t["now"] > len(t["steps"]):
         return None
-    m = re.match(r"(?:\[([\w-]+)\]\s*)?(.*)", t["steps"][t["done"]])
-    return {"task": t["id"], "n": t["done"] + 1, "name": m.group(2), "skill": m.group(1) or ""}
+    m = re.match(r"(?:\[([\w-]+)\]\s*)?(.*)", t["steps"][t["now"] - 1])
+    return {"task": t["id"], "n": t["now"], "name": m.group(2), "skill": m.group(1) or "", "finished": t["finished"], "waits": t["waits"]}
 
 
 def waiting(root, chat, session, state="awaiting-approval"):
-    """The task of this chat that waits for him in this state: a plan for his yes, or (stuck) one he must do something for: its id, or ""."""
-    return next((t["id"] for t in flowfiles.tasks(root) if t["state"] == state and chat and ais.chat_of(t["chat"], session) == chat), "")
+    """The tasks of this chat that wait for him in this state: plans for his yes, or (stuck) what he must do something for: their ids, or ""."""
+    return "、".join(t["id"] for t in flowfiles.tasks(root) if t["state"] == state and chat and ais.chat_of(t["chat"], session) == chat)
 
 
 def given(event):
@@ -89,6 +90,32 @@ def opened(chat, new=()):
         mine = {**mine, **now_}
         store.change(SEEN, lambda d: dict([*((k, v) for k, v in d.items() if k != chat), (chat, {**_kept(d, chat), **now_})][-KEEP:]), {}, lost_ok=True)
     return sorted(n for n, t in mine.items() if t == _text(n))
+
+
+def note(pid, step, new, has):
+    """Which skills were opened while this step (now) was being done: those given just now, and the step's own when its text is
+    still in the chat from the step before (it is not opened again then). A step with none is kept too: it shows none was opened."""
+    new = [n for n in dict.fromkeys(new) if n not in RULES]
+    task, n = step["task"], str(step["n"])
+
+    def after(d):
+        was = d.get(pid, {}).get(task, {}).get(n)
+        out = [x for x in was or [] if x not in new]
+        own = [step["skill"]] if step["skill"] in has and step["skill"] not in out + new else []
+        return was, out + own + new
+
+    def put(d):  # worked out again from what is there now: an AI may open two at the same moment
+        mine = d.get(pid) or {}
+        d[pid] = dict([*((k, v) for k, v in mine.items() if k != task), (task, {**mine.get(task, {}), n: after(d)[1]})][-KEEP_TASKS:])
+        return d
+    was, now_ = after(store.load(USED, {}, lost_ok=True))
+    if was != now_:
+        store.change(USED, put, {}, lost_ok=True)
+
+
+def used(pid):
+    """{task id: {step number, as text: the skills opened at it}} of a project; a step flow did not see being done is not there."""
+    return store.load(USED, {}, lost_ok=True).get(pid) or {}
 
 
 def forget(chat):

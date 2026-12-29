@@ -5,7 +5,7 @@ description: How to find out whether something really works, and first whether i
 
 # Test
 
-Most work needs no test of its own: a small thing is walked through once, how it looks and feels is the owner's to say, and whether a skill or a flow helps shows in real use (note what it got right and wrong the next few times). A wrong test does more harm than none: right work is changed to please it. This way of testing is not proven to work better; it is what went wrong before, written down.
+Most work needs no test of its own: a small thing is walked through once, how it looks and feels is the owner's to say, and whether a flow helps shows in real use (note what it got right and wrong the next few times). A skill is proven before it is kept: skill `make-skill`. A wrong test does more harm than none: right work is changed to please it. This way of testing is not proven to work better; it is what went wrong before, written down.
 
 ## When it is worth it
 The result decides something that cannot simply be tried and taken back, or the owner wants to show others that it works. Then it is a plan first (skill `plan`): what it costs and what each result leads to. Otherwise: do not test, say so.

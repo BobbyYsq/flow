@@ -8,6 +8,7 @@ from pathlib import Path
 
 from flowhome import chat_dir  # noqa: E402  (server.py put plugin/scripts on the path)
 from sessions import background_chat  # noqa: E402  (server.py put plugin/scripts on the path)
+from tools.base import ATTACHED  # noqa: E402
 from msg import msg
 
 LOCK = threading.Lock()  # appending to a chat log
@@ -79,7 +80,6 @@ HANDOVERS = ("（这个项目交接给了你：", "（他把这个项目换给�
 
 
 BOARD_MARK = "(sent by the board)"  # not shown to him
-ATTACHED = "[attached file] "  # not shown to him: one line per file he attached, after his words (module conversation)
 
 
 def split_files(text):
@@ -133,6 +133,15 @@ def read_lines(path, pos):
         except ValueError:
             pass
     return out, pos + len(whole)
+
+
+def last_part(entries, n, since):
+    """The end of a chat read from its start: its last n lines, more when something the page still needs is older (since: a time).
+    Never cut inside a run of steps, which the page shows as one. (the lines, how many came before them)."""
+    cut = max(0, len(entries) - max(1, n))
+    while cut and (entries[cut - 1].get("t", 0) >= since or entries[cut - 1]["who"] == entries[cut]["who"] == "tool"):
+        cut -= 1
+    return entries[cut:], cut
 
 
 def chat_entries(pid, cursor, conv):

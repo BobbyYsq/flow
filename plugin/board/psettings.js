@@ -1,5 +1,6 @@
 /* one project's settings, adding a project and taking one off the board */
-import {$, api, esc, openPage, S} from "./core.js";
+import {$, api, esc, S} from "./core.js";
+import {openPage} from "./opening.js";
 import {said, tr} from "./words.js";
 import {ask, toast} from "./bits.js";
 import {loadHome, loadProject, render} from "./data.js";
