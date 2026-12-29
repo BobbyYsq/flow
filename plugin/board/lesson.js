@@ -10,10 +10,10 @@ import {tr} from "./words.js";
 import {ask, toast} from "./bits.js";
 import {closeSheet, curve, SH, still} from "./sheet.js";
 import {setTab, workNow} from "./nav.js";
-import {answer, begun, nameOf} from "./guide.js";
+import {answer, begun, nameOf, tellOf} from "./guide.js";
 import {LESSONS} from "./lessons.js";
 
-const GIVEN=["paste","dragover","drop"],KEY="flow3-lesson",FROM="flow3-lesson-from",IDLE=8000,LOST=10000,GLIDE=460,PAD=6,GAP=12,TICK=1100,NOTE=2200;
+const GIVEN=["paste","dragover","drop"],KEY="flow3-lesson",FROM="flow3-lesson-from",IDLE=8000,LOST=10000,READ=6000,GLIDE=460,PAD=6,GAP=12,TICK=1100,NOTE=2200;
 let L=null,P="",I=0;               /* the lesson, its phase, the thing taught */
 let root,veil,ring,tip,cover;      /* what is drawn */
 let loop=0,last=null,calm=0,lit=null,said="",missing=0,setUp=-1,tapped=0,own=0,moving=0,scrolled="",rolls=0,sent=null,ended=0,hint=0,asking=false,room=[0,0];
@@ -31,8 +31,11 @@ const find=sel=>{const u=upper();return [...document.querySelectorAll(sel)].find
 /* the furthest button of the way that he can see; under a page that is not on the way: how that page is closed */
 const step=()=>{for(let i=L.route.length-1;i>=0;i--){const el=find(L.route[i][0]);if(el)return {el,key:"w"+i,say:L.route[i][1]()}}};
 const way=()=>step()||shut();
+/* a page that only says it is being read is not the wrong one: what he looks for may come. Not for ever: it may stay as empty as it is */
+let fresh=null,since=0;const reading=el=>{if(fresh!==el){fresh=el;since=now()}return !!el.querySelector(".empty")&&!el.querySelector(".group,.card,.explain")&&now()-since<READ};
 /* a small window is no page: a tap anywhere beside it closes it, so it is closed for him */
 function shut(){if(upper()&&SH.root?.classList.contains("small")&&!document.querySelector(".alert-bg.show")){if(now()-own>1000){own=now();closeSheet()}return null}
+  if(upper()&&reading(upper()))return null;
   const el=upper()&&find("[data-a='0'],[data-close]");return el?{el,key:"shut",say:tr("先把这一页关掉")}:null}
 /* {el, key, say, look: he reads and taps 「下一步」 (open: and may use what is lit); wait: he only watches until it is over (ended: it is, said for a moment); free: nothing lit, the page is his (with look: nothing but 「下一步」)} */
 function want(){
@@ -93,7 +96,7 @@ function place(b,ms){const v=view(),w=tip.offsetWidth,h=tip._h;let x,y;
   glide(tip,"translate",`${Math.round(x)}px ${Math.round(y)}px`,ms);spare(x,y)}
 function write(w){const id=w.key+w.say;if(said===id)return;const first=!said;said=id;const h0=tip.offsetHeight,done=P==="done",line=w.key==="self",out=`<button class="lx" data-lx aria-label="${tr("退出这一课")}">✕</button>`,more=L.teach.slice(I+1).some(t=>!t.when||t.when());
   tip.classList.toggle("line",line);tip.innerHTML=line?`<div class="lin"><div class="lt">${w.say}</div>${out}</div>`:`<div class="lin"><div class="lh"><span>${title()}</span>${out}</div>`+
-    (done?`<div class="ldone"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="1"/><path d="M13 23l6.5 6.5L32 16" pathLength="1"/></svg><b>${w.say}</b></div>`:`<div class="lt">${w.say}</div>`)+
+    (done?`<div class="ldone"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="1"/><path d="M13 23l6.5 6.5L32 16" pathLength="1"/></svg><b>${w.say}</b></div>${tellOf(L.id)?`<div class="lt">${tellOf(L.id)}</div>`:""}`:`<div class="lt">${w.say}</div>`)+
     (done?`<div class="lb">${L.next?`<button class="later" data-lx>${tr("以后再说")}</button><button data-lesson="${L.next}">${tr("接着走")}</button>`:`<button data-lx>${tr("好")}</button>`}</div>`:w.look?`<div class="lb"><button data-ln>${more?tr("下一步"):L.bye?tr("学会了"):tr("我自己走一次")}</button></div>`:"")+(w.wait?`<div class="lwork"><div class="lrow"><i class="spin"></i><b></b></div><div class="bar"><i></i></div><span>${tr("不用点，做好了自己往下走")}</span></div>`:"")+`<div class="lnote"></div></div>`;
   clearTimeout(hint);work(w);tip._h=tip.firstChild.offsetHeight;if(still()||first)return void(tip.style.height=tip._h+"px");
   tip.style.height=h0+"px";glide(tip,"height",tip._h+"px");tip.firstChild.animate([{opacity:0},{opacity:1}],{duration:260,easing:"ease-out"})}

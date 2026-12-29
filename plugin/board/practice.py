@@ -14,11 +14,14 @@ import boarddata
 import chatlength
 import flowfiles
 import flowhome
+import longrun
 import projectlist
 import store
 import update
 from chatlog import log_append, log_len
+from home import roles
 from msg import refusal
+from vitals_book import DAY, day, last_days, middle
 from words import word
 
 ROOT = flowhome.PRACTICE / "p"
@@ -215,7 +218,7 @@ def _tick():
 def data(pid):
     _tick()
     d = boarddata.project_data(pid)
-    if store.load(flowhome.PRACTICE / "project.json", {}).get("show") == "length":
+    if store.load(flowhome.PRACTICE / "project.json", {}).get("show") in ("length", "oldchat"):
         t = time.time()
         d["length"] = chatlength.judge({"now": 300_000, "full": 370_000, "started": t - 2.5 * 86400, "compactions": [[t, 370_000]] * chatlength.COMPACTIONS})
     return d
@@ -227,6 +230,42 @@ def marks(p):
 
 
 boarddata.KINDS["practice"] = (data, marks)
+
+
+def _numbers():
+    """What module vitals would have counted of a project that has gone on for two months: made up, kept nowhere. What is said of
+    it (better, worse) is worked out by the same program as of his own (longrun.page)."""
+    now, ids = time.time(), [word("第 {n} 件", n=n) for n in range(1, 21)]
+    handed = {t: now - DAY * (2 * (20 - n) + 1) for n, t in enumerate(ids, 1)}  # every second day, the last one yesterday
+    done = {day(t): 1 for t in handed.values()}
+    took = {t: 60 * (150 + 7 * (n * 5 % 9) if n <= 10 else 95 + 6 * (n * 5 % 9)) for n, t in enumerate(ids, 1)}
+    said = {d: (3 if n < 46 else 6) for n, d in enumerate(last_days(60))}
+    near = last_days(28)
+    week = sum(done.get(d, 0) for d in last_days(7))
+    spoiled, broke = [ids[n] for n in (0, 2, 3, 5, 7, 8, 14)], [ids[n] for n in (4, 12)]
+    return {"now": {"last": now - DAY / 24, "active": 41, "saves_week": 23, "t_all": 20, "t_done": 20, "t_week": week, "build_time": middle(took.values()), "steps_each": 4.2, "mods_each": 1.8, "redo_bad": len(spoiled), "redo_aim": 1, "redo_wish": 3,
+                    "once": 9, "broke_old": len(broke), "f_open": 1, "f_all": 4, "f_fixed": 3, "said_task": 12, "said_day": 6},
+            "days": {"t_done": done, "said": said, "said_day": said, "f_all": {near[4]: 1, near[15]: 1, near[21]: 1}, "f_fixed": {near[6]: 1, near[18]: 1}},
+            "of": {"t_week": [t for t in ids if day(handed[t]) in last_days(7)], "redo_bad": spoiled, "broke_old": broke, "broke_no": [t for t in ids if t not in broke]},
+            "each": {"handed": handed, "build_time": took}}
+
+
+def long_run(h, pid, q):
+    """The page 「长期」 of the practice project."""
+    at = (flowhome.PRACTICE / "project.json").stat().st_mtime if projectlist.practice() else 0
+    return h.send(200, {"watched": True, "at": at, **({} if q.get("at") == [str(at)] else longrun.page({"t": at, **_numbers()}))})
+
+
+def chats(h, pid, q):
+    """The chats before this one: one, made up, so there is something to go back to."""
+    if not projectlist.practice():
+        return h.send(200, {"chats": []})
+    t = (flowhome.PRACTICE / "project.json").stat().st_mtime - 3 * DAY  # the same time each time he looks
+    return h.send(200, {"chats": [{"id": "before", "ai": roles(pid)["developer"], "paid": False, "name": word("想做一张买菜清单"), "model": "", "started": t - DAY, "last": t, "state": "off", "board": False,
+                                   "parked": False, "hidden": False, "attach": "", "compactions": 4}]})
+
+
+LOOK = {"/api/longrun": long_run, "/api/chats": chats}  # what is made up here; all else he looks at is read as of any project
 
 
 def mine(pid):
