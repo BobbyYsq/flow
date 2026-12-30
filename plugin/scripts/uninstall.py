@@ -102,3 +102,5 @@ def clean(everything, left, desktop):
     if not everything:
         return "flow's folder: the program removed, his settings kept"
     return "flow's folder: " + ("what flow put there removed; his own kept: " + ", ".join(sorted(p.name for p in home.iterdir())) if home.exists() else "removed")
+
+# a line, to see where this is tried
