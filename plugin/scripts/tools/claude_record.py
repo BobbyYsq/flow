@@ -307,8 +307,12 @@ class ClaudeRecord(Tool):
 
     def spent(self, sid, since=0):
         """The chat's record and its subagents/ folder, each answer once by message id; helpers' files not changed since
-        `since` are skipped (the same in both readings)."""
+        `since` are skipped (the same in both readings). None: no record of it."""
+        if not sid:
+            return 0
         seen, total = set(), 0
+        if not next(self.records.glob(f"*/{sid}.jsonl"), None):
+            return None
         for base in self.records.glob("*"):
             for f in [base / f"{sid}.jsonl", *(x for x in (base / sid / "subagents").glob("*.jsonl") if mtime(x) >= since)]:
                 for d in json_lines(f):

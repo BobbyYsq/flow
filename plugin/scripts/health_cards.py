@@ -314,12 +314,26 @@ def proven(root):
     return out, bad
 
 
+def _gap_parts(gap):
+    """A card's `gap` as (the numbers of the principles it begins with, its words)."""
+    m = re.match(r"\s*((?:\d+[\s,，、]*)+)[：:]\s*(.*)$", gap, re.S)  # not shown to him
+    nums, text = (m[1], m[2]) if m else ("", gap)
+    return [int(n) for n in re.findall(r"\d+", nums)], text.strip().strip("-").strip()
+
+
 def copy_verdict(card, says, gap, harm=()):
     """Copy a checker's verdict onto the card (`fits`, `gap`, `harm`). A look puts a fault on the card and never takes one off: one
     look sees a part of what is there, so "none heavy this time" is no proof that a known fault went; who repaired it
     takes it off. What the board shows of the look itself is read from the report."""
     if says == "fits" and verdict(field(card, "fits")):
         return
+    if says != "fits" and verdict(field(card, "fits")) == "no":  # what the card already tells of stays, behind the new
+        old, ends = field(card, "gap"), harms(field(card, "harm")) or []
+        (n1, new), (n2, had) = _gap_parts(gap), _gap_parts(old)
+        if had and had not in new:
+            nums = sorted(set(n1 + n2))
+            gap = (", ".join(map(str, nums)) + "：" if nums else "") + "；".join(x for x in (new, had) if x)  # not shown to him
+            harm = sorted({*harm, *ends}, key=HARMS.index)
     was = card.read_text(encoding="utf-8").splitlines()
     lines = [x for x in was if not x.startswith(("judged:", "fits:", "gap:", "harm:"))]
     at = next((i for i, x in enumerate(was) if x.startswith(("judged:", "fits:", "gap:", "state:"))), len(lines))  # where they stood

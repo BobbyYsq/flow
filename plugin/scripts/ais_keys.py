@@ -28,12 +28,15 @@ def cap_of(typed):
 def merged(rows, e):
     """This entry as it would be saved beside these rows; an empty key keeps the one already saved, but only when the entry still goes to
     the same place (a key belongs to the site it was saved for). daily_tokens None (he did not type one): a saved entry
-    keeps its own limit, a new one gets NEW_CAP. None when it would have no key."""
+    keeps its own limit, a new one gets NEW_CAP. A new key on a card where nobody can tell (ais.unsure) counts as paid by use
+    until he says otherwise (set_monthly). None when it would have no key."""
     old = next((r for r in rows if r["id"] == e["id"]), {})
     if not e.get("key") and (not old.get("key") or destination(old) != destination({**old, **e})):
         return None
     new = {**old, **{k: v for k, v in e.items() if (v not in (None, "") or k != "key") and not (k == "daily_tokens" and v is None)}}
     new.setdefault("daily_tokens", NEW_CAP)
+    if ais.unsure(new.get("vendor") or "") and new["key"] != old.get("key"):
+        new["monthly"] = False
     return new
 
 
@@ -83,15 +86,25 @@ def delete_entry(eid):
     ais_models.forget("api:" + eid)
 
 
-def set_cap(eid, tokens):
-    """His daily limit for one entry, changed on its own (no key pasted again, nothing else touched). The saved entry,
-    or None when there is no such entry."""
+def _set(eid, new):
+    """One entry changed on its own (no key pasted again, nothing else touched); new(entry) -> what changes in it. The saved
+    entry, or None when there is no such entry."""
     def change(rows):
         if not any(r["id"] == eid for r in rows):
             return None, None
-        rows = [{**r, "daily_tokens": int(tokens)} if r["id"] == eid else r for r in rows]
+        rows = [{**r, **new(r)} if r["id"] == eid else r for r in rows]
         return rows, next(r for r in rows if r["id"] == eid)
     return change_keys(change)
+
+
+def set_cap(eid, tokens):
+    """His daily limit for one entry."""
+    return _set(eid, lambda r: {"daily_tokens": int(tokens)})
+
+
+def set_monthly(eid, yes):
+    """He says whether this key is his monthly plan's (no daily limit) or paid by use, where only he can know (ais.unsure)."""
+    return _set(eid, lambda r: {"monthly": yes, "daily_tokens": r.get("daily_tokens") or NEW_CAP} if ais.unsure(r.get("vendor") or "") else {})
 
 
 def entry_id(vendor, name):

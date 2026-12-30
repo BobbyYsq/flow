@@ -15,7 +15,7 @@ import flowhome
 import store
 from tools import typed
 from msg import msg
-from tools.base import began, home, obj, opened, tokens_of, without_keys
+from tools.base import began, home, obj, opened, tokens_of
 from tools.claude_record import ClaudeRecord, results, step
 
 
@@ -47,7 +47,7 @@ def run(args, timeout=30, cwd=None):
     background chats keeps the environment of whoever starts it first (decision 11)."""
     try:
         r = subprocess.run(["claude"] + args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL, env=without_keys(os.environ, Claude.logins))
+                           stdin=subprocess.DEVNULL, env=Claude().own_env())
         return r.stdout + r.stderr
     except (OSError, subprocess.SubprocessError) as e:
         return str(e)
@@ -224,7 +224,7 @@ class Claude(ClaudeRecord):
         at, said = f.stat().st_size, " " * bool(re.match(r"[!#@&?]|/(?![\w:-]+(\s|$))", text)) + text + " " * bool(re.search(r"(@\S*|\\)$", text))
         self._typing.add(row["sid"])
         try:
-            return typed.type_into(["claude", "attach", row["short"]], root, without_keys(os.environ, self.logins), said, "❯".encode(),
+            return typed.type_into(["claude", "attach", row["short"]], root, self.own_env(), said, "❯".encode(),
                                    lambda: self.joins(self.row(self.running(), sid) or {"shared": False, "state": "off"}), lambda: self._has(sid, at, text))
         finally:
             self._typing.discard(row["sid"])

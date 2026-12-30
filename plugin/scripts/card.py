@@ -152,7 +152,7 @@ def status_card(root, chat="", event=None):
     checker = home.choice_at(root, "checker")
     try:
         ro = ais_models.readonly(checker["ai"], checker["model"], checker["effort"], listed=False)  # every turn: no AI's command is run for it
-        ro = ro and ais_models.without_keys(checker["ai"]) + ro
+        ro = ro and ais_models.without_keys(checker["ai"], home.choice_at(root, "developer")["ai"]) + ro
     except (OSError, ValueError):
         ro = ""
 
@@ -172,7 +172,8 @@ def status_card(root, chat="", event=None):
     lines += [x for x in (step_line(root, chat, event),) if x]
     v = health_board.first(root)  # the same first sentence as on the health page
     lines.append(word("健康：") + word("；").join(word(m["key"], **m["vars"]) for m in v["line"])
-                 + (word("（用技能 plan 写一个，任务头写 `repairs: health`；同时只有一个）") if v["todo"] and not v["repair"] else ""))
+                 + (word("（用技能 plan 写一个，任务头写 `repairs: health`；同时只有一个）") if v["todo"] and not v["repair"] else "")
+                 + (word("（该查了：交回任务时用一句话告诉负责人，说过一次就不再提；要查就用技能 health 单独开一件任务）") if v["due"] and not v["check"] else ""))
     open_tasks = [t for t in flowfiles.tasks(root) if t["open"]]
     if not open_tasks:
         lines.append(word("没做完的任务：没有"))

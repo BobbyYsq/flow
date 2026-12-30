@@ -25,7 +25,7 @@ export function workNow(){const T=(S.proj?.tasks||[]).filter(OPEN),N=new Set((S.
   return {at:T.find(t=>t.building),his,waiting:rest.filter(wait),doing:rest.filter(t=>!wait(t))}}
 /* as a ring (bits.js mark): how far the one being built is; none, but something needs him: full and orange; else empty */
 export function workShare(){const {at,his,doing}=workNow();const wait=his.length?tr("{n} 件等你",{n:his.length}):"";
-  return at?{share:at.total?100*at.done/at.total:0,col:"var(--teal)",says:[tr("做完 {a} / {b} 步",{a:at.done,b:at.total}),wait].filter(Boolean).join(tr("，"))}:wait?{share:100,col:"var(--orange)",says:wait}:{says:doing.length?STATE[doing[0].state][0]:tr("没有进行中的任务")}}
+  return at?{share:at.total?100*at.done/at.total:0,col:"var(--teal)",says:[tr("做完 {a} / {b} 步",{a:at.done,b:at.total}),wait].filter(Boolean).join(tr("，"))}:wait?{share:100,col:"var(--orange)",says:wait}:{says:doing.length?(STATE[doing[0].state]||STATE.unreadable)[0]:tr("没有进行中的任务")}}
 /* the task the overview follows: the one he picked on the row of task buttons (S.ofocus, kept in the address as
    #overview@<task>), else the first open one; the board lists tasks in the order they are worked on (flowfiles.tasks),
    so the first is the one being built */

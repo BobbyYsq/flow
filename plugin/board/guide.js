@@ -20,15 +20,11 @@ export const course=on=>tell({do:"course",on});
 export const begun=id=>{if(!L().tips?.[id])answer(id,"tried")};
 
 /* ---------- the health check: when one is worth asking for ---------- */
-const FIRST=3,EVERY=10;  /* tasks accepted in this project: a first guess, 2026-12-27, to be set by how new users fare */
-/* "" : not now; "first": nobody independent ever looked; "again": EVERY more were accepted since the last look, and something was changed */
-export function healthDue(){const H=S.proj?.health;if(!H?.now)return "";
-  const all=[...Object.values(H.modules),...Object.values(H.classes)],day=all.map(x=>x.judged?.day||"").sort().pop(),done=(S.proj.tasks||[]).filter(t=>t.state==="done");
-  if(!day)return done.length>=FIRST?"first":"";
-  return done.filter(t=>(t.updated||"").slice(0,10)>day).length>=EVERY&&all.some(x=>x.unjudged)?"again":""}
-/* on the health page: what a check is, and the way to one */
-export function healthAsk(){const due=healthDue(),n=(S.proj.tasks||[]).filter(t=>t.state==="done").length;
-  return `<div class="card hask"><b>${due==="first"?tr("收下 {n} 件了，还没请 AI 查过：可以查一次",{n}):due?tr("上次查过后又收下不少，可以再查一次"):tr("请 AI 查一次健康")}</b><div class="s">${tr("健康就是请一个没参与的 AI 看一遍：以后接着改这个项目，会不会越改越乱。它不是找毛病，不查也不影响现在用。")}</div><div class="s">${tr("什么时候查：收下 {a} 件时查第一次，以后每 {b} 件查一次，正式发布之前也查。查完没有红的，就不用做什么；有红的，AI 先写修复方案给你看。",{a:FIRST,b:EVERY})}</div><button class="btn${due?"":" plain"}" data-act="askhealth">${tr("请 AI 查一次")}</button></div>`}
+/* "", "first" or "again": worked out with the first sentence (scripts/health_verdict.py check_due), nowhere else */
+export const healthDue=()=>S.proj?.health?.verdict?.due||"";
+/* on the health page: what a check is, and the way to one (when one is due that button is on top, under the sentence) */
+export function healthAsk(){const due=healthDue(),V=S.proj.health.verdict;
+  return `<div class="card hask"><b>${tr("请 AI 查一次健康")}</b><div class="s">${tr("健康就是请一个没参与的 AI 看一遍：以后接着改这个项目，会不会越改越乱。它不是找毛病，不查也不影响现在用。")}</div><div class="s">${tr("什么时候查：收下 {a} 件时查第一次，以后每 {b} 件查一次，正式发布之前也查。查完没有红的，就不用做什么；有红的，AI 先写修复方案给你看。",{a:V.first,b:V.every})}</div>${due?"":`<button class="btn plain" data-act="askhealth">${tr("请 AI 查一次")}</button>`}</div>`}
 export const HEALTH=()=>({text:tr("查健康：请没参与的 AI 查一次。先写方案给我看：查哪些、大概多久、用多少额度。"),ask:tr("AI 会先写一份方案，说清查哪些、大概多久、用多少额度。你点「开工」它才开始查。"),ok:tr("让它写方案")});
 
 /* ---------- the features ----------
@@ -43,7 +39,7 @@ export const FEATURES=[
   {id:"phone",level:"often",here:true,name:()=>tr("在手机上用"),what:()=>tr("出门在外，用手机就能看 AI 做到哪、跟它说话。电脑开着就行。"),when:()=>tr("AI 要做一阵，你想离开电脑的时候"),where:()=>tr("看板设置 → 在手机上用"),set:()=>phoneState()==="on",due:()=>phoneState()==="off"&&(S.proj?.tasks||[]).some(t=>t.state==="in-progress")},
   {id:"versions",on:["overview"],level:"often",name:()=>tr("退回以前的版本"),what:()=>tr("每收下一件，AI 就记一个版本。不满意，跟它说「退回到某个版本」就行，退回去还能再回来。"),when:()=>tr("改坏了，或者想看看以前改过什么的时候"),where:()=>tr("概览 → 版本"),tell:()=>tr("退回到 0.1.0"),due:()=>!!S.proj?.release&&L().accepted>=1},
   {id:"backup",on:["overview"],level:"often",name:()=>tr("备份"),what:()=>tr("你的代码现在只在这台电脑上。多放一份在别处，电脑坏了、丢了，还能拿回来。"),when:()=>tr("项目有了你舍不得丢的东西的时候"),where:()=>tr("项目设置 → 备份"),set:()=>S.proj?.learn?.backed===true,due:()=>L().accepted>=2&&S.proj?.learn?.backed===false},
-  {id:"health",on:["structure"],level:"often",name:()=>tr("健康"),what:()=>tr("请一个没参与的 AI 看一遍：以后接着改这个项目，会不会越改越乱。"),when:()=>tr("收下 {a} 件时查第一次，以后每 {b} 件，正式发布之前也查",{a:FIRST,b:EVERY}),where:()=>tr("结构 → 健康"),tell:()=>tr("查一下健康"),again:()=>healthDue()==="again",due:()=>!!healthDue()},
+  {id:"health",on:["structure"],level:"often",name:()=>tr("健康"),what:()=>tr("请一个没参与的 AI 看一遍：以后接着改这个项目，会不会越改越乱。"),when:()=>tr("该查的时候，健康圈上会有一个蓝点；正式发布之前也查"),where:()=>tr("结构 → 健康"),tell:()=>tr("查一下健康"),again:()=>healthDue()==="again",due:()=>!!healthDue()},
   {id:"quota",on:["chat"],level:"often",name:()=>tr("看额度，换 AI 或模型"),what:()=>tr("你的 AI 套餐有额度，用完要等它恢复。这里看还剩多少；也可以换一家 AI，或者换省一点的模型。"),when:()=>tr("额度用掉一大半的时候"),where:()=>tr("输入框下面的闪电圈"),tell:()=>tr("换成省一点的模型来做"),now:true,due:()=>used()>=60&&!low(used())},
   {id:"length",on:["chat"],level:"often",name:()=>tr("换新对话"),what:()=>tr("对话太长，AI 会变慢、记不清前面的事。换一个新的，它先读项目里的记录再接着做，你不用重说。"),when:()=>tr("对话快装满的时候"),where:()=>tr("输入框下面的气泡圈"),tell:()=>tr("可以交接"),now:true,due:()=>S.proj?.length?.level==="switch"},
   {id:"feedback",level:"often",here:true,name:()=>tr("告诉作者哪里不对"),what:()=>tr("flow 自己出了毛病，写一句发给作者就行，不用你去修。"),when:()=>tr("看板或对话里报错、卡住的时候"),where:()=>tr("看板设置 → 告诉作者哪里不对"),tell:()=>tr("flow 有个地方不对，帮我记下来：导出点了没反应"),now:true,due:()=>S.chat.slice(-12).some(e=>e.who==="error")},
@@ -73,7 +69,7 @@ export const tellOf=id=>PARTS[id]?.tell()||(at(id)?.tell?tr("熟了以后不用�
 /* at most one tip, none while a task waits for something from him. Those about this moment do not wait; the others come one for each task he accepts, or one a day: who had flow long before
    it had tips is not shown five in a row */
 function next(){const l=L();if(!l.tips||(S.proj?.tasks||[]).some(t=>t.state==="stuck"))return null;const last=Object.entries(l.tips).filter(([id])=>!at(id)?.now).map(([,t])=>t).sort((a,b)=>b.t-a.t)[0],turn=!last||l.accepted>last.n||Date.now()/1000-last.t>86400;
-  return FEATURES.find(f=>f.level==="often"&&(f.now||turn)&&(!l.tips[f.id]||l.tips[f.id].how!=="no"&&f.again?.()&&l.accepted-l.tips[f.id].n>=EVERY)&&!f.set?.()&&f.due()&&(f.here||S.proj&&(!chat()||["quota","length"].includes(f.id))))}
+  return FEATURES.find(f=>f.level==="often"&&(f.now||turn)&&(!l.tips[f.id]||l.tips[f.id].how!=="no"&&f.again?.()&&l.accepted-l.tips[f.id].n>=S.proj.health.verdict.every)&&!f.set?.()&&f.due()&&(f.here||S.proj&&(!chat()||["quota","length"].includes(f.id))))}
 export function tip(){const f=!practising()&&next();return f?`<div class="tip"><div><b>${f.name()}</b> <span>${f.what()}</span></div><div class="tipb">${f.yes?`<button data-act="${f.yes[0]}" class="go">${f.yes[1]()}</button>`:""}<button data-lesson="${f.id}"${f.yes?"":' class="go"'}>${tr("带我走一遍")}</button><button data-skip="${f.id}">${tr("不用了")}</button></div></div>`:""}
 
 /* ---------- the course ---------- */

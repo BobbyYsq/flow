@@ -6,6 +6,7 @@ import time
 import ais  # noqa: E402
 import language  # noqa: E402
 import projectlist  # noqa: E402
+import quota  # noqa: E402
 import translations  # noqa: E402
 import words  # noqa: E402
 import handover  # noqa: E402
@@ -15,7 +16,7 @@ import switching  # noqa: E402
 from chatlog import log_append  # noqa: E402
 from home import project, projects, roles  # noqa: E402
 from msg import msg  # noqa: E402
-from sessions import background_chat, chat_notes, note_chat, session, session_update  # noqa: E402
+from sessions import background_chat, chat_notes, note_chat, session, session_update, waiting  # noqa: E402
 
 
 def reread(pid):
@@ -53,7 +54,7 @@ def watch():
         for pid in projectlist.ids():
             try:
                 s = session(pid)
-                if s.get("queue") and wait.get(pid, 0) < time.time() and not conversation.waits(pid):
+                if waiting(s) and wait.get(pid, 0) < time.time() and not conversation.waits(pid):
                     r = conversation.deliver(pid)
                     if r != "ok":
                         wait[pid] = time.time() + (60 if r == "unsent" else 15)
@@ -76,8 +77,8 @@ def watch():
 def language_preview(lang, ids=None):
     """What switching to lang leaves untranslated or stale: board sentences, flow's own documents (the rules page, the
     principles explained), and per project its documents and its tasks and cards (counted, never judged: decision
-    30), and which AI would translate them, paid per use or not (he sees the cost before he says yes: decision 11).
-    ids: only these projects (the ones he ticked), else all. Chat projects are left out: their AI uses no skills, and
+    30), and which AI would translate them, paid per use or not, or going on past its line (he sees the cost before he says yes: decision 11).
+    ids: only these projects (the ones he ticked: the page asks again when he changes them, so who writes the shared part is never a surprise), else all. Chat projects are left out: their AI uses no skills, and
     what they hold (his instructions, what was remembered) is his own words, never translated (his decision 38)."""
     n_words = 0 if lang == language.DEFAULT_LANGUAGE else len(words.missing_words(lang))
     out, known = [], ais.entries()
@@ -89,7 +90,7 @@ def language_preview(lang, ids=None):
         n = translations.pending(p["path"], lang)
         ai = known.get(roles(p["id"])["developer"]) or {}
         out.append({"id": p["id"], "name": p.get("name") or p["id"], "ai": ai.get("name") or roles(p["id"])["developer"],
-                    "paid": ais.metered(ai), **n})
+                    "paid": ais.metered(ai), "past": roles(p["id"])["developer"] == "claude" and quota.goes_past(), **n})
     # one project's chat also writes the board's words and flow's own documents (one copy on this computer: two chats
     # never write the same file): the first one that translates anyway, else the first project; the page lists it
     # with its AI and cost like the others

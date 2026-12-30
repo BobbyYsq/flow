@@ -46,7 +46,9 @@ async function signUp(){const reg=await worker(),old=await reg.pushManager.getSu
 const signed=async()=>(await (await worker()).pushManager.getSubscription())?.endpoint;
 if(PHONE&&pushes){navigator.serviceWorker.addEventListener("message",e=>go(e.data?.open));
   /* at every opening: the board may have lost it (all devices signed out), the phone too */
-  if(noticesOn())signed().then(end=>end?phone("on",end):keep("off")).catch(()=>{})}
+  if(noticesOn())signed().then(end=>end?phone("on",end).then(r=>r.again&&anew()):keep("off")).catch(()=>{})}
+/* its maker no longer takes our waking for signed by who it signed up with: signed up anew, or he is told */
+const anew=()=>signUp().catch(()=>toast(tr("手机的提醒现在送不到。到看板设置 → 提醒，把开关关掉再打开一次。")));
 
 /* his yes, by a tap: the browser asks him once more, and only a tap may make it ask */
 async function turn(on){

@@ -172,6 +172,11 @@ def _give_back(p):
     shutil.rmtree(was, ignore_errors=True)
 
 
+def _paying():
+    s = store.load(HOME / "settings.json", {}, lost_ok=True)
+    return isinstance(s, dict) and s.get(flowhome.PAST) is True
+
+
 def step_back(program, settings, away, older=False):
     """An earlier version put in, with the settings saved then: ("" or why it does not run, where the saved ones are kept when not
     all could be given back, else ""). older: saved before a version he has used since, so what is only for UNDONE holds as it is
@@ -179,15 +184,18 @@ def step_back(program, settings, away, older=False):
     if PLUGIN.exists():
         _move(PLUGIN, away)
     boardrun.stop()
+    paying = _paying()
     back, kept = {p.name for p in _kept() if not (older and flowhome.SINGLE.get(p.name) == flowhome.UNDONE)}, ""
     for p in (p for p in settings.iterdir() if p.name in back):
         try:
             _give_back(p)
         except (OSError, shutil.Error) as e:  # the program is put in all the same: without it there is no flow at all
             print(f"not given back: {p.name}: {e}", flush=True)
-            kept = flowhome.NOT_BACK.name.replace("*", time.strftime("%Y%m%d-%H%M%S"))
-    if kept:  # the only good copy: out of the way of the next update, named on the page (update.about)
-        _rename(settings, HOME / kept)
+            kept = True
+    if _paying() and not paying:  # off now: what he had once switched on does not come back with an older version
+        store.change(HOME / "settings.json", lambda s: {**s, flowhome.PAST: False}, {}, lost_ok=True)
+    if kept:  # the only good copy
+        kept = flowhome.aside(settings)
     return _back_to(program, away), kept
 
 
@@ -203,7 +211,7 @@ def _put_in(again, pressed):
     if not found or not (found["go"] or again and found["version"] == update.installed()):
         return "nothing newer" if found else "no place answers"
     version, urls, mark = found["version"], found["urls"], found["mark"]
-    was, before, now = update.installed(), flowhome.BEFORE, HOME / "before.now"
+    was, before, now = update.installed(), flowhome.BEFORE, flowhome.NOW
     with_settings = found["settings"] and update.settings_kept(was)
     shutil.rmtree(flowhome.OLD, ignore_errors=True)  # there again afterwards: the program was replaced. So it must be gone before anything begins
     kept = os.path.lexists(flowhome.OLD)
@@ -220,7 +228,7 @@ def _put_in(again, pressed):
         if hashlib.sha256(data).hexdigest() != mark:
             return "the package does not match its fingerprint: not used"
         if now.exists():  # an update was broken off (the power went): these are from before it, and what is here now may be what it left
-            _rename(now, HOME / flowhome.NOT_BACK.name.replace("*", time.strftime("%Y%m%d-%H%M%S")))
+            flowhome.aside(now)
         try:
             save(now)
         except OSError as e:

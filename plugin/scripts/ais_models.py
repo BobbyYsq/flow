@@ -113,15 +113,15 @@ def pick(ai, model="", effort="", listed=True):
     return model or dm, effort or de
 
 
-def _run(cmd, timeout=20, lines=()):
-    """Run one of an AI's own commands (lines: what it is given on its input): (exit status, its output, its warnings and notes), or (None, "", why) when it
+def _run(entry, cmd, timeout=20, lines=()):
+    """Run one of this AI's own commands (lines: what it is given on its input): (exit status, its output, its warnings and notes), or (None, "", why) when it
     cannot run. Kept apart: an answer to parse is only in the output (Codex writes warnings beside its model list),
     while some say what we look for among the notes (Codex's "Logged in")."""
     if not shutil.which(cmd[0]):
         return None, "", "not installed"
     try:
         given = "".join(x.replace("{tmp}", json.dumps(tempfile.gettempdir())[1:-1]) + "\n" for x in lines)
-        r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, input=given, env=ais.ai_env(""))  # as his chats run: "signed in" must not be said because of a paid key
+        r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, input=given, env=tools.of(entry).own_env())  # as his chats run: "signed in" must not be said because of a paid key
         return r.returncode, r.stdout or "", r.stderr or ""
     except (OSError, subprocess.SubprocessError) as e:
         return None, "", str(e)[:160]
@@ -131,7 +131,7 @@ def signed_in(entry):
     """Is he signed in to this AI, as its own command says now: True, False, or None: it could not be asked, or it said
     neither (no network, its service down), for an entry that knows how "not signed in" reads (login_check's no)."""
     check = entry["login_check"]
-    code, said, notes = _run(check["cmd"], 30, check.get("input", ()))
+    code, said, notes = _run(entry, check["cmd"], 30, check.get("input", ()))
     if code is None:
         return None
     if check.get("no") and check["no"] in said + notes:
@@ -178,11 +178,11 @@ def available(ai):
             out["why"] = "not installed"
             return out
         if entry.get("version_cmd"):
-            _, said, _ = _run(entry["version_cmd"])
+            _, said, _ = _run(entry, entry["version_cmd"])
             m = VERSION.search(said)
             out["version"] = m.group(0) if m else ""
         if entry.get("latest_cmd"):
-            code, said, _ = _run(entry["latest_cmd"], 15)
+            code, said, _ = _run(entry, entry["latest_cmd"], 15)
             m = VERSION.search(said) if code == 0 else None
             out["latest"] = m.group(0) if m else ""
         if entry.get("login_check"):
@@ -236,7 +236,7 @@ def model_list(ai, ask=True):
         levels = entry.get("efforts", [])
         mc = entry.get("models_cmd")
         if mc:
-            code, said, _ = _run(mc["cmd"], 30, mc.get("input", ()))
+            code, said, _ = _run(entry, mc["cmd"], 30, mc.get("input", ()))
             return tools.of(entry).models(said, levels) if code == 0 else None
         return [{"id": m, "efforts": levels} for m in entry.get("models", [])]
 
@@ -386,10 +386,14 @@ def check_env(ai, once=False):
     return {**ais.ai_env(ai), **(tools.of(ais.entries()[ai]).once if once else {})}
 
 
-def without_keys(ai):
+def without_keys(ai, by=""):
     """What a subscription AI's check begins with when it is typed into a terminal: the paid keys that terminal has are left
-    out there too, as check_env does for what flow starts. "" where there are none, or for a paid entry (apirun does it)."""
-    names = [] if ai.startswith("api:") else sorted(k for k in set(os.environ) - set(ais.ai_env(ai)) if re.fullmatch(r"[A-Za-z_]\w*", k))
+    out there too, as check_env does for what flow starts. by: the AI that will type it: one on a paid key has that key's
+    address and models around it. "" where there are none, or for a paid entry (apirun does it)."""
+    if ai.startswith("api:"):
+        return ""
+    around = set(os.environ) | (tools.of(ais.entries().get(by) or {}).paid_names() if by.startswith("api:") and by in ais.entries() else set())
+    names = sorted(k for k in around - set(ais.ai_env(ai, dict.fromkeys(around, ""))) if re.fullmatch(r"[A-Za-z_]\w*", k))
     return f"unset {' '.join(names)}; " if names else ""
 
 

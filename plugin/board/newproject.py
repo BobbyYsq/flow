@@ -30,7 +30,7 @@ def create(path_text, name_text):
     path.mkdir(parents=True)
     try:
         r = subprocess.run(["git", "init", "-q"], cwd=path, capture_output=True, text=True, errors="replace")
-        why = r.stderr.strip()[-200:] if r.returncode else ""
+        why = (r.stderr.strip()[-200:] or f"git {r.returncode}") if r.returncode else ""
     except OSError as e:
         why = str(e)
     if why:  # without it nothing could ever be undone: no project rather than one like that

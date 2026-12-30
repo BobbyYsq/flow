@@ -15,9 +15,10 @@ import tempfile
 from pathlib import Path
 
 from health import CALLS, MENDED, OF_THE_CARD, SHOWN_TRUE, THE_AIS_WORD
-from health_cards import content, owners_of
+from health_cards import IF_CHANGED, OPEN, REPAIRED, content, owners_of
 from health_code import RULER
 
+STANDS = (OPEN, REPAIRED, IF_CHANGED)  # a line of proven.md that says a fault is there; it goes by saying otherwise, never by going itself
 HERE = Path(__file__).resolve().parent
 MARKS = HERE.parent / "ruler.json"
 
@@ -59,13 +60,14 @@ def touched(root, tag):
 
 
 def faults(h):
-    """What a version is remembered by to say later how its faults went: {modules: {id: {reasons, extra}}, classes: …}."""
-    return {k: {i: {"reasons": x["reasons"], "extra": sorted(x.get("extra", {}))} for i, x in h[k].items() if x["reasons"]}
+    """What a version is remembered by to say later how its faults went: {modules: {id: {reasons, extra, shown}}, classes: …}.
+    shown: what each fault somebody brought about does, as proven.md says it: one of several may go."""
+    return {k: {i: {"reasons": x["reasons"], "extra": sorted(x.get("extra", {})), "shown": [p["what"] for p in x.get("proven", []) if p["state"] in STANDS]} for i, x in h[k].items() if x["reasons"]}
             for k in ("modules", "classes")}
 
 
 def gone(was, h, moved):
-    """Faults of the last version no longer there: [{kind, id, reason, how}]. how: "code" (its files changed), "card"
+    """Faults of the last version no longer there: [{kind, id, reason, how, what (a line taken out of proven.md: what it said, else "")}]. how: "code" (its files changed), "card"
     (only the words on its card), "judged" (its code changed, and an independent AI then found it to fit), "claimed"
     (its code changed, and so far only who changed it says it fits),
     "left" (the module or class itself is no longer there). A fault of the card itself, and a call that was outside the
@@ -74,7 +76,11 @@ def gone(was, h, moved):
     for kind in ("modules", "classes"):
         for i, x in was.get(kind, {}).items():
             now = h[kind].get(i)
+            told = {p["what"] for p in (now or {}).get("proven", [])}
+            out += (lost := [{"kind": kind, "id": i, "reason": SHOWN_TRUE, "how": "card", "what": w} for w in x.get("shown", []) if now and w not in told])
             for why in x["reasons"]:
+                if lost and why in (SHOWN_TRUE, MENDED):  # said above, line by line
+                    continue
                 if now and (why in now["reasons"] or why == SHOWN_TRUE and MENDED in now["reasons"]):  # repaired, not confirmed: still there
                     continue
                 how = "left" if not now else "code" if i in moved[kind] else "card"
@@ -82,7 +88,7 @@ def gone(was, h, moved):
                     how = "card"
                 elif how == "code" and why in THE_AIS_WORD:
                     how = "judged" if not now["unjudged"] else "claimed"
-                out.append({"kind": kind, "id": i, "reason": why, "how": how})
+                out.append({"kind": kind, "id": i, "reason": why, "how": how, "what": ""})
     return out
 
 

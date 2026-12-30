@@ -70,6 +70,17 @@ def _signed(end):
     return f"vapid t={said}.{_b64(out)}, k={public()}"
 
 
+def refused():
+    """The phones whose maker did not take the waking for signed by who they signed up with, till they sign up again: {address: what it said}."""
+    return dict(store.load(FILE, {}).get("refused") or {})
+
+
+def _note_refused(end, why):
+    """why "": it was taken. Written only when that is news."""
+    if refused().get(end, "") != why:
+        store.change(FILE, lambda d: {**d, "refused": {k: v for k, v in {**(d.get("refused") or {}), end: why}.items() if v and k in (d.get("phones") or [])}}, {})
+
+
 def ends():
     return list(store.load(FILE, {}).get("phones") or [])
 
@@ -85,20 +96,25 @@ def add(end):
 
 def remove(*gone):
     if set(gone) & set(ends()):
-        store.change(FILE, lambda d: {**d, "phones": [e for e in d.get("phones") or [] if e not in gone]}, {})
+        store.change(FILE, lambda d: {**d, "phones": [e for e in d.get("phones") or [] if e not in gone], "refused": {k: v for k, v in (d.get("refused") or {}).items() if k not in gone}}, {})
 
 
 def wake(end):
-    """None when its maker took it, else a msg why not. A phone that is gone (404, 410) is taken off."""
+    """None when its maker took it, else a msg why not. A phone that is gone (404, 410) is taken off; one that is refused (400, 401, 403) is kept with
+    that: only the phone itself can sign up anew, which its page does the next time it is open (board/notices.js)."""
     try:
         ask = urllib.request.Request(end, data=b"", method="POST", headers={"TTL": str(KEEP), "Urgency": "high", "Authorization": _signed(end)})
         urllib.request.urlopen(ask, timeout=20).close()
+        _note_refused(end, "")
         return None
     except urllib.error.HTTPError as e:
         if e.code in (404, 410):
             remove(end)
             return msg("这台手机的登记过期了。把开关关掉，再打开一次。")
         why = f"HTTP {e.code}"
+        if e.code in (400, 401, 403):
+            _note_refused(end, why)
+            return msg("手机那边不认这次叫醒（{why}）。把开关关掉，再打开一次。", why=why)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         why = str(e)[:160]
     print(f"a phone was not woken: {why}", flush=True)

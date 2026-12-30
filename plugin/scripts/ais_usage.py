@@ -50,29 +50,49 @@ def add_usage(eid, tokens, turn_tokens=None):
     store.change(USAGE, count, {})
 
 
+def taken_in(days):
+    """What was used on his old computer (module moving), added to what was used here: his daily limit is for both."""
+    def add(kept):
+        u = usage_days(kept)
+        for d, used in usage_days(days).items():
+            here = u.setdefault(d, {})
+            for k, n in used.items():
+                here[k] = {i: [a + b for a, b in zip(t, here.get(k, {}).get(i, (0, 0)))] for i, t in n.items()} | {i: t for i, t in here.get(k, {}).items() if i not in n} if k == "#turns" else int(here.get(k, 0)) + int(n)
+        return u
+    store.change(USAGE, add, {})
+
+
 def left_over(tool, sid, before, used, since):
-    """What a run on a paid key used beyond what its output said (used), when it ended without saying it (stopped, failed,
-    cut off): from the program's own record of the chat, which held `before` when the run began; nothing when it ended before it had a chat. None: it cannot be told,
-    which the caller says to him (UNCOUNTED), never counts as nothing."""
+    """What a run on a paid key used beyond what was counted of it (used): from the program's own record of the chat, which
+    held `before` when the run began. Its output may not say it (stopped, failed, cut off) or leave out what its helpers used;
+    the record has both. Nothing when it ended before it had a chat. None: it cannot be told."""
     try:
-        return max(0, tool.spent(sid or "", since) - before - used)
+        held = tool.spent(sid or "", since)
     except NotImplementedError:
         return None
+    return None if held is None else max(0, held - before - used)
 
 
 LOOK = 2  # seconds between two looks into the record of a run at work
 
 
-def to_count(tool, sid, before, said, used, since):
-    """What a run at work on a paid key has used and nobody counted yet, asked every LOOK seconds and at each word of it:
-    said, what its output told so far; one that told nothing yet (codex exec, only at its end) has it in its own record."""
-    return max(0, said - used if said else left_over(tool, sid, before, used, since) or 0)
+def to_count(tool, sid, before, said, used, since, look):
+    """What a run at work on a paid key has used and nobody counted yet: by what its output told so far (said, asked at each
+    word of it), and every LOOK seconds (look) by its own record too, which has what its output leaves out."""
+    return max(0, said - used, (look and left_over(tool, sid, before, used, since)) or 0)
+
+
+def at_end(tool, sid, before, used, since, told):
+    """(what a run that is over used and nobody counted yet, whether nothing at all could be told: then he is told so, uncounted).
+    told: its output said it is over."""
+    rest = left_over(tool, sid, before, used, since)
+    return rest or 0, not rest and not used and (rest is None or bool(told))
 
 
 def before(tool, sid, since):
     """What the chat a run goes on with held already (left_over); 0 for a new one or a tool that cannot say."""
     try:
-        return tool.spent(sid, since) if sid else 0
+        return tool.spent(sid, since) or 0
     except NotImplementedError:
         return 0
 

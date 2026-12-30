@@ -26,6 +26,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC / "scripts"))
 import ais_setup  # noqa: E402
+import codehost  # noqa: E402
 import flowhome  # noqa: E402
 import intoais  # noqa: E402
 import keeper  # noqa: E402
@@ -149,11 +150,20 @@ PARTS = (
     (intoais.claude_statusline, lambda: said(intoais.claude_statusline(install=False), intoais.CLAUDE_SETTINGS)),
     (intoais.skill_links, intoais.skill_links_out),
     (intoais.codex_hooks, lambda: said(intoais.codex_hooks(install=False), intoais.CODEX_HOOKS)),
+    (lambda: codehost.enter_projects(folders()) or "sign-in of his projects", lambda: codehost.leave_projects(folders())),
     (git_name, None),  # his projects' saves need it from then on
     (signin.put, signin.take),
     (board_https, board_https_out),
     (desktop_icon, shortcut.remove),
 )
+
+
+def folders():
+    """His projects' folders; none while their list is damaged (the page says so): flow is put in and taken off all the same."""
+    try:
+        return [p["path"] for p in projectlist.projects() if p.get("path") and os.path.isdir(p["path"])]
+    except store.Broken:
+        return []
 
 
 def open_board():

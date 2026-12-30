@@ -242,7 +242,9 @@ def tail(pid):
                 ended = apply(pid, turn["ai"], facts) or ended
             more = 0
             if turn["ai"].startswith("api:") and (turn["said"] or time.time() - looked > ais_usage.LOOK):  # as it goes: his limit knows the turn's use before it ends
-                more, looked = ais_usage.to_count(tool, turn["sid"], turn["before"], turn["said"], turn["used"], turn["since"]), time.time()
+                look = time.time() - looked > ais_usage.LOOK
+                looked = time.time() if look else looked
+                more = ais_usage.to_count(tool, turn["sid"], turn["before"], turn["said"], turn["used"], turn["since"], look)
                 count(turn["ai"], more)
                 turn["used"] += more
             with LOCK:
@@ -275,15 +277,14 @@ def tail(pid):
 
 
 def _settle(pid, turn):
-    """A turn on a paid key that ended without saying what it used (stopped, failed, unread): counted from the program's own
-    record, or he is told it could not be."""
-    if not turn["ai"].startswith("api:") or turn.get("told") and turn.get("used"):
+    """What a turn on a paid key used that was not counted as it went (it did not say, or its helpers did it): counted from the
+    program's own record, or he is told it could not be."""
+    if not turn["ai"].startswith("api:"):
         return
-    rest = ais_usage.left_over(tools.reading(turn["events"]), turn.get("sid"), turn.get("before", 0), turn.get("used", 0), turn.get("since", 0))
+    rest, lost = ais_usage.at_end(tools.reading(turn["events"]), turn.get("sid"), turn.get("before", 0), turn.get("used", 0), turn.get("since", 0), turn.get("told"))
     entry = ais.entries().get(turn["ai"])
-    if rest:
-        count(turn["ai"], rest)
-    elif ais.metered(entry) and (rest is None or turn.get("told")):
+    count(turn["ai"], rest)
+    if lost and ais.metered(entry):
         log_append(pid, {"who": "error", **ais_usage.uncounted(entry["name"])})
 
 

@@ -15,6 +15,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import tell  # noqa: F401  # first: nothing below runs on a computer of his
+
 OLD = json.loads((Path(__file__).resolve().parents[2] / "plugin" / "versions" / "old.json").read_text(encoding="utf-8"))  # its old number: its new one
 PACK, WHOLE = Path(sys.argv[2]), Path(sys.argv[3])
 if len(sys.argv) > 4:
@@ -49,7 +51,6 @@ if sys.argv[1] == "pack":
     (PACK / "latest").write_text(f"{BEFORE}\n{hashlib.sha256(data).hexdigest()}\n")
     sys.exit(0)
 sys.argv[1] = sys.argv[2]
-import tell  # noqa: E402
 from update_walk import HOME, api, ok, press, publish, running  # noqa: E402
 
 NAME = "before" + "".join(c for c in BEFORE if c.isalnum())  # its own for each version: taking flow away leaves his projects where they are

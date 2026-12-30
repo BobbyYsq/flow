@@ -23,6 +23,7 @@ someone changing flow (that folder is newer than any release).
 """
 import contextlib
 import hashlib
+import http.client
 import os
 import re
 import secrets
@@ -99,8 +100,11 @@ def installed_from(folder):
 
 
 def get(url, size):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "flow"}), timeout=60) as r:
-        return r.read(size)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "flow"}), timeout=60) as r:
+            return r.read(size)
+    except http.client.HTTPException as e:  # an answer that is none (a hotel's Wi-Fi, a proxy): like no answer
+        raise OSError(f"no answer that can be read: {e!r}") from e
 
 
 def read(text):

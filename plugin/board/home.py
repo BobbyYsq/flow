@@ -21,11 +21,13 @@ def add_project(path, language, kind=""):
     new = []
 
     def put(plist):
-        if any(Path(x["path"]) == Path(path) for x in plist):
+        if any(projectlist.same_folder(x["path"], path) for x in plist):
             return None
         pid = re.sub(r"[^\w.\-]", "-", Path(path).name)[:64] or "project"
-        # nor the id of another folder taken off the board: its conversation is kept under it
-        pid = projectlist.free(pid, plist, lambda i: store.load(flowhome.chat_dir(i) / "folder.json", {}).get("path", str(path)) != str(path))
+        def others(i):  # the id of another folder taken off the board: its conversation is kept under it
+            was = store.load(flowhome.chat_dir(i) / "folder.json", {}).get("path")
+            return bool(was) and not projectlist.same_folder(was, path)
+        pid = projectlist.free(pid, plist, others)
         new.append(pid)
         return plist + [{"id": pid, "name": Path(path).name, "path": str(path), "language": language,
                          **({"kind": "chat"} if kind == "chat" else {})}]

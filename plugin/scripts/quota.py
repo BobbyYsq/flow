@@ -14,21 +14,21 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ais  # noqa: E402
 import ais_usage  # noqa: E402
+import flowhome  # noqa: E402
 import store  # noqa: E402
 import tools  # noqa: E402
 from language import SETTINGS  # noqa: E402
 from msg import msg  # noqa: E402
 
 LINE = 90  # percent used from which the board's rings are red; where a run is refused is each tool's own `line`
-PAST = "claude_past_quota"  # his switch in settings.json: go on with Claude past its line, which may cost money
 
 
 def goes_past():
-    return store.load(SETTINGS, {}, lost_ok=True).get(PAST) is True
+    return store.load(SETTINGS, {}, lost_ok=True).get(flowhome.PAST) is True
 
 
 def go_past(on):
-    store.change(SETTINGS, lambda s: {**s, PAST: on is True}, {}, lost_ok=True)
+    store.change(SETTINGS, lambda s: {**s, flowhome.PAST: on is True}, {}, lost_ok=True)
 
 
 def refuse(vendor):
@@ -47,6 +47,9 @@ def refuse(vendor):
         if cap <= 0:
             return {**msg("{name} 还没设每天上限，为了不乱花钱没有开始：在看板设置 → AI 账号里点「改上限」设一个。", name=ais.entry_name(e)), "fix": {"cap": eid}}
         used = ais_usage.used_today(eid)
+        if used >= cap and ais.on_plan_card(e):
+            return {**msg("{name} 今天用了 {used} 字，到了每天上限（{cap}），所以停在这里。已经写出来的都留着，明天可以接着说。这把密钥要是包月套餐的，在看板设置 → AI 账号里点开它，打开「这是包月的」，就没有上限了；是按量付费的，在那里点「改上限」。",
+                          name=ais.entry_name(e), used=used, cap=cap), "fix": {"cap": eid}}
         if used >= cap:
             return {**msg("{name} 今天用了 {used} 字，到了你设的每天上限（{cap}），所以停在这里。已经写出来的都留着，明天可以接着说；想现在接着：在看板设置 → AI 账号里点「改上限」调高，或在项目设置里换一个 AI。",
                           name=ais.entry_name(e), used=used, cap=cap), "fix": {"cap": eid}}  # the page offers the edit right there

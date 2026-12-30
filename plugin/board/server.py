@@ -281,17 +281,31 @@ def listen(addr, port=PORT, handler=Handler):
     return True
 
 
+def lasting(run, *args):
+    """One of the board's watchers, on a thread of its own. What it did not foresee is told like any error of flow, and it goes on: one
+    that ended would be missed by nobody, while the pages still say that it looks."""
+    def go():
+        while True:
+            try:
+                return run(*args)
+            except Exception:
+                traceback.print_exc()
+                feedback.error()
+                time.sleep(60)
+    threading.Thread(target=go, daemon=True).start()
+
+
 def serve():
     login.check(Handler)
     token()
     ais_setup.find_programs()
     turns.resume_all()
-    threading.Thread(target=cleaner, daemon=True).start()  # attachments past their days (module board-uploads)
-    threading.Thread(target=feedback.watch, daemon=True).start()
-    threading.Thread(target=update.watch, args=(answers_flow.at_rest,), daemon=True).start()
-    threading.Thread(target=chatjobs.watch, daemon=True).start()  # what waits for a chat's turn (module chat-jobs)
-    threading.Thread(target=notices.watch, args=(version, at_work), daemon=True).start()
-    threading.Thread(target=vitals.watch, daemon=True).start()  # the projects' numbers (module vitals)
+    lasting(cleaner)  # attachments past their days (module board-uploads)
+    lasting(feedback.watch)
+    lasting(update.watch, answers_flow.at_rest)
+    lasting(chatjobs.watch)  # what waits for a chat's turn (module chat-jobs)
+    lasting(notices.watch, version, at_work)
+    lasting(vitals.watch)  # the projects' numbers (module vitals)
     on, awake = set(), False
     if not listen("127.0.0.1"):
         return 1
@@ -302,7 +316,7 @@ def serve():
             on |= {a for a in remote.addresses()[1:] if a not in on and listen(a)}
             if not awake and remote.address(PORT):
                 awake = True
-                threading.Thread(target=remote.stay_awake, daemon=True).start()
+                lasting(remote.stay_awake)
             time.sleep(60)
     except KeyboardInterrupt:
         return 0

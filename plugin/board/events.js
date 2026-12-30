@@ -1,6 +1,7 @@
 /* what a tap does: one listener for the whole page, and the page following the keyboard */
 import {$, draft, S, WIDE} from "./core.js";
 import {openPage} from "./opening.js";
+import {openPrinciple, openPrinciples} from "./principles.js";
 import {tr} from "./words.js";
 import {ask, copyFailed, copyText, toast} from "./bits.js";
 import {render} from "./data.js";
@@ -17,7 +18,7 @@ import {firstAI, openStart, startFresh} from "./firstrun.js";
 import {answer, course, demo, HEALTH, openFeatures} from "./guide.js";
 import {begin} from "./lesson.js";
 import {openNotices} from "./notices.js";
-import {openHealth, openPrinciple, openPrinciples} from "./health.js";
+import {openHealth} from "./health.js";
 import {openKey, openVital} from "./longrun.js";
 import {openBackup} from "./backup.js";
 import {openCap} from "./paid.js";

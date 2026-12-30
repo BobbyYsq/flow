@@ -17,7 +17,7 @@ def session(pid):
     showing), handover_wanted, handover_to, handover_said (a handover a chat
     asked for on his words, waiting for its turn to end: who to, and those words), handover (the next turn first takes
     over from the project files), conversation (its number), queue (what he said while the AI answered, not handed over
-    yet: his words, never to be dropped; changed only by queue_change), given (what went into a chat at work, until its
+    yet: his words, never to be dropped; changed only by queue_change; a line with going was being handed over: conversation.deliver), given (what went into a chat at work, until its
     record shows it: conversation.given), translating (the language a translation the board sent is into, until that
     turn ends); parked (the chats of the developers he switched away from, by chat_key, each
     with its CHAT_FIELDS, kept to be taken up again when he switches back; <entry>_opened: written by flow 3.29 and earlier only); plus "ai", his developer now."""
@@ -82,6 +82,11 @@ def session_update(pid, **changes):
 def queued(text, files=()):
     """One line of the queue: his words and the stored names of what he attached."""
     return {"id": secrets.token_hex(4), "text": text, "files": list(files), "t": time.time()}
+
+
+def waiting(sess):
+    """The lines of the queue still to go. One with going was being handed over: it may have arrived, so it is never sent by itself again."""
+    return [x for x in sess.get("queue") or [] if not x.get("going")]
 
 
 def queue_change(pid, new):
