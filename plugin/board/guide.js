@@ -53,6 +53,7 @@ export const FEATURES=[
   {id:"skills",on:["chat"],level:"more",name:()=>tr("快捷技能"),what:()=>tr("点输入框下面的「＋」，再点「技能」，直接挑 AI 用哪套做法，例如查进度、整理记录。不挑也行，它会自己挑。"),when:()=>tr("你清楚想让它怎么做的时候"),where:()=>tr("对话 → 输入框下面的「＋」→ 技能"),tell:()=>tr("把记录整理一下")},
   {id:"keys",level:"more",here:true,name:()=>tr("付费密钥"),what:()=>tr("用按量付费的 AI 接口。每一把都有你设的每天上限，到了就停。"),when:()=>tr("没有套餐，或者套餐不够用的时候"),where:()=>tr("看板设置 → AI 账号")},
   {id:"chats",level:"more",here:true,name:()=>tr("聊天项目"),what:()=>tr("只聊天、不写程序的项目，有自己的说明、文件和记忆。"),when:()=>tr("想问问题、写东西，而不是做软件的时候"),where:()=>tr("项目列表 → 添加项目")},
+  {id:"bring",level:"more",here:true,name:()=>tr("把 Lovable 上的项目接过来"),what:()=>tr("项目放在 GitHub 上，就能下载一份到这台电脑接着改，改好再送回去。Lovable 的先连上 GitHub 就行。"),when:()=>tr("在 Lovable 这类工具上改不动了的时候"),where:()=>tr("项目列表 → 添加项目 → 从 GitHub 拿")},
   {id:"move",level:"more",here:true,name:()=>tr("搬到新电脑"),what:()=>tr("项目、聊天记录和设置直接传到新电脑，不用 U 盘，搬完接着做。"),when:()=>tr("换电脑的时候"),where:()=>tr("看板设置 → 换电脑")},
   {id:"languages",on:["docs"],level:"more",name:()=>tr("翻译文档"),what:()=>tr("项目里的文档可以翻成别的语言，看的时候随时切换。"),when:()=>tr("要给说别的语言的人看的时候"),where:()=>tr("文档 → 打开一份 → 翻成别的语言"),tell:()=>tr("把 README 翻成英文")},
   {id:"export",on:["docs"],level:"more",name:()=>tr("把文档存成 PDF"),what:()=>tr("项目里的文档可以存成 PDF 或网页，发给没有 flow 的人。"),when:()=>tr("要把文档发给别人、打印的时候"),where:()=>tr("文档 → 打开一份 → 右上角的「存下来」")},

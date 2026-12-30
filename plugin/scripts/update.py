@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -38,8 +39,11 @@ STATE, EVERY = HOME / "update.json", 6 * 3600
 GITHUB = "https://github.com/BobbyYsq/flow"
 # Where flow is put online. The two one-line installs know the same places by the same names, since they run before any of flow
 # is here: a new one goes into tools/public/install.sh (download) and install.ps1 (the loop over $places) too,
-# and where the address is told: install-page.js, index.html, README, from_before_walk.py. release.py publishes to GITHUB alone. Without FLOW_SOURCE all are asked, in this order.
-PLACES = {"github": ("https://raw.githubusercontent.com/BobbyYsq/flow/main/latest", GITHUB + "/releases/download/v{v}/flow.zip")}
+# and where the address is told: README, web/, from_before_walk.py. release.py publishes to GITHUB alone. Without FLOW_SOURCE all are asked, in this order.
+PLACES = {"github": ("https://raw.githubusercontent.com/BobbyYsq/flow/main/latest", GITHUB + "/releases/download/v{v}/")}
+# One package under three names, so that GitHub's count of downloads says who took it: "install" someone new (install.sh, install.ps1), "ours"
+# a computer flow is made on, "update" everyone else, and whoever has a flow from before 3.66, which knows only this one.
+NAMES = {"update": "flow.zip", "install": "flow-install.zip", "ours": "flow-ours.zip"}
 
 
 NOTES = ("update", "again")  # those of the board's notes (flowhome.NOTES) that ask for a version to be put in
@@ -155,18 +159,29 @@ def choose(text, pressed=False):
 
 
 def check(pressed=False, again=False):
-    """Ask what is published now: what choose() says and where its package is (url), or None when no place answers.
+    """Ask what is published now: what choose() says and where its package is (urls: the first that is there), or None when no place answers.
     again: the one here is wanted once more, and a development one is only where it came from (dev: it is from there)."""
     dev = os.environ.get("FLOW_DEV") or (state().get("dev") if again and kind(installed()) == "dev" else "") or ""
     for place in (dev or os.environ.get("FLOW_SOURCE") or state().get("source") or " ".join(PLACES)).split():
-        latest, package = PLACES.get(place) or (place + "/latest", place + "/flow.zip")
+        latest, folder = PLACES.get(place) or (place + "/latest", place + "/")
         try:
             found = choose(get(latest, 4000).decode(), pressed)
         except (OSError, ValueError, IndexError):
             continue
         state(latest="" if dev else found["version"], back=installed() if found["back"] and found["go"] else "", with_settings=found["settings"], checked=time.time())
-        return {**found, "url": package.format(v=found["version"]), "dev": bool(dev)}
+        return {**found, "urls": [folder.format(v=found["version"]) + NAMES[n] for n in (["ours"] if place in PLACES and state().get("dev") else []) + ["update"]], "dev": bool(dev)}
     return None
+
+
+def package(urls):
+    """The package from the first of these that has it: a version from before 3.66 lies there under one name only."""
+    for url in urls[:-1]:
+        try:
+            return get(url, 200_000_000)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+    return get(urls[-1], 200_000_000)
 
 
 def newer(version):

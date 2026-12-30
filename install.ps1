@@ -146,9 +146,9 @@ function Install-Flow {
       $u = if ($place -eq 'github') { 'https://raw.githubusercontent.com/BobbyYsq/flow/main/latest' } else { "$place/latest" }
       if (-not (Get-First @($u) $latest $null)) { continue }
       $version, $sum = Get-Content $latest
-      $u = if ($place -eq 'github') { "https://github.com/BobbyYsq/flow/releases/download/v$version/flow.zip" } else { "$place/flow.zip" }
+      $u = if ($place -eq 'github') { "https://github.com/BobbyYsq/flow/releases/download/v$version/flow-install.zip" } else { "$place/flow.zip" }  # the same package, counted as an install (update.py, NAMES)
       Say "→ 下载 flow $version" "→ Downloading flow $version"
-      if (Get-First @($u) $zip $sum) { $got = $true; break }
+      if ((Get-First @($u) $zip $sum) -or ($place -eq 'github' -and (Get-First @($u.Replace('-install', '')) $zip $sum))) { $got = $true; break }
     }
     if (-not $got) { throw (&{ if ($zh) { 'flow 下载不下来' } else { 'flow could not be downloaded' } }) }
     & $python -m zipfile -e $zip $tmp

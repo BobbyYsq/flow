@@ -171,6 +171,12 @@ def line(does):
     return start + "python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does
 
 
+def git_line(program, does):
+    """One of flow's programs as git runs it by itself (a setting beginning with !): git's own shell, on Windows too."""
+    at, start = tilde(PLUGIN / program).replace("\\", "/"), "".join(f"{k}={shlex.quote(v)} " for k, v in where().items())
+    return f"!{start}python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does
+
+
 def ask(what):
     """The board's note for the keeper, one of NOTES. The last one counts."""
     assert what in NOTES, what

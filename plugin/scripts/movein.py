@@ -204,6 +204,8 @@ def _merge(name, came, fresh, key):
     if isinstance(value, dict):
         def both(now):
             low, high = (now, value) if fresh else (value, now)
+            if name == codehost.KEYS.name:
+                return codehost.both(low, high)
             rows = {k: [*{r["id"]: r for r in low[k] + high[k]}.values()] for k in low if isinstance(low[k], list) and isinstance(high.get(k), list)}  # his keys: a list, each with its id
             return {**low, **high, **rows}
         store.change(here, both, {}, lost_ok=not key)

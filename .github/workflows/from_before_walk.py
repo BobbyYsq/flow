@@ -25,8 +25,14 @@ else:
 KEEPS = not BEFORE.startswith("3.26.0-beta.")  # that one had no keeper yet
 if sys.argv[1] == "pack":
     def published(v):
-        with urllib.request.urlopen(f"https://github.com/BobbyYsq/flow/releases/download/v{v}/flow.zip", timeout=120) as r:
-            return r.read()
+        """Its package, made again from its tag: taking the real one would count as someone's download."""
+        with urllib.request.urlopen(f"https://github.com/BobbyYsq/flow/archive/refs/tags/v{v}.zip", timeout=120) as r:
+            source, out = zipfile.ZipFile(io.BytesIO(r.read())), io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as made:
+            for i in source.infolist():
+                if not i.is_dir():
+                    made.writestr("flow/" + i.filename.split("/", 1)[1], source.read(i))
+        return out.getvalue()
     try:
         data = published(BEFORE)
     except urllib.error.HTTPError as e:

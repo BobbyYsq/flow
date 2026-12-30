@@ -2,7 +2,9 @@
 
 # flow
 
-让不写代码的人和几家 AI 一起，把一个软件项目长期、正式地做下去：项目一直能接着做，结构不烂，你看得懂、能做决定。
+**AI 只管你这一句话。flow 管整个软件。**
+
+直接让 AI 一句一句地改，它只把这一句做好：打补丁，不找病根；越塞越长，越缠越紧；画面看着没问题，直到有一天动一处坏一片。flow 让 AI 先看清整个软件，再动手。它让不写代码的人和几家 AI 一起，把一个软件项目长期、正式地做下去：项目一直能接着做，结构不烂，你看得懂、能做决定。
 
 ## 它是什么
 
@@ -18,7 +20,7 @@
 
 ## 开始用（约 10 分钟）
 
-（不熟悉终端？打开 [安装说明页](https://bobbyysq.github.io/flow/)，一步步照着做。）
+（不熟悉终端？打开 [官网的下载页](https://bobbyysq.github.io/flow/zh/download/)，一步步照着做。教程、演示影片和常见问题也都在[官网](https://bobbyysq.github.io/flow/zh/)。）
 
 1. 打开终端（Mac 按 ⌘ 空格，输入「终端」；Windows 在开始菜单搜「PowerShell」），粘贴一行，回车：
    - Mac、Linux：`curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`

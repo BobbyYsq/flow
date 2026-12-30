@@ -202,7 +202,7 @@ def _put_in(again, pressed):
     found = update.check(pressed, again)
     if not found or not (found["go"] or again and found["version"] == update.installed()):
         return "nothing newer" if found else "no place answers"
-    version, url, mark = found["version"], found["url"], found["mark"]
+    version, urls, mark = found["version"], found["urls"], found["mark"]
     was, before, now = update.installed(), flowhome.BEFORE, HOME / "before.now"
     with_settings = found["settings"] and update.settings_kept(was)
     shutil.rmtree(flowhome.OLD, ignore_errors=True)  # there again afterwards: the program was replaced. So it must be gone before anything begins
@@ -214,7 +214,7 @@ def _put_in(again, pressed):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         try:
-            data = update.get(url, 200_000_000)
+            data = update.package(urls)
         except (OSError, ValueError) as e:
             return f"the package did not come: {e}"
         if hashlib.sha256(data).hexdigest() != mark:

@@ -8,13 +8,13 @@ import flowfiles
 import health_cards
 import health_folders
 import taskwork
+import words
 from health_code import CHECKS
 from vitals_book import DAY, RECENT, day, last_days, middle, most
 
 FAILED = re.compile(r"\W*FAIL\b")
 MENDS = re.compile(r"\bfix(es|ed)?\b|\brepair|\bbug|修", re.I)  # not shown to him: how a save's note speaks of mending
 UNDOES = re.compile(r"(\w+: *)?(revert\b|undo\b|撤|退回)", re.I)  # not shown to him: the same, of undoing
-OUT = re.compile("已发布|published|released", re.I)  # not shown to him: how the version history says that a version went out
 OF_TASK = re.compile(r"([a-z0-9][a-z0-9-]*)(?: [\d.,-]+)?:")
 AGAIN = ("planning", "awaiting-approval", "queued", "in-progress", "stuck", "paused")  # states after a hand-over that say: back to work
 
@@ -253,7 +253,8 @@ def versions(book, root, done):
     days = {}
     for _, d, _ in rows:
         days[d] = days.get(d, 0) + 1
-    out = sum(bool(OUT.search(status or "")) for *_, status in rows)
+    went = [w.lower() for w in words.every_form("已发布")] + ["published"]  # not shown to him: how a version history says it, in whatever language it was written
+    out = sum(any(w in (status or "").lower() for w in went) for *_, status in rows)
     book.put("v_all", len(rows), days)
     book.put("v_tasks", done / len(rows))
     book.put("v_public", out)

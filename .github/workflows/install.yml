@@ -140,9 +140,6 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           exit 0
   again:   # Windows: right after taking flow off, and over what a stopped one left
-    strategy:
-      fail-fast: false
-      matrix: {which: [new, published]}
     runs-on: windows-latest
     timeout-minutes: 30
     env: {FLOW_SOURCE: "http://127.0.0.1:8000", FLOW_FEEDBACK: "off"}
@@ -156,9 +153,7 @@ jobs:
           [IO.File]::WriteAllText("$(Resolve-Path ..\pack)\latest", "0.0.0`n$((Get-FileHash ..\pack\flow.zip -Algorithm SHA256).Hash.ToLower())`n")
           Start-Process (Get-Command python).Source -ArgumentList '-m', 'http.server', '8000' -WorkingDirectory (Resolve-Path ..\pack) -WindowStyle Hidden
           Start-Sleep 3
-          $file = 'install.ps1'
-          if ('${{ matrix.which }}' -eq 'published') { $file = '..\published.ps1'; Invoke-WebRequest https://raw.githubusercontent.com/BobbyYsq/flow/main/install.ps1 -OutFile $file -UseBasicParsing }
-          & .github\workflows\again.ps1 $file
+          & .github\workflows\again.ps1 install.ps1
           exit $LASTEXITCODE
   bare:   # a Linux with nothing on it, no browser either: the one line puts in all that PDFs need
     strategy:

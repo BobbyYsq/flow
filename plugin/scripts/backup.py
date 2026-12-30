@@ -169,7 +169,7 @@ def to_host(folder, host, key=""):
         had = codehost.keep(host, user, key)
         why = push(folder)  # only a new key for the copy he already has
         if had and (why or {}).get("refused"):  # it signs in but may not write there: the one before stays. Any other reason says nothing of the key
-            codehost.keep(host, had["user"], had["key"])
+            codehost.put_back(host, had)
         return why
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(folder).name).strip("-_") or "project-" + hashlib.sha1(str(folder).encode()).hexdigest()[:6]
     for n in ("", *(f"-{i}" for i in range(2, 30))):  # a name he already uses there is something else of his: the next one
@@ -214,7 +214,7 @@ def places():
 
 
 def about(folder):
-    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "how": h["how"], "user": codehost.user(i)} for i, h in codehost.HOSTS.items()]}
+    return {**status(folder), "places": places(), "hosts": codehost.about()}
 
 
 def act(folder, do, where="", key=""):

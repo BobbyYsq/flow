@@ -78,14 +78,15 @@ pdf_tools() {  # what prints a page as a PDF (plugin/scripts/printer.py): flow w
   else say "! 存 PDF 要用的东西没装成。不影响用 flow，它过后会自己再试。" "! What PDFs need could not be put in. flow works without it and will try again by itself."; fi
 }
 
+# macOS's own curl (8.14.1) says "well done" of an address that is not there when it may try again (--retry): a file that is there is what counts
 bar() {  # a download he watches
-  if [ -t 2 ]; then curl -fL --progress-bar --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; else get "$1" "$2"; fi; }
+  rm -f "$2"; if [ -t 2 ]; then curl -fL --progress-bar --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; else get "$1" "$2"; fi && [ -s "$2" ]; }
 moving() {  # $1: what it is doing; the rest is run, with something that moves until it ends
   local what="$1" pid s=0; shift; "$@" & pid=$!
   while kill -0 "$pid" 2>/dev/null; do [ -t 1 ] && printf '\r  %s %s s ' "$what" "$s"; sleep 1; s=$((s+1)); done
   [ -t 1 ] && printf '\r\033[K'; wait "$pid"
 }
-get() { curl -fsSL --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2"; }
+get() { rm -f "$2"; curl -fsSL --connect-timeout 10 --retry 2 --speed-limit 5000 --speed-time 30 "$1" -o "$2" && [ -s "$2" ]; }
 
 download() {  # the first place that gives both the version and a whole, unchanged package
   local place version sum zip
@@ -97,11 +98,11 @@ download() {  # the first place that gives both the version and a whole, unchang
     esac
     version=$(sed -n 1p "$TMP/latest"); sum=$(sed -n 2p "$TMP/latest")
     case $place in
-      github) zip="https://github.com/BobbyYsq/flow/releases/download/v$version/flow.zip" ;;
+      github) zip="https://github.com/BobbyYsq/flow/releases/download/v$version/flow-install.zip" ;;  # the same package, counted as an install (update.py, NAMES)
       *) zip="$place/flow.zip" ;;
     esac
     say "→ 下载 flow $version" "→ Downloading flow $version"
-    bar "$zip" "$TMP/flow.zip" || continue
+    bar "$zip" "$TMP/flow.zip" || { [ "$place" = github ] && bar "${zip/-install/}" "$TMP/flow.zip"; } || continue
     python3 - "$TMP" "$sum" <<'PY' && return
 import hashlib, sys, zipfile
 folder, want = sys.argv[1:]

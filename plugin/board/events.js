@@ -21,7 +21,8 @@ import {openHealth, openPrinciple, openPrinciples} from "./health.js";
 import {openKey, openVital} from "./longrun.js";
 import {openBackup} from "./backup.js";
 import {openCap} from "./paid.js";
-import {openAdd, openPSettings, removeProject} from "./psettings.js";
+import {openAdd} from "./add.js";
+import {openPSettings, removeProject} from "./psettings.js";
 import {openQuota} from "./quota.js";
 import {openRemote, phoneLater} from "./remote.js";
 import {openPick} from "./roles.js";
@@ -75,6 +76,8 @@ if(window.visualViewport&&!WIDE.matches){const vv=window.visualViewport;/* the k
    tag above), Safari itself shrinks the page with the keyboard and this only follows. The visible area also moves while the whole
    page bounces at its top (no field being typed in, so no keyboard): following that moved the page against his finger */
 const typing=()=>document.activeElement?.matches?.("input,textarea,[contenteditable]");
-const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";a.style.transform=vv.offsetTop&&typing()?`translateY(${vv.offsetTop}px)`:"";a.classList.toggle("kb",!!typing())};vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)
+const fit=()=>{const a=$("#app");a.style.height=vv.height+"px";a.style.transform=vv.offsetTop&&typing()?`translateY(${vv.offsetTop}px)`:"";a.classList.toggle("kb",!!typing());
+  document.documentElement.style.setProperty("--kbd",typing()?Math.max(0,innerHeight-vv.height)+"px":"0px")};  /* a page over it keeps its place: what the keyboard covers there can be scrolled up (sheet.css) */
+vv.addEventListener("resize",fit);vv.addEventListener("scroll",fit)
 /* typing starts or ends: the tab bar slides away or back with the keyboard (focus moving between two fields is not an end) */
 document.addEventListener("focusin",fit);vv.addEventListener("resize",placeSlash);document.addEventListener("focusout",()=>setTimeout(fit,0))}

@@ -5,7 +5,7 @@ import {said, tr} from "./words.js";
 import {ask, toast} from "./bits.js";
 import {loadHome, loadProject, render} from "./data.js";
 import {closeSheet, sheet} from "./sheet.js";
-import {askSetup, sayTo, sayWhy} from "./say.js";
+import {sayTo, sayWhy} from "./say.js";
 import {openBackup} from "./backup.js";
 import {openPaid} from "./paid.js";
 import {canTable, whoRow, withAIs} from "./roles.js";
@@ -15,23 +15,6 @@ export async function removeProject(id){const p=(S.home?.projects||[]).find(x=>x
   if(!await ask(practice?tr("删掉这个练习？你自己的项目不受影响，以后点「？」能再开一次。"):tr("从看板上移除「{p}」？电脑上的文件都不会删，以后能再添加回来。",{p:p?p.name:id}),practice?tr("删掉"):tr("移除"),true))return false;
   const r=await api("/api/remove",{p:id});if(r.result==="not stopped"){toast(tr("它的 AI 没停下来，先没移除：在终端里关掉它，或过一会儿再试"));return false}
   if(id===S.pid)openPage(null);await loadHome();render();return true}
-export function openAdd(){
-  sheet(tr("添加项目"),`<div class="seg" id="addseg" style="--n:2;--i:0"><span class="thumb"></span><button class="on" data-m="old">${tr("已有的项目")}</button><button data-m="new">${tr("新建项目")}</button></div>
-  <div id="addold"><div class="sec">${tr("项目文件夹在电脑上的位置")}</div><div class="group"><div class="row"><input class="field" id="addpath" placeholder="${tr("例如")} ~/code/my-app" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
-  <div class="explain">${tr("项目乱也没关系：AI 会先全部读一遍，整理好再告诉你发现了什么。")}</div></div>
-  <div id="addnew" hidden><div class="sec">${tr("哪一种")}</div><div class="seg" id="addkind" style="--n:2;--i:0"><span class="thumb"></span><button class="on" data-k="">${tr("软件开发")}</button><button data-k="chat">${tr("聊天")}</button></div>
-  <div class="sec">${tr("新项目的名字")}</div><div class="group"><div class="row"><input class="field" id="addname" placeholder="${tr("例如")} my-app" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>
-  <div class="explain" id="addwhy">${tr("会在电脑的 ~/code 下新建这个文件夹。")}</div></div>
-  <button class="btn" id="addgo">${tr("添加")}</button>`,sh=>{
-    let mode="old",kind="";sh.querySelectorAll("#addseg button").forEach((b,i)=>b.onclick=()=>{mode=b.dataset.m;$("#addseg",sh).style.setProperty("--i",i);sh.querySelectorAll("#addseg button").forEach(x=>x.classList.toggle("on",x===b));$("#addold",sh).hidden=mode!=="old";$("#addnew",sh).hidden=mode!=="new"});
-    /* a chat project (his decision 38): only chatting, like a project of the Claude app; always new */
-    sh.querySelectorAll("#addkind button").forEach((b,i)=>b.onclick=()=>{kind=b.dataset.k;$("#addkind",sh).style.setProperty("--i",i);sh.querySelectorAll("#addkind button").forEach(x=>x.classList.toggle("on",x===b));
-      $("#addname",sh).placeholder=tr("例如")+(kind?" "+tr("日常"):" my-app");$("#addwhy",sh).textContent=kind?tr("一个只用来聊天的项目，像 Claude App 里的「项目」：有说明、指令、文件和记忆，可以开很多个对话。会在电脑的 ~/code 下新建这个文件夹，名字可以用中文。"):tr("会在电脑的 ~/code 下新建这个文件夹。")});
-    $("#addgo",sh).onclick=async e=>{e.target.disabled=true;e.target.textContent=tr("添加中…");
-      try{const r=await api("/api/add",mode==="old"?{path:$("#addpath",sh).value}:{path:"",name:$("#addname",sh).value,kind});
-        if(r.kind){openPage(r.id,"overview");return}  /* a chat project, new or added again, has nothing to set up: its page at once */
-        await askSetup(r.id)}
-      catch(err){toast(err.message);e.target.disabled=false;e.target.textContent=tr("添加")}}})}
 /* the project's settings. Who develops and who reviews: a line each, picked with the same part as in the chat (roles.js openPick).
    What each AI can do is asked when the page opens (/api/ais). */
 export function openPSettings(){return withAIs(tr("项目设置"),psettings)}
