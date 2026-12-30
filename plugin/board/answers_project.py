@@ -7,6 +7,7 @@ from pathlib import Path
 
 import backup  # (server.py put plugin/scripts on the path)
 import chatproj
+import codehost
 import conversation
 import docmake
 import documents
@@ -159,6 +160,28 @@ def add(h, pid, body):
     return h.send(200 if "id" in res else 400, res)
 
 
+def repos(h, pid, q):
+    """The websites a project can be brought from; with one named, his projects there."""
+    return h.send(200, _repos(q["host"][0]) if q.get("host", [""])[0] in codehost.HOSTS else {"hosts": codehost.about()})
+
+
+def repos_with(h, pid, body):
+    """The same, with a key he just pasted."""
+    host = body.get("host")
+    return h.send(200, _repos(host, str(body.get("key") or ""))) if host in codehost.HOSTS else h.send(400, {"error": "no such host"})
+
+
+def _repos(host, key=""):
+    found, why = codehost.repos(host, key)
+    return {"said": why} if why else {"repos": found}
+
+
+def bring(h, pid, body):
+    """A project from there begins to come (module project-new); asked again, how far it is."""
+    why = newproject.bring(str(body.get("from") or ""))
+    return h.send(200, {"said": why} if why else newproject.coming())
+
+
 def remove(h, pid, body):
     """Off the board, no file deleted; what its AI is doing or holds now is stopped first."""
     if conversation.stop(pid) == "not stopped":
@@ -196,10 +219,12 @@ LOOK = {"/api/home": home,
         "/api/doc": doc,
         "/api/versions": versions,
         "/api/backup": backup_about,
+        "/api/repos": repos, "/api/bring": lambda h, pid, q: h.send(200, newproject.coming()),
         "/api/files": files, "/api/file": file("file"), "/api/chat-file": file("chat-file"), "/api/doc-file": doc_file_any}
 DO = {"/api/output/remove": output_remove,
       "/api/web": web,
       "/api/backup": backup_do,
       "/api/add": add,
+      "/api/repos": repos_with, "/api/bring": bring,
       "/api/remove": remove}
 TAKE = {"/api/pdf": (pdf, lambda name: refusal("太大了，印不成 PDF"))}

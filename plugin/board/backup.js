@@ -1,7 +1,7 @@
 /* 「备份」: a copy of this project's saves somewhere else, only if he wants one (module backup). */
 import {$, api, esc, S} from "./core.js";
 import {ago, said, tr} from "./words.js";
-import {ask, toast} from "./bits.js";
+import {ask, goes, toast} from "./bits.js";
 import {backTo, SH, sheet, whenRead} from "./sheet.js";
 
 export const openBackup=()=>whenRead(()=>api("/api/backup?p="+encodeURIComponent(S.pid)),open);
@@ -17,7 +17,7 @@ function open(d){
     on("#bkoff",async b=>{if(await ask(tr("以后不再往那里备份。已经在那里的不会删。"),tr("停止备份"),true))act(b,{do:"off"},tr("已停止备份"))});
     on("#bkfolder",b=>act(b,{do:"folder",where:$("#bkwhere",el).value},tr("备份好了")));
     el.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>{$("#bkwhere",el).value=b.dataset.place});
-    el.querySelectorAll("[data-host]").forEach(b=>b.onclick=()=>openHost(d.hosts.find(h=>h.id===b.dataset.host),(btn,key)=>act(btn,{do:b.dataset.host,key},tr("备份好了"),true)))};
+    el.querySelectorAll("[data-host]").forEach(b=>b.onclick=()=>openHost(d.hosts.find(h=>h.id===b.dataset.host),tr("建仓库并备份"),(btn,key)=>act(btn,{do:b.dataset.host,key},tr("备份好了"),true)))};
   draw()}
 /* what is not in the copy, in words; "": everything is */
 const lacks=d=>[d.behind&&tr("还有 {n} 次存档没备份",{n:d.behind}),d.unsaved&&tr("有 {n} 个文件改了还没存档，备份里没有",{n:d.unsaved}),d.held&&tr("main 上有 {n} 次存档不会放到网站上（放上去可能等于发布）",{n:d.held})].filter(Boolean).join(tr("；"));
@@ -31,8 +31,9 @@ function body(d){
     <div class="group">${d.hosts.map(h=>`<button class="row" data-host="${h.id}"><div class="main"><div class="t">${esc(h.name)}</div>${h.user?`<div class="s">${esc(h.user)}</div>`:""}</div><span class="chev">›</span></button>`).join("")}</div>`;
   return `<div class="explain" style="margin-top:0">${tr("你的代码和每一次存档都在这台电脑上，不备份也能用。备份是多放一份在别处：电脑坏了、丢了，还能拿回来。")}</div>`+
     (d.where?now+`<details class="more"><summary><div class="sec"><span>${tr("换个地方备份")}</span><span class="chev">›</span></div></summary>${pick}</details>`:pick)}
-function openHost(h,go){
+/* a website's key: where he makes it, and the place to paste it; label: what the button then does (go) */
+export function openHost(h,label,go){
   sheet(h.name,`<div class="explain" style="margin-top:0">${tr("1. 打开下面的页面，没有账号就先注册一个（免费）。")}</div><a class="btn plain" style="text-align:center;text-decoration:none" href="${esc(h.page)}" target="_blank" rel="noopener">${tr("打开 {h} 的钥匙页",{h:esc(h.name)})}</a>
     <div class="explain">2. ${esc(said(h.how))}</div><div class="explain">${tr("3. 贴在这里：")}</div><div class="group"><div class="row"><input class="field" id="bkkey" type="password" autocomplete="off" placeholder="${h.user?tr("已经有一把了，留空就用它"):tr("粘贴")}"></div></div>
-    <button class="btn" id="bkgo">${tr("建仓库并备份")}</button><div class="explain">${tr("钥匙只存在这台电脑上，只用来备份。")}</div>`,
-    el=>{const b=$("#bkgo",el);b.onclick=()=>{const key=$("#bkkey",el).value.trim();if(!key&&!h.user)return toast(tr("先把钥匙贴进来"));go(b,key)}})}
+    <button class="btn" id="bkgo">${label}</button><div class="explain">${tr("钥匙只存在这台电脑上，用来备份、下载你的项目、把改好的送回去。")}</div>`,
+    el=>{const b=$("#bkgo",el);goes($("#bkkey",el),b);b.onclick=()=>{const key=$("#bkkey",el).value.trim();if(!key&&!h.user)return toast(tr("先把钥匙贴进来"));go(b,key)}})}

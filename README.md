@@ -2,7 +2,9 @@ English · [中文](README.zh.md)
 
 # flow
 
-Lets someone who doesn't write code work with several AIs to build and maintain a software project over the long run, properly: the project can always be picked up again, its structure doesn't rot, and you understand it and can make the decisions.
+**AI takes care of your prompt. flow takes care of your software.**
+
+Ask an AI for one change after another and it does just what you asked: it patches instead of finding the cause, and the code grows longer and more tangled. The screen looks fine, until one day a small change breaks everything around it. flow makes the AI look at the whole software before it starts. It lets someone who doesn't write code work with several AIs to build and maintain a software project over the long run, properly: the project can always be picked up again, its structure doesn't rot, and you understand it and can make the decisions.
 
 ## What it is
 
@@ -18,7 +20,7 @@ Lets someone who doesn't write code work with several AIs to build and maintain 
 
 ## Getting started (about 10 minutes)
 
-(New to terminals? The [install page](https://bobbyysq.github.io/flow/) takes you through it step by step.)
+(New to terminals? The [download page](https://bobbyysq.github.io/flow/download/) takes you through it step by step. Tutorials, a demo film and common questions are on the [website](https://bobbyysq.github.io/flow/) too.)
 
 1. Open a terminal (Mac: ⌘ Space, type "Terminal"; Windows: search the Start menu for "PowerShell"), paste one line and press Enter:
    - Mac, Linux: `curl -fsSL https://raw.githubusercontent.com/BobbyYsq/flow/main/install.sh | bash`

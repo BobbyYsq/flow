@@ -20,9 +20,9 @@ ASKED = HOME / "asked"
 BEFORE = HOME / "before"  # his things (HIS) as they were before the version that is here now
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
 NEW = HOME / "plugin.new"  # the program about to take its place (install.py), there only while it is copied
-# every folder of flow's own program directly in HOME (python: only Windows' install makes it); the rest of HOME is his (settings, keys, attachments). Whoever makes a
+# every folder of flow's own program directly in HOME (python, python.new: only Windows' install makes them); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, NEW.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", "screen", *(["python"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser; screen: screen-walk
+PROGRAM = ("plugin", OLD.name, NEW.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", "screen", *(["python", "python.new"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser; screen: screen-walk
 BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 
@@ -169,6 +169,12 @@ def line(does):
         return start + 'python3 "' + at.replace("~/", "$HOME/", 1).replace("/", "\\") + '" ' + does
     start = "".join(f"{k}={shlex.quote(v)} " for k, v in where().items())
     return start + "python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does
+
+
+def git_line(program, does):
+    """One of flow's programs as git runs it by itself (a setting beginning with !): git's own shell, on Windows too."""
+    at, start = tilde(PLUGIN / program).replace("\\", "/"), "".join(f"{k}={shlex.quote(v)} " for k, v in where().items())
+    return f"!{start}python3 " + ("~/" + shlex.quote(at[2:]) if at.startswith("~/") else shlex.quote(at)) + " " + does
 
 
 def ask(what):

@@ -139,6 +139,22 @@ jobs:
           & $py .github\workflows\startup_walk.py ..\pack ..\pack-whole
           if ($LASTEXITCODE) { exit 1 }
           exit 0
+  again:   # Windows: right after taking flow off, and over what a stopped one left
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: {FLOW_SOURCE: "http://127.0.0.1:8000", FLOW_FEEDBACK: "off"}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install again and again
+        shell: powershell
+        run: |
+          mkdir ..\pack | Out-Null
+          git archive --prefix=flow/ -o ..\pack\flow.zip HEAD
+          [IO.File]::WriteAllText("$(Resolve-Path ..\pack)\latest", "0.0.0`n$((Get-FileHash ..\pack\flow.zip -Algorithm SHA256).Hash.ToLower())`n")
+          Start-Process (Get-Command python).Source -ArgumentList '-m', 'http.server', '8000' -WorkingDirectory (Resolve-Path ..\pack) -WindowStyle Hidden
+          Start-Sleep 3
+          & .github\workflows\again.ps1 install.ps1
+          exit $LASTEXITCODE
   bare:   # a Linux with nothing on it, no browser either: the one line puts in all that PDFs need
     strategy:
       fail-fast: false

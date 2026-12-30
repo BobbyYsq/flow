@@ -8,6 +8,7 @@
 .sheet.small{right:auto;top:auto;bottom:auto;margin:0;max-width:none;border-radius:20px;opacity:0;transform:scale(.12);transition:transform .32s var(--ease),opacity .2s .06s}
 .sheet.small.show{opacity:1;transform:none;transition:transform .6s var(--spring),opacity .16s}
 .sheet.small .spages{flex:0 1 auto;display:flex;flex-direction:column}.sheet.small .spage{position:relative;inset:auto;flex:0 1 auto;min-height:0}
+.sheet:not(.small) .scroll{padding-bottom:var(--kbd,0px)}  /* as much more to scroll as the phone's keyboard covers (events.js) */
 .sheet.small .scroll{flex:0 1 auto}.spage.sm .pad{padding:0 0 14px}
 .phead{flex:none;padding:18px 20px 8px}.phead h1{margin:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .phead [data-close]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}  /* no 「完成」 to see: there for who hears the page */

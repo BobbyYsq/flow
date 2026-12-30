@@ -18,15 +18,21 @@ SAYERS = ("msg", "word", "refusal", "reason")  # the program-side ways to say so
 
 
 def _programs():
-    return sorted((PLUGIN / "board").glob("*.py")) + sorted((PLUGIN / "scripts").rglob("*.py"))
+    return [PLUGIN / "install.py", *sorted((PLUGIN / "board").glob("*.py")), *sorted((PLUGIN / "scripts").rglob("*.py"))]
+
+
+def _either(n):
+    """The sentences an argument can be: itself, or each side of an "a if … else b"."""
+    if isinstance(n, ast.IfExp):
+        return _either(n.body) + _either(n.orelse)
+    return [n] if isinstance(n, ast.Constant) and isinstance(n.value, str) else []
 
 
 def _said(tree):
     """The first argument of every msg("…") / word("…") / refusal("…") call: a sentence a program shows him."""
     for n in ast.walk(tree):
-        if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) in SAYERS and n.args \
-                and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
-            yield n.args[0]
+        if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", None)) in SAYERS and n.args:
+            yield from _either(n.args[0])
 
 
 def board_keys():

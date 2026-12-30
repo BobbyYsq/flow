@@ -4,63 +4,30 @@ a private repository at GitHub, GitLab or Gitee that flow makes with the key he 
 
   python3 backup.py push [project folder]     copy what is new (the AIs run it: a development project after each commit that
                                               lands on develop, a chat project after each commit; RULES.md and CHAT.md)
-  python3 backup.py credential get            git asks here for the key of a host (git's credential helper protocol)
 
 Before every push to a host the repository is asked for the way a stranger would: if it shows itself, it is public, and
 nothing goes there. `main`, the branch a project of his own shows as its first at the host, and tags do not go to a host (that can release
-something); a folder gets everything.
-Keys are in HOME/backup-keys.json, readable by him only: never in the project, an address or a command line."""
+something); a folder gets everything."""
 import contextlib
 import hashlib
-import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 
+import codehost
 import flowhome
 import store
 import words
+from codehost import git, web_of
 from msg import msg
 
-KEYS, STATE = flowhome.HOME / "backup-keys.json", flowhome.HOME / "backup.json"
+STATE = flowhome.HOME / "backup.json"
 NAME = "backup"  # the remote flow makes; without it the project's own "origin" is the copy
-HOSTS = {  # all a new website needs is here: the page where he makes a key, filled in as far as the host allows; how: what he does there; api: who he is, then a new private repository
-    "github": {"name": "GitHub", "host": "github.com", "api": "https://api.github.com",
-               "page": "https://github.com/settings/tokens/new?" + urlencode({"description": "flow backup", "scopes": "repo", "default_expires_at": "none"}),
-               "how": msg("页面打开后，什么都不用改，拉到最下面点绿色的「Generate token」，复制出来的那一串。"),
-               "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
-    "gitlab": {"name": "GitLab", "host": "gitlab.com", "api": "https://gitlab.com/api/v4",
-               "page": "https://gitlab.com/-/user_settings/personal_access_tokens?" + urlencode({"name": "flow backup", "scopes": "api"}),
-               "how": msg("页面打开后，什么都不用改，点「Create」或「Generate token」，复制出来的那一串。"),
-               "who": ("/user", "username"), "new": ("/projects", {"visibility": "private"})},
-    "gitee": {"name": "Gitee", "host": "gitee.com", "api": "https://gitee.com/api/v5",
-              "page": "https://gitee.com/profile/personal_access_tokens/new",
-              "how": msg("点「生成新令牌」，勾上 user_info 和 projects，提交，复制出来的那一串。"),
-               "who": ("/user", "login"), "new": ("/user/repos", {"private": True})},
-}
-
-
-def git(folder, *args, timeout=60):
-    """(worked, what it said). It never stops to ask a question; a host he gave a key for gets that key."""
-    cmd = ["git"]
-    me = f'!"{Path(sys.executable).as_posix()}" "{Path(__file__).resolve().as_posix()}" credential'
-    for host in store.load(KEYS, {}):
-        cmd += ["-c", f"credential.https://{host}.helper=", "-c", f"credential.https://{host}.helper={me}"]
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes", "LC_ALL": "C"}
-    try:
-        r = subprocess.run([*cmd, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, env=env, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return False, str(e)
-    return r.returncode == 0, (r.stdout + r.stderr).strip() if r.returncode else r.stdout.strip()
-
-
 def _places(folder, name):
     """Every address a push to this remote goes to (it can fetch from one and push to others)."""
     good, at = git(folder, "remote", "get-url", "--push", "--all", name)
@@ -72,19 +39,8 @@ def target(folder):
     for name in (NAME, "origin"):
         at = _places(folder, name)
         if at:
-            return name, next((a for a in at if _web(a)), at[0])
+            return name, next((a for a in at if web_of(a)), at[0])
     return "", ""
-
-
-def _web(at):
-    """A host's address as a web page's, "" for a folder: git@host:a/b.git and ssh://git@host/a/b → https://host/a/b."""
-    m = re.match(r"(?:ssh://)?[\w.-]+@([\w.-]+)(?::\d+)?[:/](.+)$", at)
-    at = f"https://{m[1]}/{m[2]}" if m else at
-    if not at.startswith(("https://", "http://")):
-        return ""
-    u = urlparse(at)
-    host = u.netloc.rpartition("@")[2]  # with its port: another port there is another website
-    return f"{u.scheme if ':' in host else 'https'}://{host}{u.path.removesuffix('/').removesuffix('.git')}"  # a name or key inside the address is left out
 
 
 def seen_by_strangers(web):
@@ -116,7 +72,7 @@ def _every(folder):
 def _branches(folder, at):
     """The branches that go to the copy: all into a folder, all but the ones that can release something at a host."""
     every, held = _every(folder), _releases(folder)
-    return every if not _web(at) else [b for b in every if b not in held] or every[:1]
+    return every if not web_of(at) else [b for b in every if b not in held] or every[:1]
 
 
 def _releases(folder):
@@ -137,7 +93,7 @@ def status(folder):
     going = _branches(folder, at)
     missing = lambda args: int(n) if (r := git(folder, "rev-list", "--count", *args, f"--remotes={name}"))[0] and (n := r[1]).isdigit() else 0  # noqa: E731
     held = [b for b in _every(folder) if b not in going]
-    return {"where": _web(at) or at, "folder": not _web(at), "own": name == NAME, "t": done.get("t", 0), "why": done.get("why"),
+    return {"where": web_of(at) or at, "folder": not web_of(at), "own": name == NAME, "t": done.get("t", 0), "why": done.get("why"),
             "behind": missing([*going, "--not"]) if going else 0, "unsaved": len(git(folder, "status", "--porcelain")[1].splitlines()),
             "held": missing(["--no-merges", *held, "--not", *going]) if held else 0}
 
@@ -162,14 +118,14 @@ def _push(folder):
         return msg("这个项目没有设备份。")
     if not _branches(folder, at):
         return msg("项目里还没有存档，没有东西可备份。")
-    web = _web(at)
+    web = web_of(at)
     if not web:
         if not Path(at).is_dir():
             return msg("找不到备份的文件夹：{f}。是移动硬盘的话，插上再试。", f=at)
         good, said = git(folder, "push", name, "--all", timeout=900)
         good, said = git(folder, "push", name, "--tags", timeout=900) if good else (good, said)
         return None if good else msg("没备份成：{why}", why=said[-300:])
-    for web in filter(None, map(_web, _places(folder, name))):
+    for web in filter(None, map(web_of, _places(folder, name))):
         public = seen_by_strangers(web)
         if public is None:
             return msg("没连上 {h}，过一会儿会再试。", h=urlparse(web).hostname)
@@ -202,48 +158,24 @@ def to_folder(folder, where):
     return _set(folder, str(home)) if good else msg("没备份成：{why}", why=said[-300:])
 
 
-def saved_keys():
-    """Every key he saved for a website (feedback.clean takes them out of a note)."""
-    return [k for h in store.load(KEYS, {}).values() if len(k := str(h.get("key") or "")) >= 8]
-
-
-def _ask(host, key, path, data=None):
-    """(status, answer) from a host's API; status 0: not reached."""
-    h = {"Authorization": f"Bearer {key}", "User-Agent": "flow", "Content-Type": "application/json"}
-    req = urllib.request.Request(HOSTS[host]["api"] + path, data=json.dumps(data).encode() if data is not None else None, headers=h)
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return r.status, json.loads(r.read() or b"{}")
-    except urllib.error.HTTPError as e:
-        return e.code, {}
-    except (OSError, ValueError):
-        return 0, {}
-
-
 def to_host(folder, host, key=""):
     """Make a private repository there with his key (the one kept, or a new one) and copy the project into it."""
-    h = HOSTS[host]
-    key = key.strip() or store.load(KEYS, {}).get(h["host"], {}).get("key", "")
-    code, me = _ask(host, key, h["who"][0])
-    if not code:
-        return msg("没连上 {h}，过一会儿会再试。", h=h["name"])
-    if code != 200 or not me.get(h["who"][1]):
-        return msg("{h} 不认这把钥匙。重新复制一次，前后别漏字。", h=h["name"])
-    user = me[h["who"][1]]
-    keep = lambda: store.change(KEYS, lambda keys: {**keys, h["host"]: {"user": user, "key": key}}, {})  # noqa: E731  only one that did what it is for replaces the one that works
+    h = codehost.HOSTS[host]
+    user, key, why = codehost.sign_in(host, key)
+    if why:
+        return why
     name, at = target(folder)
-    if name == NAME and _web(at).startswith(f"https://{h['host']}/{user}/"):
-        had = store.load(KEYS, {}).get(h["host"])
-        keep()
+    if name == NAME and web_of(at).startswith(f"https://{h['host']}/{user}/"):
+        had = codehost.keep(host, user, key)
         why = push(folder)  # only a new key for the copy he already has
         if had and (why or {}).get("refused"):  # it signs in but may not write there: the one before stays. Any other reason says nothing of the key
-            store.change(KEYS, lambda keys: {**keys, h["host"]: had}, {})
+            codehost.put_back(host, had)
         return why
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(folder).name).strip("-_") or "project-" + hashlib.sha1(str(folder).encode()).hexdigest()[:6]
     for n in ("", *(f"-{i}" for i in range(2, 30))):  # a name he already uses there is something else of his: the next one
-        code, made = _ask(host, key, h["new"][0], {"name": base + n, **h["new"][1]})
+        code, made = codehost.ask(host, key, h["new"][0], {"name": base + n, **h["new"][1]})
         if code in (200, 201):
-            keep()
+            codehost.keep(host, user, key)  # only one that did what it is for replaces the one that works
             return _set(folder, f"https://{h['host']}/{made.get('full_name') or made.get('path_with_namespace') or f'{user}/{base}{n}'}.git")
         if code not in (400, 409, 422):
             break
@@ -282,7 +214,7 @@ def places():
 
 
 def about(folder):
-    return {**status(folder), "places": places(), "hosts": [{"id": i, "name": h["name"], "page": h["page"], "how": h["how"], "user": store.load(KEYS, {}).get(h["host"], {}).get("user", "")} for i, h in HOSTS.items()]}
+    return {**status(folder), "places": places(), "hosts": codehost.about()}
 
 
 def act(folder, do, where="", key=""):
@@ -292,17 +224,11 @@ def act(folder, do, where="", key=""):
     elif do == "folder":
         said = to_folder(folder, where)
     else:
-        said = to_host(folder, do, key) if do in HOSTS else push(folder)
+        said = to_host(folder, do, key) if do in codehost.HOSTS else push(folder)
     return {**about(folder), "said": said}
 
 
 def main(args):
-    if args[:1] == ["credential"]:
-        asked = dict(line.split("=", 1) for line in sys.stdin.read().splitlines() if "=" in line)
-        mine = store.load(KEYS, {}).get(asked.get("host", ""))
-        if args[1:] == ["get"] and mine and asked.get("protocol") == "https":
-            print(f"username={mine['user']}\npassword={mine['key']}")
-        return 0
     if args[:1] != ["push"]:
         print(__doc__)
         return 2

@@ -1,9 +1,7 @@
 """How far each task got, told by git: which modules and classes its commits changed, which checks it changed, and a
 fingerprint of flow's records with the work on the open tasks. Module task-work. What the task files themselves say is
-flowfiles, which this reads and never the other way round: the status card needs no git, so it waits for none.
+flowfiles, which this reads and never the other way round: the status card asks git only which record is the newest.
 Mechanical only: counted, never judged."""
-import os
-import subprocess
 import zlib
 from pathlib import Path
 
@@ -12,26 +10,12 @@ import health_folders
 import health_cards  # which module and class each file belongs to: the same for the ruler and the board
 from flowfiles import header, is_open, read
 import flowfiles
+import taskbranches
+from taskbranches import Unread, git
 from health_code import CHECKS  # which files are checks, by name: the same for the ruler and the board
 from health import reason  # a word the board shows him translated
 
 TODO, CHANGING, DONE, NEW, BROKEN, UNREAD = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题"), reason("读不到")  # how far each module got: the page shows them translated
-
-
-class Unread(Exception):
-    """The history could not be read (no git, not a repository, damaged): never taken for "nothing there"."""
-
-
-def git(root, *args):
-    """What git says, "" when it says no (1: no such branch). It could not answer at all: Unread, with its reason."""
-    try:
-        r = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True,
-                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})  # only reads: never takes the lock an AI committing needs
-    except OSError as e:
-        raise Unread(str(e)) from e
-    if r.returncode not in (0, 1):
-        raise Unread((r.stderr.strip().splitlines() or [f"git: {r.returncode}"])[0][:200])
-    return r.stdout if r.returncode == 0 else ""
 
 
 def began(root, tid):
@@ -153,11 +137,13 @@ def version(root):
         newest = max(newest, p.stat().st_mtime)  # a translation arriving changes what the board shows
         count += 1
     work = ""  # a task being built changes what the board shows with every commit and every changed file
-    for p in (folder / "tasks").glob("*.md") if (folder / "tasks").is_dir() else ():
-        if is_open(header(read(p), ("state",)).get("state")):
+    newer = {t: text for t, (text, _) in taskbranches.newest(root).items()}  # the board shows these, not the folder's
+    for tid, text in {**{p.stem: read(p) for p in (folder / "tasks").glob("*.md")}, **newer}.items():
+        work += str(zlib.crc32(text.encode())) if tid in newer else ""
+        if is_open(header(text, ("state",)).get("state")):
             try:
-                work += git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{p.stem}").strip()
-                if git(root, "branch", "--show-current").strip() == p.stem:
+                work += git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}").strip()
+                if git(root, "branch", "--show-current").strip() == tid:
                     work += git(root, "status", "--porcelain", "--untracked-files=all")
             except Unread as e:
                 work += str(e)

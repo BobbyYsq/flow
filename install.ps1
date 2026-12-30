@@ -74,6 +74,21 @@ function Install-Flow {
     }
     Say '没发出去。' 'It could not be sent.'
   }
+  function Wait-Removal {  # flow being taken off this computer right now (uninstall.py's last step goes on by itself): what is put in meanwhile would be deleted with the old
+    $leaf = Split-Path $flow -Leaf
+    while ($busy = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains($leaf) -and $_.CommandLine -match 'install\.py"?\s+remove|Remove-Item -LiteralPath' })) {
+      $p = Get-Process -Id $busy[0].ProcessId -ErrorAction SilentlyContinue
+      if ($p) { Wait-Moving $p '上一次的 flow 还在删，等它删完' 'the flow from before is still being removed' }
+    }
+  }
+  function Test-Python($exe) {  # it runs and is whole; there being a file says neither. A half one may stop at a message of Windows' own: ended after a while
+    if (-not (Test-Path $exe)) { return $false }
+    try {
+      $p = Start-Process $exe -ArgumentList '-I', '-c', '"import ssl, socket, sqlite3, ctypes, zipfile"' -WindowStyle Hidden -PassThru; $null = $p.Handle
+      if (-not $p.WaitForExit(30000)) { $p.Kill(); return $false }
+      return $p.ExitCode -eq 0
+    } catch { return $false }
+  }
   function Reload-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine') }
 
   try {
@@ -93,17 +108,28 @@ function Install-Flow {
     }
     Say '✓ Git 有了' '✓ Git is here'
 
+    Wait-Removal
     $python = Join-Path $flow 'python\python.exe'
-    if (-not (Test-Path $python)) {
+    if (-not (Test-Python $python)) {
       Say '→ 装 flow 用的 Python（只放在 flow 自己的文件夹里）' '→ Installing a Python for flow (kept in its own folder)'
       $day = '20261211'
       $name, $sum = if ($arm) { "cpython-3.12.16+$day-aarch64-pc-windows-msvc-install_only_stripped.tar.gz", '57f85c827b81a001f5ee2776d1f828b025003e9f80f2949f5def18d3da8b1e00' }
                     else { "cpython-3.12.16+$day-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", '7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd' }
       $esc = $name.Replace('+', '%2B'); $tar = Join-Path $tmp 'python.tar.gz'
       if (-not (Get-First @("https://github.com/astral-sh/python-build-standalone/releases/download/$day/$esc", "https://registry.npmmirror.com/-/binary/python-build-standalone/$day/$esc") $tar $sum)) { throw (&{ if ($zh) { 'Python 下载不下来' } else { 'Python could not be downloaded' } }) }
-      New-Item -ItemType Directory -Force $flow | Out-Null
-      & "$env:SystemRoot\System32\tar.exe" -xzf $tar -C $flow
-      if (-not (Test-Path $python)) { throw 'Python was not unpacked' }
+      # unpacked beside its place and put there whole: stopped halfway, there is none rather than half of one
+      $new = Join-Path $flow 'python.new'; $old = Join-Path $flow 'python'
+      if (Test-Path $new) { Remove-Item -Recurse -Force $new }
+      New-Item -ItemType Directory -Force $new | Out-Null
+      & "$env:SystemRoot\System32\tar.exe" -xzf $tar -C $new
+      if (-not (Test-Python (Join-Path $new 'python\python.exe'))) { throw 'Python was not unpacked whole' }
+      for ($i = 0; (Test-Path (Join-Path $new 'python')) -and $i -lt 20; $i++) {  # Windows holds on to a file for a moment after it was used
+        if ($i) { Start-Sleep 1 }
+        if (Test-Path $old) { Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue }
+        if (-not (Test-Path $old)) { Move-Item (Join-Path $new 'python') $old -ErrorAction SilentlyContinue }
+      }
+      if (Test-Path (Join-Path $new 'python')) { throw (&{ if ($zh) { '坏掉的旧 Python 还被占着，换不掉。重启电脑，再运行一次同一行命令' } else { 'the broken Python from before is still in use. Restart the computer, then run the same line again' } }) }
+      Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue
     }
     # python3 for the AIs' shells: one starter for Git Bash, one for PowerShell and cmd; UTF-8 whatever the system's own
     $bin = Join-Path $flow 'bin'; New-Item -ItemType Directory -Force $bin | Out-Null
@@ -120,9 +146,9 @@ function Install-Flow {
       $u = if ($place -eq 'github') { 'https://raw.githubusercontent.com/BobbyYsq/flow/main/latest' } else { "$place/latest" }
       if (-not (Get-First @($u) $latest $null)) { continue }
       $version, $sum = Get-Content $latest
-      $u = if ($place -eq 'github') { "https://github.com/BobbyYsq/flow/releases/download/v$version/flow.zip" } else { "$place/flow.zip" }
+      $u = if ($place -eq 'github') { "https://github.com/BobbyYsq/flow/releases/download/v$version/flow-install.zip" } else { "$place/flow.zip" }  # the same package, counted as an install (update.py, NAMES)
       Say "→ 下载 flow $version" "→ Downloading flow $version"
-      if (Get-First @($u) $zip $sum) { $got = $true; break }
+      if ((Get-First @($u) $zip $sum) -or ($place -eq 'github' -and (Get-First @($u.Replace('-install', '')) $zip $sum))) { $got = $true; break }
     }
     if (-not $got) { throw (&{ if ($zh) { 'flow 下载不下来' } else { 'flow could not be downloaded' } }) }
     & $python -m zipfile -e $zip $tmp

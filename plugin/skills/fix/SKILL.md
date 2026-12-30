@@ -23,7 +23,7 @@ So a fix is one of three: **delete** what produces the problem, **change it in p
 9. **Get the yes.** Covered by a plan the owner started (a step of it, or your own work in that task) → you have it: go on, never ask twice. Not covered → a short plan (skill `plan`: what is wrong, why, what will be changed, what the owner will see, what the owner will no longer have or "nothing", how it will be tried), header `awaiting-approval`, show it, and stop until the owner's start word. Several repairs waiting: one plan.
 10. **Make the one change**, at every place on the list of step 8. A redesign → skill `plan`: cards first, then every module on both sides.
 11. **Try it**: the steps of step 2 again, everything the change touches, and what the owner really does, with the real AI. Read the whole diff and ask what the change itself can break: what was there before and is gone, what happens when it stops halfway.
-12. **One lesson line** in `flow/lessons.md`, tagged `[module]`: the root, never a workaround; an older lesson it replaces is marked superseded. Outside a task also one line under `## 零散小改动（会并进下一个版本）` in `CHANGELOG.md` (skill `quick`, step 4).
+12. **One lesson line** in `flow/lessons.md`, tagged `[module]`: the root, never a workaround; an older lesson it replaces is marked superseded. Outside a task also one line under `## Small changes (they go into the next version)` (in the owner's language) in `CHANGELOG.md` (skill `quick`, step 4).
 
 Three fixes in a row did not hold → the design is wrong: skill `plan`.
 A fault of flow itself, met in another project: one line in `~/.flow3/plugin-issues.md` (only about flow, nothing of the project); do not fix flow from there.

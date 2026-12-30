@@ -18,6 +18,7 @@ import learn
 import login
 import movelink
 import moving
+import newproject
 import notices
 import os
 import phones
@@ -36,8 +37,8 @@ from msg import msg, refusal, refused
 import projectkeys
 
 def at_rest():
-    """Nothing is cut off when flow restarts or goes now: no AI is answering, no move is on its way."""
-    return conversation.quiet() and not movelink.busy()
+    """Nothing is cut off when flow restarts or goes now: no AI is answering, no move and no project is on its way."""
+    return conversation.quiet() and not movelink.busy() and not newproject.busy()
 
 
 USAGE_CACHE, USAGE_LOCK = {}, threading.Lock()

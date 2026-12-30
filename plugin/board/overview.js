@@ -9,6 +9,9 @@ import {mapTags, unread} from "./map.js";
 import {needsList} from "./talk.js";
 import {ringOf} from "./quota.js";
 
+/* the status in a version heading, as the file says it; the keys are the file's */
+const STATUS={"已收":()=>tr("已收"),"已发布":()=>tr("已发布"),"已发布、已收":()=>tr("已发布、已收"),"补记":()=>tr("补记")};  /* not shown to him */
+
 export function overviewView(){
   const P=S.proj,T=P.tasks||[],F=focusTask(),W=T.find(OPEN);const ai=(P.ais||{})[P.ai]||P.ai;  /* W: the task being worked on (first in work order); F: the one he follows */
   const dev=(S.usage||[]).findIndex(u=>u.ai===P.ai);const u=dev>=0?S.usage[dev]:null;
@@ -17,7 +20,7 @@ export function overviewView(){
   const nowSub=P.running&&W?esc(W.line):P.needs.length?esc(P.needs[0].needs):W?esc(W.line):tr("没有进行中的任务");
   let h=`<div class="card status" ${WIDE.matches?"":'data-tab="chat"'}><div class="main"><div class="t">${P.running?`<span class="dots" style="margin-right:6px"><i></i><i></i><i></i></span>`:""}${now}</div><div class="s">${nowSub}</div></div>${u?ringOf(u,dev):""}</div>`;
   /* the version he has now: the first version heading of the project's version history */
-  if(P.release)h+=`<div class="group" style="margin-top:12px"><button class="row" data-doc="CHANGELOG.md"><div class="main"><div class="t">${tr("版本 {v}",{v:esc(P.release.version)})}</div><div class="s">${esc(P.release.date)}${P.release.status?" · "+esc(tr(P.release.status)):""} · ${tr("看版本历史")}</div></div><span class="chev">›</span></button></div>`;
+  if(P.release)h+=`<div class="group" style="margin-top:12px"><button class="row" data-doc="CHANGELOG.md"><div class="main"><div class="t">${tr("版本 {v}",{v:esc(P.release.version)})}</div><div class="s">${esc(P.release.date)}${P.release.status?" · "+esc(STATUS[P.release.status]?.()??P.release.status):""} · ${tr("看版本历史")}</div></div><span class="chev">›</span></button></div>`;
   /* the project's own web product on his phone (产品网页, set in project settings): one tap opens it */
   if(P.web?.url)h+=`<div class="group" style="margin-top:12px"><a class="row" href="${esc(P.web.url)}" target="_blank" rel="noopener"><div class="main"><div class="t">${tr("在手机上打开")}</div><div class="s" style="overflow-wrap:anywhere">${tr("这个项目的网页 · 只有你自己的设备能打开")}</div></div><span class="chev">›</span></a></div>`;
   /* ② what needs him */

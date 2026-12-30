@@ -70,5 +70,7 @@ export const stepList=t=>(t.steps||[]).length?`<div class="steps">`+t.steps.map(
   return `<div class="stp ${ok?"done":t.started&&n===t.now&&!t.waits.includes(n)?"cur":""}"><span class="n">${ok?"✓":n}</span><div class="main"><div>${esc(name)}${t.waits.includes(n)?`<span class="s"> · ${tr("在等结果")}</span>`:""}</div>${k?`<div class="s sk">${esc(k)}</div>`:""}</div></div>`}).join("")+`</div>`:"";
 /* what most need not read (a long why, another way): its name, a tap shows it; open: " open" when it starts open */
 export const fold=(t,inner,open="")=>`<details class="more"${open}><summary><div class="sec"><span>${t}</span><span class="chev">›</span></div></summary>${inner}</details>`;
+/* the return key of a box does what the button under it does: on a phone the keyboard may cover that button */
+export const goes=(box,btn)=>{box.enterKeyHint="go";box.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229){e.preventDefault();btn.click()}})};
 /* one line of a list of steps, the first is 0; at: the step he is on. sub: a line under it */
 export const step=(n,at,t,sub="")=>`<div class="row"><div class="main"><div class="t" style="${n>at?"color:var(--sub)":""}">${n+1}. ${t}</div>${sub?`<div class="s">${sub}</div>`:""}</div><span class="pill ${n<at?"p-green":n===at?"p-blue":"p-gray"}">${n<at?tr("好了"):n===at?tr("现在做"):tr("等一下")}</span></div>`;

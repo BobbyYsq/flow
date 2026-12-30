@@ -35,7 +35,7 @@ def _goes():
 
 def about():
     """What the page says before he decides. own: what he put into flow's folder himself, which stays. commands: the same from a terminal, [his settings kept, all gone], for when the
-    board does not do it (README.md and tools/public/install-page.js give the first)."""
+    board does not do it (README.md and web/pages/help.html give the first)."""
     ais_setup.find_programs()
     return {"his": [msg(said) for said in dict.fromkeys(said for _, said in flowhome.HIS.values()) if said], "projects": [flowhome.tilde(p["path"]) for p in projectlist.projects() if p.get("path")], "home": flowhome.tilde(HOME),
             "programs": [name for cmd, name in used().items() if shutil.which(cmd)] + (["Tailscale"] if remote.program() else []), "commands": [flowhome.line("remove"), flowhome.line("remove all")], "own": [flowhome.tilde(p) for p in flowhome.not_ours()], "stuck": signin.stuck()}

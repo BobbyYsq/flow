@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 import ais
-import backup
+import codehost
 import flowhome
 import projectlist
 import store
@@ -89,7 +89,7 @@ def clean(text):
     """The text without what is his: his projects' folders, his home folder, his name and this computer's, what OUT lists, and first every key he
     saved, whatever it looks like."""
     text = str(text)[:SIZE * 5]
-    for held in (ais.saved_keys, backup.saved_keys):
+    for held in (ais.saved_keys, codehost.saved_keys):
         try:
             for key in held():
                 text = text.replace(key, "[key]")
