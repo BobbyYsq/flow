@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>AI 做的软件为什么越改越坏 · flow</title>
+<meta name="description" content="六个病根，和 flow 怎么治">
+<link rel="canonical" href="https://bobbyysq.github.io/flow/zh/why/">
+<link rel="alternate" hreflang="en" href="https://bobbyysq.github.io/flow/why/">
+<link rel="alternate" hreflang="zh" href="https://bobbyysq.github.io/flow/zh/why/">
+<link rel="alternate" hreflang="x-default" href="https://bobbyysq.github.io/flow/why/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flow">
+<meta property="og:title" content="AI 做的软件为什么越改越坏 · flow">
+<meta property="og:description" content="六个病根，和 flow 怎么治">
+<meta property="og:url" content="https://bobbyysq.github.io/flow/zh/why/">
+<meta property="og:image" content="https://bobbyysq.github.io/flow/media/share-zh.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faedda" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1c1612" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="../../brand/favicon.png">
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#main">直接看正文</a>
+<header class="top"><div class="wide">
+<a class="brand" href="../../zh/" aria-label="flow 首页"><img class="day" src="../../brand/flow.svg" alt="flow"><img class="night" src="../../brand/flow-dark.svg" alt="flow"></a>
+<nav id="menu" aria-label="菜单"><details><summary>产品</summary><ul><li><a href="../../zh/why/" aria-current="page">为什么越改越坏<small>六个病根，和 flow 怎么治</small></a></li><li><a href="../../zh/how/">怎么工作<small>从你说一句话，到你说「收」</small></a></li><li><a href="../../zh/features/">全部功能<small>一块看板，看住整个项目</small></a></li><li><a href="../../zh/cost/">要花多少钱<small>flow 免费，AI 用你自己的订阅</small></a></li><li><a href="../../zh/download/">下载<small>Mac、Windows、Linux，一行命令</small></a></li></ul></details><details><summary>适合谁</summary><ul><li><a href="../../zh/beginners/">不会写代码的人<small>你说得清想要什么，就够了</small></a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人<small>不用重做，接过来继续改</small></a></li><li><a href="../../zh/developers/">懂代码的人<small>全是文件，没有黑箱</small></a></li></ul></details><details><summary>学会用</summary><ul><li><a href="../../zh/tutorials/">教程<small>每篇几分钟，照着做</small></a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目<small>从装好到做出第一个东西</small></a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见<small>方案里每一段是什么，怎么提</small></a></li><li><a href="../../zh/tutorials/phone/">在手机上用<small>扫两个码，走到哪都能看</small></a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去<small>撤掉一处，或者退回某一版</small></a></li><li><a href="../../zh/tutorials/move/">换一台电脑<small>两台连同一个 Wi-Fi，直接传</small></a></li><li><a href="../../zh/help/">帮助<small>常见的问题和怎么办</small></a></li></ul></details><details><summary>关于</summary><ul><li><a href="../../zh/updates/">更新记录<small>每一版多了什么</small></a></li><li><a href="../../zh/proof/">我们怎么验证<small>考过什么，结果好坏都写</small></a></li><li><a href="../../zh/security/">安全与隐私<small>你的东西在哪，谁读得到</small></a></li><li><a href="../../zh/about/">关于 flow<small>为什么做它，怎么联系我们</small></a></li></ul></details></nav>
+<a class="lang" id="lang" href="../../why/" lang="en" hreflang="en">English</a>
+<a class="button" href="../../zh/download/">下载</a>
+<a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>菜单</b></a>
+</div></header>
+<main id="main">
+<div class="hero ring"><div class="text"><p class="kind">为什么越改越坏</p><h1>画面好好的，<wbr>底下在烂</h1><p class="lead">AI 做的软件，毛病很少出在第一天。是一次一次小改动攒出来的，每一次看着都没问题。</p></div></div>
+<section style="padding-top:0"><div class="text prose">
+<h2>打个比方：<wbr>没有图纸的房子</h2>
+<p>你有一间房子，每次要改什么，就临时叫一个师傅来。今天这位加个插座，从最近的地方拉根线。明天那位要挂柜子，不知道墙里有线，钻穿了，就在外面再绕一根。每个师傅都把你交代的那件事做好了，墙面也刷得很白。可是没有一个人知道，墙里现在是什么样子。</p>
+<p>直接让 AI 一句一句地改，就是这样。每段新聊天，都是一个新师傅。</p>
+<h2>一个记账小网页，<wbr>改了 50 次</h2>
+<p class="small">这个例子是编的，用来说明道理。</p>
+<ol class="steps">
+<li><h3>第 1 次：能记账了</h3><p>一段代码，干干净净。你很满意。</p></li>
+<li><h3>第 5 次：加个「按月合计」</h3><p>最快的办法，是在原来那段里接着往下写。它就接着写了。</p></li>
+<li><h3>第 12 次：你说「合计不对」</h3><p>真正的原因是有一笔账存了两遍。它没往回找，只在显示的地方减掉一次。数字对了，你说好。</p></li>
+<li><h3>第 25 次：加图表</h3><p>它不知道有「减一次」这回事，自己又算了一遍。现在图表和合计对不上。它再补一块，让两边看起来一样。</p></li>
+<li><h3>第 50 次：你只想改个日期格式</h3><p>合计错了，图表空了，存表格打不开。那段代码已经几千行，它读不完，只能猜。你说「修好」，它又补三块，坏了另外两处。</p></li>
+</ol>
+<p>每一步它都照你说的做了，每一步画面都对过。所以你很难说清，是哪一次弄坏的。其实是每一次。</p>
+
+<h2>六个病根</h2>
+<h3>1. 只管眼前这一句</h3>
+<p>AI 按你这句话有没有做到来干活。「以后好不好改」你没说，它也不会提醒你。</p>
+<p><b>flow：</b>动手前先写一份方案：要动哪几块、会牵连哪里、你会少掉什么。你点「开工」它才动。改一处，用到这一处的地方都要跟着改。</p>
+<h3>2. 打补丁</h3>
+<p>找病根慢，糊一层快，而且画面上看着一样。所以它往往选快的。</p>
+<p><b>flow：</b>修毛病先查原因，写下来，再动手。只许三种修法：删掉、改正、重新设计。旁边加一层绕过去，不许。</p>
+<h3>3. 不为以后打算</h3>
+<p>没有整体的设计，每加一样东西，都是临时找个地方塞。塞到后来，各块对不上，只好再拿补丁接起来。</p>
+<p><b>flow：</b>先定好整个软件分几块、每块管什么、块和块怎么接，再写代码。做到一半发现哪块不合适，停下来改设计，不硬接。</p>
+<h3>4. 全塞在一处</h3>
+<p>接着往下写最省事，所以一段代码会越来越长。长到它一口气读不完，它就会改自己没读过的地方。</p>
+<p><b>flow：</b>一块只做一件事。每次改完，用程序量一遍：一个文件超过 500 行就标出来，再按它管的事拆开。</p>
+<h3>5. 全缠在一起</h3>
+<p>要用什么，就伸手去拿最近的，不管那是不是别人家里的东西。每拿一次多一根线，最后拉哪根都会动一片。</p>
+<p><b>flow：</b>每一块都有一张卡，写明它能用哪几块。程序拿代码和卡片对，多出来的线会被指出来。全部画成一张图，你也看得到。</p>
+<h3>6. 它不记得</h3>
+<p>AI 只知道这段聊天里读过的东西。换一段聊天，或者聊得太长，当初为什么这样做就没了。</p>
+<p><b>flow：</b>你定过的事、踩过的坑、每一块管什么，都写成文件，和项目放在一起。哪个 AI 来，动手前都要先读。</p>
+
+<h2>我们自己就栽过</h2>
+<p>flow 的第 2 版就是这样报废的。赶着做完就走捷径，出了毛病就在旁边加一块，直到项目复杂得没有 AI 能整个读完，改哪里都可能碰坏别处。最后推倒，重写了第 3 版。</p>
+<p>第 3 版也没有全躲过：看板的一个文件越长越大，到 3.13.1 版有 1189 行、15 万多个字母，后来才按职责拆开。现在一个文件超过 500 行，就会被标出来。</p>
+
+<h2>别人量过的</h2>
+<ul>
+<li><a href="https://arxiv.org/abs/2603.24755">SlopCodeBench</a>（2026）：15 个 AI 在自己写的代码上一轮轮加功能。77% 的过程里，代码越来越往少数几段又长又复杂的地方堆；人写的项目也会这样，是 53%。有一段从 38 行长到 240 行，只用了 8 轮。</li>
+<li><a href="https://arxiv.org/abs/2603.03823">SWE-CI</a>（2026）：让 AI 长期维护 100 段真实项目。多数 AI 从头到尾没弄坏过旧功能的，不到四分之一；只有两个过了一半。</li>
+<li><a href="https://arxiv.org/abs/2511.04427">卡内基梅隆大学</a>（2025）：806 个开始用 AI 工具 Cursor 的开源项目，和相似的项目比。快的那部分两个月后没了，代码复杂了约 41%，一直留着。</li>
+</ul>
+<p>这些研究量的是 AI 会不会越改越坏，没有量 flow。</p>
+
+<h2>叮嘱一句「写好点」，<wbr>行不行</h2>
+<p>第一项研究试过：开头会好一些，往后变坏的速度一样。那 flow 不也是写给 AI 的话吗？有一部分是。但它还有三样，不靠 AI 自觉：</p>
+<ul><li><b>写下来的设计。</b>代码有没有走样，有东西可以对。</li><li><b>会量的程序。</b>太长、多出来的线，它数得出来，AI 说「没问题」不算。</li><li><b>没参与的 AI。</b>一块好不好，由没写过它的 AI 来看。</li></ul>
+
+<h2>flow 做不到什么</h2>
+<ul><li>它不能保证永远不改坏。AI 还是会犯错，只是错了找得到、退得回。</li><li>用了 flow，几个月、几年以后是不是真的更好，还没有人量过，我们也没有。</li><li>我们考过的是单件事：带着 flow 的步骤，没有比不带做得更对。<a href="../../zh/proof/">考试的全部结果</a></li></ul>
+</div></section>
+
+<section class="band"><div class="wide"><h2 class="head">接下来</h2><div class="grid"><a class="card" href="../../zh/how/"><h3>怎么工作</h3><p>从你说一句话，到你说「收」</p></a><a class="card" href="../../zh/proof/"><h3>我们怎么验证</h3><p>考过什么，结果好坏都写</p></a></div></div></section>
+</main>
+<footer class="foot" id="map"><div class="wide">
+<div class="cols"><div><h2>产品</h2><ul><li><a href="../../zh/why/">为什么越改越坏</a></li><li><a href="../../zh/how/">怎么工作</a></li><li><a href="../../zh/features/">全部功能</a></li><li><a href="../../zh/cost/">要花多少钱</a></li><li><a href="../../zh/download/">下载</a></li></ul></div><div><h2>适合谁</h2><ul><li><a href="../../zh/beginners/">不会写代码的人</a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人</a></li><li><a href="../../zh/developers/">懂代码的人</a></li></ul></div><div><h2>学会用</h2><ul><li><a href="../../zh/tutorials/">教程</a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目</a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见</a></li><li><a href="../../zh/tutorials/phone/">在手机上用</a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去</a></li><li><a href="../../zh/tutorials/move/">换一台电脑</a></li><li><a href="../../zh/help/">帮助</a></li></ul></div><div><h2>关于</h2><ul><li><a href="../../zh/updates/">更新记录</a></li><li><a href="../../zh/proof/">我们怎么验证</a></li><li><a href="../../zh/security/">安全与隐私</a></li><li><a href="../../zh/about/">关于 flow</a></li></ul></div></div>
+<p class="small">flow 是开源软件（Apache-2.0）。Claude、ChatGPT、Gemini、Lovable、GitHub 等名字属于各自的公司，flow 和它们没有隶属关系。</p>
+<p class="small"><a href="https://github.com/BobbyYsq/flow">GitHub</a> · <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a></p>
+</div></footer>
+<script src="../../site.js"></script>
+</body>
+</html>

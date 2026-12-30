@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>(function(){var c;try{c=localStorage.getItem("flow-lang")}catch(e){}
+if(c?c==="zh":/^zh/i.test((navigator.languages||[])[0]||navigator.language||""))location.replace("../zh/why/"+location.search+location.hash)})()</script>
+<title>Why AI-built software gets worse · flow</title>
+<meta name="description" content="Six causes, and what flow does about each">
+<link rel="canonical" href="https://bobbyysq.github.io/flow/why/">
+<link rel="alternate" hreflang="en" href="https://bobbyysq.github.io/flow/why/">
+<link rel="alternate" hreflang="zh" href="https://bobbyysq.github.io/flow/zh/why/">
+<link rel="alternate" hreflang="x-default" href="https://bobbyysq.github.io/flow/why/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flow">
+<meta property="og:title" content="Why AI-built software gets worse · flow">
+<meta property="og:description" content="Six causes, and what flow does about each">
+<meta property="og:url" content="https://bobbyysq.github.io/flow/why/">
+<meta property="og:image" content="https://bobbyysq.github.io/flow/media/share-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faedda" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1c1612" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="../brand/favicon.png">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top"><div class="wide">
+<a class="brand" href="../" aria-label="flow home"><img class="day" src="../brand/flow.svg" alt="flow"><img class="night" src="../brand/flow-dark.svg" alt="flow"></a>
+<nav id="menu" aria-label="Menu"><details><summary>Product</summary><ul><li><a href="../why/" aria-current="page">Why it gets worse<small>Six causes, and what flow does about each</small></a></li><li><a href="../how/">How it works<small>From one sentence to “accept”</small></a></li><li><a href="../features/">Features<small>One board to watch the whole project</small></a></li><li><a href="../cost/">What it costs<small>flow is free, the AI is your own subscription</small></a></li><li><a href="../download/">Download<small>Mac, Windows, Linux: one line</small></a></li></ul></details><details><summary>Who it is for</summary><ul><li><a href="../beginners/">If you cannot code<small>If you can say what you want, that is enough</small></a></li><li><a href="../lovable/">If your Lovable project is stuck<small>Do not start over, bring it and go on</small></a></li><li><a href="../developers/">If you write code<small>All files, no black box</small></a></li></ul></details><details><summary>Learn</summary><ul><li><a href="../tutorials/">Tutorials<small>A few minutes each, step by step</small></a></li><li><a href="../tutorials/first-project/">Your first project<small>From installed to your first finished thing</small></a></li><li><a href="../tutorials/plans/">Read a plan, say what to change<small>What each part of a plan is, and how to comment</small></a></li><li><a href="../tutorials/phone/">Use it on your phone<small>Scan two codes and watch from anywhere</small></a></li><li><a href="../tutorials/undo/">Go back when a change is wrong<small>Undo one change, or return to a version</small></a></li><li><a href="../tutorials/move/">Move to a new computer<small>Both on the same Wi-Fi, straight across</small></a></li><li><a href="../help/">Help<small>Common questions, and what to do</small></a></li></ul></details><details><summary>About</summary><ul><li><a href="../updates/">What is new<small>What each version brought</small></a></li><li><a href="../proof/">How we test it<small>What we tested, good and bad</small></a></li><li><a href="../security/">Security and privacy<small>Where your things are, and who can read them</small></a></li><li><a href="../about/">About flow<small>Why it exists, and how to reach us</small></a></li></ul></details></nav>
+<a class="lang" id="lang" href="../zh/why/" lang="zh-CN" hreflang="zh">中文</a>
+<a class="button" href="../download/">Download</a>
+<a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>Menu</b></a>
+</div></header>
+<main id="main">
+<div class="hero ring"><div class="text"><p class="kind">Why it gets worse</p><h1>The screen looks fine. Underneath, it rots</h1><p class="lead">Software made by AI seldom goes wrong on the first day. The trouble is saved up, one small change at a time, and each of them looked fine.</p></div></div>
+<section style="padding-top:0"><div class="text prose">
+<h2>Picture a house without drawings</h2>
+<p>You have a house, and call in a different workman whenever something needs doing. One adds a socket and runs a wire from the nearest spot. The next hangs a cupboard, does not know about the wire, drills through it, and leads a new one around the outside. Each of them did what you asked, and the walls are nicely painted. But nobody knows what is inside them any more.</p>
+<p>Asking an AI for one change after another works the same way. Every new chat is a new workman.</p>
+<h2>A small expenses page, changed 50 times</h2>
+<p class="small">This example is made up, to show the idea.</p>
+<ol class="steps">
+<li><h3>Change 1: it keeps your expenses</h3><p>One piece of code, neat and clean. You are pleased.</p></li>
+<li><h3>Change 5: add up each month</h3><p>The quickest way is to go on writing in the same piece. So it does.</p></li>
+<li><h3>Change 12: “the total is wrong”</h3><p>The real cause: one expense was saved twice. It does not look that far, and subtracts it once where the total is shown. The number is right, and you say fine.</p></li>
+<li><h3>Change 25: add a chart</h3><p>It knows nothing about the subtracting, and works the total out again by itself. Now chart and total disagree. One more patch makes them look the same.</p></li>
+<li><h3>Change 50: you only want the date written differently</h3><p>The total is wrong, the chart is empty, the export will not open. That piece of code has thousands of lines by now. It cannot read it all, so it guesses. You say “fix it”: three more patches, and two other things break.</p></li>
+</ol>
+<p>At every step it did what you asked, and at every step the screen was right for a while. That is why you cannot say which change broke it. All of them did.</p>
+
+<h2>The six causes</h2>
+<h3>1. It minds only your last sentence</h3>
+<p>The AI works to satisfy the sentence you typed. You said nothing about later, and it will not bring it up.</p>
+<p><b>flow: </b>A plan comes first: which parts it will touch, what hangs on them, what you would lose. Nothing moves until you press Start building. When one part changes, everything that uses it has to change with it.</p>
+<h3>2. It patches</h3>
+<p>Finding the cause is slow, covering it is quick, and on the screen they look the same. So it tends to take the quick way.</p>
+<p><b>flow: </b>It looks for the cause first and writes it down. Only three kinds of repair are allowed: remove, correct, design again. Adding something to get around the fault is not.</p>
+<h3>3. It does not think ahead</h3>
+<p>Without a design for the whole, each new thing goes wherever there is room. In the end the parts do not fit, and patches have to join them.</p>
+<p><b>flow: </b>First it settles which parts there are, what each is for and how they meet. Then it writes code. If a part turns out not to fit, it stops and changes the design.</p>
+<h3>4. It piles everything in one place</h3>
+<p>Writing on in the same place is the least trouble, so one piece keeps growing. Once it is too long to read in one go, the AI changes things it has not read.</p>
+<p><b>flow: </b>One part, one job. After each change a program measures: a file of more than 500 lines is marked, to be divided by what it does.</p>
+<h3>5. It ties everything together</h3>
+<p>Whatever it needs, it takes from the nearest place, even from deep inside another part. Every time adds a thread, until pulling any one of them moves everything.</p>
+<p><b>flow: </b>Each part has a card that names the parts it may use. A program compares the code with the cards and points out any thread that should not be there. You see it all as one map.</p>
+<h3>6. It does not remember</h3>
+<p>An AI knows only what it has read in this chat. Start a new one, or let it get too long, and the reasons are gone.</p>
+<p><b>flow: </b>What you decided, what went wrong before and what each part is for are files kept with your project. Whichever AI comes has to read them before it starts.</p>
+
+<h2>It happened to us</h2>
+<p>Version 2 of flow ended this way. Shortcuts were taken to finish sooner, and faults were covered by adding something next to them, until the project was too complex for any AI to read in full and every change risked breaking something else. We threw it away and wrote version 3.</p>
+<p>Version 3 did not escape it altogether. One file of the board kept growing, to 1,189 lines and over 150,000 letters in 3.13.1, before we divided it by what each part does. Today a file is marked as soon as it passes 500 lines.</p>
+
+<h2>What others have measured</h2>
+<ul>
+<li><a href="https://arxiv.org/abs/2603.24755">SlopCodeBench</a> (2026): 15 AIs kept adding features to code they had written. In 77% of the runs it piled up more and more in a few long, tangled pieces. It happens in projects written by people too: 53%. One piece went from 38 lines to 240 in 8 rounds.</li>
+<li><a href="https://arxiv.org/abs/2603.03823">SWE-CI</a> (2026): 100 long stretches of upkeep from real projects. Most AIs got through fewer than a quarter of them without breaking something that used to work. Only two got past half.</li>
+<li><a href="https://arxiv.org/abs/2511.04427">Carnegie Mellon University</a> (2025): 806 open-source projects that took up the AI tool Cursor, compared with similar ones. The extra speed was gone after two months. The code was about 41% more complex, and stayed that way.</li>
+</ul>
+<p>These studies measured whether AI makes code worse. None of them measured flow.</p>
+
+<h2>Can't you just tell it to write good code?</h2>
+<p>The first study tried that. The start was better, but it got worse just as fast. And isn't flow also words for an AI? Partly. But three things in it do not depend on the AI's good will:</p>
+<ul><li><b>A written design.</b> There is something to hold the code against.</li><li><b>A program that measures.</b> It counts what is too long and which threads should not be there, whatever the AI says.</li><li><b>An AI that took no part.</b> How good a part is gets judged by one that did not write it.</li></ul>
+
+<h2>What flow cannot do</h2>
+<ul><li>It cannot promise that nothing ever breaks. The AI still makes mistakes. You can find them, and go back.</li><li>Whether a project is really better off with flow after months or years, nobody has measured yet, and neither have we.</li><li>What we have tested is single tasks: with flow's steps the AI got no more of them right than without. <a href="../proof/">All the results</a></li></ul>
+</div></section>
+
+<section class="band"><div class="wide"><h2 class="head">Next</h2><div class="grid"><a class="card" href="../how/"><h3>How it works</h3><p>From one sentence to “accept”</p></a><a class="card" href="../proof/"><h3>How we test it</h3><p>What we tested, good and bad</p></a></div></div></section>
+</main>
+<footer class="foot" id="map"><div class="wide">
+<div class="cols"><div><h2>Product</h2><ul><li><a href="../why/">Why it gets worse</a></li><li><a href="../how/">How it works</a></li><li><a href="../features/">Features</a></li><li><a href="../cost/">What it costs</a></li><li><a href="../download/">Download</a></li></ul></div><div><h2>Who it is for</h2><ul><li><a href="../beginners/">If you cannot code</a></li><li><a href="../lovable/">If your Lovable project is stuck</a></li><li><a href="../developers/">If you write code</a></li></ul></div><div><h2>Learn</h2><ul><li><a href="../tutorials/">Tutorials</a></li><li><a href="../tutorials/first-project/">Your first project</a></li><li><a href="../tutorials/plans/">Read a plan, say what to change</a></li><li><a href="../tutorials/phone/">Use it on your phone</a></li><li><a href="../tutorials/undo/">Go back when a change is wrong</a></li><li><a href="../tutorials/move/">Move to a new computer</a></li><li><a href="../help/">Help</a></li></ul></div><div><h2>About</h2><ul><li><a href="../updates/">What is new</a></li><li><a href="../proof/">How we test it</a></li><li><a href="../security/">Security and privacy</a></li><li><a href="../about/">About flow</a></li></ul></div></div>
+<p class="small">flow is open source (Apache-2.0). Claude, ChatGPT, Gemini, Lovable, GitHub and other names belong to their companies; flow is not affiliated with them.</p>
+<p class="small"><a href="https://github.com/BobbyYsq/flow">GitHub</a> · <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a></p>
+</div></footer>
+<script src="../site.js"></script>
+</body>
+</html>

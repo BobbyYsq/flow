@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>我们怎么验证 flow 有没有用 · flow</title>
+<meta name="description" content="考过什么，结果好坏都写">
+<link rel="canonical" href="https://bobbyysq.github.io/flow/zh/proof/">
+<link rel="alternate" hreflang="en" href="https://bobbyysq.github.io/flow/proof/">
+<link rel="alternate" hreflang="zh" href="https://bobbyysq.github.io/flow/zh/proof/">
+<link rel="alternate" hreflang="x-default" href="https://bobbyysq.github.io/flow/proof/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flow">
+<meta property="og:title" content="我们怎么验证 flow 有没有用 · flow">
+<meta property="og:description" content="考过什么，结果好坏都写">
+<meta property="og:url" content="https://bobbyysq.github.io/flow/zh/proof/">
+<meta property="og:image" content="https://bobbyysq.github.io/flow/media/share-zh.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faedda" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1c1612" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="../../brand/favicon.png">
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#main">直接看正文</a>
+<header class="top"><div class="wide">
+<a class="brand" href="../../zh/" aria-label="flow 首页"><img class="day" src="../../brand/flow.svg" alt="flow"><img class="night" src="../../brand/flow-dark.svg" alt="flow"></a>
+<nav id="menu" aria-label="菜单"><details><summary>产品</summary><ul><li><a href="../../zh/why/">为什么越改越坏<small>六个病根，和 flow 怎么治</small></a></li><li><a href="../../zh/how/">怎么工作<small>从你说一句话，到你说「收」</small></a></li><li><a href="../../zh/features/">全部功能<small>一块看板，看住整个项目</small></a></li><li><a href="../../zh/cost/">要花多少钱<small>flow 免费，AI 用你自己的订阅</small></a></li><li><a href="../../zh/download/">下载<small>Mac、Windows、Linux，一行命令</small></a></li></ul></details><details><summary>适合谁</summary><ul><li><a href="../../zh/beginners/">不会写代码的人<small>你说得清想要什么，就够了</small></a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人<small>不用重做，接过来继续改</small></a></li><li><a href="../../zh/developers/">懂代码的人<small>全是文件，没有黑箱</small></a></li></ul></details><details><summary>学会用</summary><ul><li><a href="../../zh/tutorials/">教程<small>每篇几分钟，照着做</small></a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目<small>从装好到做出第一个东西</small></a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见<small>方案里每一段是什么，怎么提</small></a></li><li><a href="../../zh/tutorials/phone/">在手机上用<small>扫两个码，走到哪都能看</small></a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去<small>撤掉一处，或者退回某一版</small></a></li><li><a href="../../zh/tutorials/move/">换一台电脑<small>两台连同一个 Wi-Fi，直接传</small></a></li><li><a href="../../zh/help/">帮助<small>常见的问题和怎么办</small></a></li></ul></details><details><summary>关于</summary><ul><li><a href="../../zh/updates/">更新记录<small>每一版多了什么</small></a></li><li><a href="../../zh/proof/" aria-current="page">我们怎么验证<small>考过什么，结果好坏都写</small></a></li><li><a href="../../zh/security/">安全与隐私<small>你的东西在哪，谁读得到</small></a></li><li><a href="../../zh/about/">关于 flow<small>为什么做它，怎么联系我们</small></a></li></ul></details></nav>
+<a class="lang" id="lang" href="../../proof/" lang="en" hreflang="en">English</a>
+<a class="button" href="../../zh/download/">下载</a>
+<a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>菜单</b></a>
+</div></header>
+<main id="main">
+<div class="hero"><div class="text"><p class="kind">我们怎么验证</p><h1>考过了，结果好坏都写在这里</h1><p class="lead">一句话：flow 的手册还没有让 AI 更会找毛病，也没有让它把单件事做得更对。它给你的是别的：先看方案，记得住，退得回。</p></div></div>
+<section style="padding-top:0"><div class="text prose">
+<h2>第一次：查代码的手册</h2>
+<p>拿 60 道真出过毛病的题，让同一个 AI 各查两遍：一遍带我们的手册，一遍只问一句「看看有没有问题」。</p>
+<div class="scroll"><table><tr><th></th><th>带手册</th><th>随口问一句</th></tr>
+<tr><td>查一次改动</td><td>38/60</td><td>41/60</td></tr><tr><td>查一整块代码</td><td>31/60</td><td>47/60</td></tr>
+<tr><td>换小一点的 AI，查一次改动</td><td>32/60</td><td>43/60</td></tr><tr><td>换小一点的 AI，查一整块</td><td>24/60</td><td>43/60</td></tr>
+<tr><td>手册改过一次以后，查一整块</td><td>77/120</td><td>86/120</td></tr><tr><td>手册整份重写以后，查一整块</td><td>91/120</td><td>87/120</td></tr></table></div>
+<p>旧手册反而更差，换小一点的 AI 差得更多，所以重写了。新手册不再拖后腿（只用大的那个 AI 重考过），但 91 比 87 可能只是碰巧，不能说它更好。</p>
+<h2>第二次：5 个最常用的技能</h2>
+<p>技能是写给 AI 看的一页页做事步骤。51 道真事改成的题，带技能做对 39 道，只给一句话也做对 39 道。看不出差别。</p>
+<p>考完改了 6 个技能。5 个有考题的重考，4 个不比旧的差，换上了；1 个不如旧的，没换。</p>
+<h2>这些考试说明不了什么</h2>
+<ul><li>每道题都是一段新的短对话。长对话里忘事、断了接着做、换人接手，这些 flow 主要在管的事，没有考到。</li>
+<li>题目多半来自 flow 自己，别的项目不一定一样。</li><li>考试是我们自己做的，不是第三方。出题、答题和大部分判卷用的是同一家公司的 AI；判卷的不知道哪份带了手册。</li></ul>
+<h2>平时怎么查</h2>
+<ul><li>公开新版之前，在 Mac、Windows 和 Linux 上各装一遍、用一遍、卸一遍，多数是全新的电脑。</li><li>改了画面，由没参与的 AI 像真人一样点一遍；动到钱、密钥或删除的，再由没参与的 AI 读一遍代码。</li><li>flow 自己就是用 flow 在做，每天都用。</li></ul>
+</div></section>
+
+<section class="band"><div class="wide"><h2 class="head">接下来</h2><div class="grid"><a class="card" href="../../zh/how/"><h3>怎么工作</h3><p>从你说一句话，到你说「收」</p></a><a class="card" href="../../zh/developers/"><h3>懂代码的人</h3><p>全是文件，没有黑箱</p></a></div></div></section>
+</main>
+<footer class="foot" id="map"><div class="wide">
+<div class="cols"><div><h2>产品</h2><ul><li><a href="../../zh/why/">为什么越改越坏</a></li><li><a href="../../zh/how/">怎么工作</a></li><li><a href="../../zh/features/">全部功能</a></li><li><a href="../../zh/cost/">要花多少钱</a></li><li><a href="../../zh/download/">下载</a></li></ul></div><div><h2>适合谁</h2><ul><li><a href="../../zh/beginners/">不会写代码的人</a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人</a></li><li><a href="../../zh/developers/">懂代码的人</a></li></ul></div><div><h2>学会用</h2><ul><li><a href="../../zh/tutorials/">教程</a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目</a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见</a></li><li><a href="../../zh/tutorials/phone/">在手机上用</a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去</a></li><li><a href="../../zh/tutorials/move/">换一台电脑</a></li><li><a href="../../zh/help/">帮助</a></li></ul></div><div><h2>关于</h2><ul><li><a href="../../zh/updates/">更新记录</a></li><li><a href="../../zh/proof/">我们怎么验证</a></li><li><a href="../../zh/security/">安全与隐私</a></li><li><a href="../../zh/about/">关于 flow</a></li></ul></div></div>
+<p class="small">flow 是开源软件（Apache-2.0）。Claude、ChatGPT、Gemini、Lovable、GitHub 等名字属于各自的公司，flow 和它们没有隶属关系。</p>
+<p class="small"><a href="https://github.com/BobbyYsq/flow">GitHub</a> · <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a></p>
+</div></footer>
+<script src="../../site.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>(function(){var c;try{c=localStorage.getItem("flow-lang")}catch(e){}
+if(c?c==="zh":/^zh/i.test((navigator.languages||[])[0]||navigator.language||""))location.replace("../zh/security/"+location.search+location.hash)})()</script>
+<title>Security and privacy · flow</title>
+<meta name="description" content="Where your things are, and who can read them">
+<link rel="canonical" href="https://bobbyysq.github.io/flow/security/">
+<link rel="alternate" hreflang="en" href="https://bobbyysq.github.io/flow/security/">
+<link rel="alternate" hreflang="zh" href="https://bobbyysq.github.io/flow/zh/security/">
+<link rel="alternate" hreflang="x-default" href="https://bobbyysq.github.io/flow/security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flow">
+<meta property="og:title" content="Security and privacy · flow">
+<meta property="og:description" content="Where your things are, and who can read them">
+<meta property="og:url" content="https://bobbyysq.github.io/flow/security/">
+<meta property="og:image" content="https://bobbyysq.github.io/flow/media/share-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faedda" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1c1612" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="../brand/favicon.png">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top"><div class="wide">
+<a class="brand" href="../" aria-label="flow home"><img class="day" src="../brand/flow.svg" alt="flow"><img class="night" src="../brand/flow-dark.svg" alt="flow"></a>
+<nav id="menu" aria-label="Menu"><details><summary>Product</summary><ul><li><a href="../why/">Why it gets worse<small>Six causes, and what flow does about each</small></a></li><li><a href="../how/">How it works<small>From one sentence to “accept”</small></a></li><li><a href="../features/">Features<small>One board to watch the whole project</small></a></li><li><a href="../cost/">What it costs<small>flow is free, the AI is your own subscription</small></a></li><li><a href="../download/">Download<small>Mac, Windows, Linux: one line</small></a></li></ul></details><details><summary>Who it is for</summary><ul><li><a href="../beginners/">If you cannot code<small>If you can say what you want, that is enough</small></a></li><li><a href="../lovable/">If your Lovable project is stuck<small>Do not start over, bring it and go on</small></a></li><li><a href="../developers/">If you write code<small>All files, no black box</small></a></li></ul></details><details><summary>Learn</summary><ul><li><a href="../tutorials/">Tutorials<small>A few minutes each, step by step</small></a></li><li><a href="../tutorials/first-project/">Your first project<small>From installed to your first finished thing</small></a></li><li><a href="../tutorials/plans/">Read a plan, say what to change<small>What each part of a plan is, and how to comment</small></a></li><li><a href="../tutorials/phone/">Use it on your phone<small>Scan two codes and watch from anywhere</small></a></li><li><a href="../tutorials/undo/">Go back when a change is wrong<small>Undo one change, or return to a version</small></a></li><li><a href="../tutorials/move/">Move to a new computer<small>Both on the same Wi-Fi, straight across</small></a></li><li><a href="../help/">Help<small>Common questions, and what to do</small></a></li></ul></details><details><summary>About</summary><ul><li><a href="../updates/">What is new<small>What each version brought</small></a></li><li><a href="../proof/">How we test it<small>What we tested, good and bad</small></a></li><li><a href="../security/" aria-current="page">Security and privacy<small>Where your things are, and who can read them</small></a></li><li><a href="../about/">About flow<small>Why it exists, and how to reach us</small></a></li></ul></details></nav>
+<a class="lang" id="lang" href="../zh/security/" lang="zh-CN" hreflang="zh">中文</a>
+<a class="button" href="../download/">Download</a>
+<a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>Menu</b></a>
+</div></header>
+<main id="main">
+<div class="hero"><div class="text"><p class="kind">Security and privacy</p><h1>Your things stay on your computer</h1><p class="lead">There is no flow account, and no flow server that keeps your projects.</p></div></div>
+<section style="padding-top:0"><div class="text prose">
+<h2>What is where</h2>
+<div class="scroll"><table><tr><th>What</th><th>Where it is</th><th>Who can read it</th></tr>
+<tr><td>Project files</td><td>A folder on your computer</td><td>You, and the AI you choose (the parts it works on)</td></tr>
+<tr><td>Chats</td><td>On your computer, in the AI tool's own folder</td><td>You, and that AI</td></tr>
+<tr><td>Keys and sign-ins</td><td>On your computer, outside the project</td><td>Your user on this computer. flow never puts them in a project or sends them to us</td></tr>
+<tr><td>Backup</td><td>Wherever you choose; none unless you do</td><td>Depends on that place</td></tr></table></div>
+<p>How an AI company treats what it reads is in its own privacy terms. You use your own account, just as if you used it directly.</p>
+<h2>What flow connects to</h2>
+<ul><li><b>The AI you choose</b>: it does the work.</li><li><b>GitHub</b>: to see whether there is a new version, and to download it.</li><li><b>Other download addresses</b>: when an AI program, or the small browser that makes PDFs, is installed, it comes from its own maker.</li><li><b>Our mailbox</b>: only if you said yes, or when you write to us yourself.</li><li><b>Features you turn on</b>: backup, the phone connection (Tailscale), phone notifications (they reach the phone through Apple or Google). Off means no connection.</li></ul>
+<h2>What is sent to us</h2>
+<p>When flow itself goes wrong, it asks whether it may tell its makers. Only if you say yes does it send: what failed, flow's version, your system's version and a random number. Your name, folders, addresses and keys are taken out first. You can see every note on the board before and after it goes, and turn this off any time. Projects, code and chats are never sent.</p><p>Two more cases. When you write to us yourself, the name you fill in, if any, goes with it. When installing fails there is no board yet: it asks you once in that window and, if you agree, sends the error and the last 20 lines of the install log.</p>
+<h2>The phone connection</h2>
+<p>Normally only this computer can open the board. A phone comes in through Tailscale, which lets in only devices signed in to your own account. On a rented server it takes https and a password; without both, the door stays shut.</p>
+<h2>Risks to know about</h2>
+<ul><li>The AI works on your computer: it can read and change the project's files and run commands. It can make mistakes. Keep a second copy of what matters.</li><li>flow is a test version, and no outside company has reviewed its security.</li><li>All of the code is public: <a href="https://github.com/BobbyYsq/flow">anybody can check it</a>.</li></ul>
+<h2>If you find a hole</h2><p>Please write to <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a> first, not in public, so that we can fix it.</p>
+<h2>This website</h2><p>No analytics, no ads, no cookies. If you switch the language, your browser remembers that one choice, on your side only. The site is hosted on GitHub Pages; like any host, GitHub sees visitors' network addresses.</p>
+</div></section>
+
+<section class="band"><div class="wide"><h2 class="head">Next</h2><div class="grid"><a class="card" href="../cost/"><h3>What it costs</h3><p>flow is free, the AI is your own subscription</p></a><a class="card" href="../help/"><h3>Help</h3><p>Common questions, and what to do</p></a></div></div></section>
+</main>
+<footer class="foot" id="map"><div class="wide">
+<div class="cols"><div><h2>Product</h2><ul><li><a href="../why/">Why it gets worse</a></li><li><a href="../how/">How it works</a></li><li><a href="../features/">Features</a></li><li><a href="../cost/">What it costs</a></li><li><a href="../download/">Download</a></li></ul></div><div><h2>Who it is for</h2><ul><li><a href="../beginners/">If you cannot code</a></li><li><a href="../lovable/">If your Lovable project is stuck</a></li><li><a href="../developers/">If you write code</a></li></ul></div><div><h2>Learn</h2><ul><li><a href="../tutorials/">Tutorials</a></li><li><a href="../tutorials/first-project/">Your first project</a></li><li><a href="../tutorials/plans/">Read a plan, say what to change</a></li><li><a href="../tutorials/phone/">Use it on your phone</a></li><li><a href="../tutorials/undo/">Go back when a change is wrong</a></li><li><a href="../tutorials/move/">Move to a new computer</a></li><li><a href="../help/">Help</a></li></ul></div><div><h2>About</h2><ul><li><a href="../updates/">What is new</a></li><li><a href="../proof/">How we test it</a></li><li><a href="../security/">Security and privacy</a></li><li><a href="../about/">About flow</a></li></ul></div></div>
+<p class="small">flow is open source (Apache-2.0). Claude, ChatGPT, Gemini, Lovable, GitHub and other names belong to their companies; flow is not affiliated with them.</p>
+<p class="small"><a href="https://github.com/BobbyYsq/flow">GitHub</a> · <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a></p>
+</div></footer>
+<script src="../site.js"></script>
+</body>
+</html>

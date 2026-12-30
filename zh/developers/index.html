@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>给懂代码的人 · flow</title>
+<meta name="description" content="全是文件，没有黑箱">
+<link rel="canonical" href="https://bobbyysq.github.io/flow/zh/developers/">
+<link rel="alternate" hreflang="en" href="https://bobbyysq.github.io/flow/developers/">
+<link rel="alternate" hreflang="zh" href="https://bobbyysq.github.io/flow/zh/developers/">
+<link rel="alternate" hreflang="x-default" href="https://bobbyysq.github.io/flow/developers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="flow">
+<meta property="og:title" content="给懂代码的人 · flow">
+<meta property="og:description" content="全是文件，没有黑箱">
+<meta property="og:url" content="https://bobbyysq.github.io/flow/zh/developers/">
+<meta property="og:image" content="https://bobbyysq.github.io/flow/media/share-zh.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faedda" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1c1612" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="../../brand/favicon.png">
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#main">直接看正文</a>
+<header class="top"><div class="wide">
+<a class="brand" href="../../zh/" aria-label="flow 首页"><img class="day" src="../../brand/flow.svg" alt="flow"><img class="night" src="../../brand/flow-dark.svg" alt="flow"></a>
+<nav id="menu" aria-label="菜单"><details><summary>产品</summary><ul><li><a href="../../zh/why/">为什么越改越坏<small>六个病根，和 flow 怎么治</small></a></li><li><a href="../../zh/how/">怎么工作<small>从你说一句话，到你说「收」</small></a></li><li><a href="../../zh/features/">全部功能<small>一块看板，看住整个项目</small></a></li><li><a href="../../zh/cost/">要花多少钱<small>flow 免费，AI 用你自己的订阅</small></a></li><li><a href="../../zh/download/">下载<small>Mac、Windows、Linux，一行命令</small></a></li></ul></details><details><summary>适合谁</summary><ul><li><a href="../../zh/beginners/">不会写代码的人<small>你说得清想要什么，就够了</small></a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人<small>不用重做，接过来继续改</small></a></li><li><a href="../../zh/developers/" aria-current="page">懂代码的人<small>全是文件，没有黑箱</small></a></li></ul></details><details><summary>学会用</summary><ul><li><a href="../../zh/tutorials/">教程<small>每篇几分钟，照着做</small></a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目<small>从装好到做出第一个东西</small></a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见<small>方案里每一段是什么，怎么提</small></a></li><li><a href="../../zh/tutorials/phone/">在手机上用<small>扫两个码，走到哪都能看</small></a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去<small>撤掉一处，或者退回某一版</small></a></li><li><a href="../../zh/tutorials/move/">换一台电脑<small>两台连同一个 Wi-Fi，直接传</small></a></li><li><a href="../../zh/help/">帮助<small>常见的问题和怎么办</small></a></li></ul></details><details><summary>关于</summary><ul><li><a href="../../zh/updates/">更新记录<small>每一版多了什么</small></a></li><li><a href="../../zh/proof/">我们怎么验证<small>考过什么，结果好坏都写</small></a></li><li><a href="../../zh/security/">安全与隐私<small>你的东西在哪，谁读得到</small></a></li><li><a href="../../zh/about/">关于 flow<small>为什么做它，怎么联系我们</small></a></li></ul></details></nav>
+<a class="lang" id="lang" href="../../developers/" lang="en" hreflang="en">English</a>
+<a class="button" href="../../zh/download/">下载</a>
+<a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>菜单</b></a>
+</div></header>
+<main id="main">
+<div class="hero"><div class="wide"><p class="kind">懂代码的人</p><h1>全是文件，没有黑箱</h1><p class="lead">flow 不替你调度模型。它给 AI 一页规则和一组技能，把状态写成 Markdown 放进你的仓库，再用一个本机网页显示出来。</p><div class="buttons"><a class="button" href="https://github.com/BobbyYsq/flow">看源代码</a></div></div></div>
+<section style="padding-top:0"><div class="wide"><div class="grid">
+<div class="card rise"><h3>规则和技能</h3><p><code>plugin/RULES.md</code> 每个对话先读；<code>plugin/skills/</code> 里每个技能管一段工作，由 AI 自己打开。</p></div>
+<div class="card rise"><h3>状态在仓库里</h3><p>决定、教训、任务、模块说明都在 <code>flow/</code>，跟着 Git 走，任何 AI 或人都读得懂。</p></div>
+<div class="card rise"><h3>12 条工程原则</h3><p>低耦合、一个事实只放一处、小文件……每条写明出处，由一个程序量、由没参与的 AI 判。</p></div>
+<div class="card rise"><h3>程序不驱动 AI</h3><p>程序只显示、转发，并在花钱、额度和登录安全上拦一道。要理解的事都由 AI 判断。</p></div>
+<div class="card rise"><h3>几家命令行工具</h3><p>跑的是你电脑上的 Claude Code、Codex 等官方工具，用你自己的登录。加一家，看 <code>plugin/scripts/tools/base.py</code>。</p></div>
+<div class="card rise"><h3>少依赖</h3><p>Python 标准库加原生网页，没有构建步骤。用到的别人的东西写在 <code>NOTICE</code>。</p></div>
+</div></div></section>
+<section class="band"><div class="text prose"><h2 style="margin-top:0">装之前先看脚本</h2><p>安装是一行从网上取脚本来运行的命令。不放心，就先打开看：</p><ul><li><a href="https://github.com/BobbyYsq/flow/blob/main/install.sh">install.sh</a> (Mac, Linux)</li><li><a href="https://github.com/BobbyYsq/flow/blob/main/install.ps1">install.ps1</a> (Windows)</li></ul>
+<p>安装包下载后会核对指纹，对不上就不装。flow 自己的东西都在 <code>~/.flow3</code>。</p><p>这个文件夹外面，它还会动这些：Claude Code 的插件和状态行，Codex 的钩子（<code>~/.codex/hooks.json</code>），别的 AI 的技能文件夹里指向 flow 的链接，开机自动打开，桌面图标，Windows 上你的 PATH；电脑上缺 git 或 Python 时装上，没设过 git 名字的话设一个。所以不想要了，别直接删文件夹，用「看板设置 → 卸载 flow」：它会把这些一起收走，只留下 git、Python 和那个名字。</p>
+<h2>装在服务器上</h2><p>也能装在自己租的 Linux 服务器上，用一个有密码的 https 网址打开。步骤在 <a href="https://github.com/BobbyYsq/flow#readme">README</a>。</p>
+<h2>一起改</h2><p>Apache-2.0 许可。毛病和建议发到 <a href="https://github.com/BobbyYsq/flow/issues">GitHub Issues</a>。</p></div></section>
+
+<section class="band"><div class="wide"><h2 class="head">接下来</h2><div class="grid"><a class="card" href="../../zh/proof/"><h3>我们怎么验证</h3><p>考过什么，结果好坏都写</p></a><a class="card" href="../../zh/security/"><h3>安全与隐私</h3><p>你的东西在哪，谁读得到</p></a></div></div></section>
+</main>
+<footer class="foot" id="map"><div class="wide">
+<div class="cols"><div><h2>产品</h2><ul><li><a href="../../zh/why/">为什么越改越坏</a></li><li><a href="../../zh/how/">怎么工作</a></li><li><a href="../../zh/features/">全部功能</a></li><li><a href="../../zh/cost/">要花多少钱</a></li><li><a href="../../zh/download/">下载</a></li></ul></div><div><h2>适合谁</h2><ul><li><a href="../../zh/beginners/">不会写代码的人</a></li><li><a href="../../zh/lovable/">Lovable 项目改不动了的人</a></li><li><a href="../../zh/developers/">懂代码的人</a></li></ul></div><div><h2>学会用</h2><ul><li><a href="../../zh/tutorials/">教程</a></li><li><a href="../../zh/tutorials/first-project/">做第一个项目</a></li><li><a href="../../zh/tutorials/plans/">看懂方案，提意见</a></li><li><a href="../../zh/tutorials/phone/">在手机上用</a></li><li><a href="../../zh/tutorials/undo/">改坏了，退回去</a></li><li><a href="../../zh/tutorials/move/">换一台电脑</a></li><li><a href="../../zh/help/">帮助</a></li></ul></div><div><h2>关于</h2><ul><li><a href="../../zh/updates/">更新记录</a></li><li><a href="../../zh/proof/">我们怎么验证</a></li><li><a href="../../zh/security/">安全与隐私</a></li><li><a href="../../zh/about/">关于 flow</a></li></ul></div></div>
+<p class="small">flow 是开源软件（Apache-2.0）。Claude、ChatGPT、Gemini、Lovable、GitHub 等名字属于各自的公司，flow 和它们没有隶属关系。</p>
+<p class="small"><a href="https://github.com/BobbyYsq/flow">GitHub</a> · <a href="mailto:flow.feedback@outlook.com">flow.feedback@outlook.com</a></p>
+</div></footer>
+<script src="../../site.js"></script>
+</body>
+</html>
