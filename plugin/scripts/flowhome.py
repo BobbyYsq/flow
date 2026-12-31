@@ -13,16 +13,17 @@ from pathlib import Path
 import store
 
 USUAL = Path.home() / ".flow3"
-HOME = Path(os.environ.get("FLOW3_HOME", USUAL))
+HOME = Path(os.environ.get("FLOW3_HOME") or USUAL)  # set to nothing: not set, never the folder it happens to run in
 PLUGIN = HOME / "plugin"  # where install.py puts the plugin; commands flow writes for AIs run it from here
 TOKEN = HOME / "token"
 ASKED = HOME / "asked"
 BEFORE = HOME / "before"  # his things (HIS) as they were before the version that is here now
+NOW = HOME / "before.now"  # the same while an update is under way; lying there afterwards, it was broken off and these may be the only good copy (aside)
 OLD = HOME / "plugin.old"  # the program before this one. Every flow that is out there goes back to it when a new version does not start, and knows from this folder being there that the program was replaced: install.py always leaves it
 NEW = HOME / "plugin.new"  # the program about to take its place (install.py), there only while it is copied
 # every folder of flow's own program directly in HOME (python, python.new: only Windows' install makes them); the rest of HOME is his (settings, keys, attachments). Whoever makes a
 # new one adds it here, or taking flow off leaves it behind (uninstall.py)
-PROGRAM = ("plugin", OLD.name, NEW.name, BEFORE.name, "before.now", "before.now.new", "browser", "browser.part", "browser.new-*", "screen", *(["python", "python.new"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser; screen: screen-walk
+PROGRAM = ("plugin", OLD.name, NEW.name, BEFORE.name, NOW.name, NOW.name + ".new", "browser", "browser.part", "browser.new-*", "screen", *(["python", "python.new"] if os.name == "nt" else []), ".claude-plugin")  # browser: module pdf-browser; screen: screen-walk
 BIN = ("caddy", "caddy.new", "caddy.old", *(("python3", "python3.cmd") if os.name == "nt" else ()))  # what flow puts in HOME/bin (python3: only Windows' install); he may keep programs of his own there
 HIS = {}
 
@@ -53,6 +54,7 @@ VITALS = _his("vitals", True, "项目的监测数字")  # numbers of chats whose
 HEALTH = _his("health", False, "")  # measured again when it is gone
 WEB = _his("caddy", False, "看板自己的网址的设置（租来的服务器上才有）")
 NOT_BACK = _his("not-given-back-*", False, "没能放回去的设置的备份")  # what an update could not put back (keeper.py): the only good copy, keys too
+PAST = "claude_past_quota"  # his switch in settings.json: go on with Claude past its line, which may cost money. Only his own hand turns it on: it goes to no other computer (movein.py) and does not come back with an older version (keeper.py)
 OTHERS = ("settings.json", "hooks.json", ".claude.json")  # another program's file flow changes (store.change with theirs=): Claude Code's settings, Codex's hooks, Claude Code's own list. A new one is a name here
 for _n in OTHERS:
     _his(store.originals(_n), False, "改别的程序的设置之前留的备份")
@@ -76,7 +78,7 @@ MOVES = {**dict.fromkeys(("settings.json", "guide.json", "feedback.json", "learn
          **dict.fromkeys(("ready.json", "models.json", "model-lists.json", "backup.json", "steps.json", "skills-used.json", "login.json", "logins.json", "phones.json", TOKEN.name, KEYS.name, HEALTH.name, PRACTICE.name, WEB.name, NOT_BACK.name, *map(store.originals, OTHERS)), STAYS)}
 LOGIN, LOGINS = HOME / "login.json", HOME / "logins.json"  # the password of his web address and who is signed in there (login.py)
 NOTES = ("update", "again", "remove", "remove all")  # what the board may ask of the keeper; what each does: keeper.py DO
-PORT = int(os.environ.get("FLOW3_PORT", "8871"))
+PORT = int(os.environ.get("FLOW3_PORT") or "8871")
 
 
 # flow as a plugin of Claude Code: its name there, and the file where Claude says which copy it reads (into-ais puts it in,
@@ -103,6 +105,14 @@ def ours():
 def not_ours():
     """What lies in HOME and is not flow's: his own projects and files."""
     return sorted(set(HOME.iterdir()) - set(ours())) if HOME.is_dir() else []
+
+
+def aside(folder):
+    """Settings saved for an update that could not go back to their place: kept out of the way under a name of their own, which the
+    page tells him (update.about) and no later update or uninstall takes for its own. Returns that name."""
+    to = HOME / NOT_BACK.name.replace("*", time.strftime("%Y%m%d-%H%M%S"))
+    store.patient(lambda: os.replace(folder, to), 10)
+    return to.name
 
 
 def second():
@@ -213,8 +223,9 @@ def tilde(path):
 
 
 def token():
-    """What a page must show to be let in, made the first time it is asked for."""
-    if not TOKEN.exists():
+    """What a page must show to be let in, made the first time it is asked for. A file with nothing in it (a full disk) is none:
+    never "", which everyone can show."""
+    if not (TOKEN.exists() and TOKEN.read_text().strip()):
         store.write(TOKEN, secrets.token_urlsafe(24))
     return TOKEN.read_text().strip()
 

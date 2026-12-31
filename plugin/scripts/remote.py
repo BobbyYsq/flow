@@ -101,14 +101,14 @@ def serve(port, on=True, target=None):
     if public():
         done, why = publicdoor.set_products([p for p in publicdoor.products() if p != port] + ([port] if on else []))
         return (True, web(port) if on else "") if done else (False, _refused("Caddy", why))
+    at = _handed_on()
+    if at is None:  # nor stop what may be another page of his
+        return False, _refused("Tailscale", "")
     if not on:
-        if (_handed_on() or {port: target or port}).get(port) != (target or port):
+        if at.get(port) != (target or port):
             return True, ""  # not ours, or not there: nothing to stop
         r = tailscale("serve", f"--https={port}", "off")
         return (True, "") if r and r[0] == 0 else (False, _refused("Tailscale", r and r[1]))
-    at = _handed_on()
-    if at is None:
-        return False, _refused("Tailscale", "")
     if at.get(port, target or port) != (target or port):
         return False, msg("{p} 这个位置已经被你别的网页占着，flow 不会顶掉它。给产品换一个端口，或者先在电脑终端里关掉那一个。", p=port)
     done, why = _hand_on(port, target or port)

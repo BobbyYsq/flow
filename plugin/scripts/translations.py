@@ -38,7 +38,7 @@ import store  # noqa: E402
 import words  # noqa: E402
 from language import HOME  # noqa: E402
 from documents import PLUGIN_DOCS  # noqa: E402
-from flowtexts import PLUGIN_LANGUAGE, SKILL, ai_files, flow_file, flow_files  # noqa: E402
+from flowtexts import HERE, PLUGIN_LANGUAGE, SKILL, ai_files, flow_file, flow_files, original  # noqa: E402
 
 IN_PROJECT = "flow/translations"  # where a project keeps its translations, a folder a language; flow's own are in flowhome.TRANSLATIONS
 RECORD = "_stamps.json"  # in each language's folder: {translation's path: fingerprint of the source it was made from}
@@ -214,7 +214,9 @@ def read(root, doc, lang):
 def stamp(root, doc, lang, mark):
     """Record what the translation of doc in lang is made from: mark, the fingerprint of the source as it was read (todo gives
     it). flow may be updated while an AI translates: then it is out of date at once, never taken for the new text's."""
-    target(root, doc, lang)  # refuses a bad language name
+    at = target(root, doc, lang)  # refuses a bad language name
+    if doc.startswith(SKILL) and HERE.search(original(flow_file(doc)).read_text(encoding="utf-8")) and not HERE.search(Path(at).read_text(encoding="utf-8")):
+        raise ValueError("the line <!-- principles --> is missing from the translation: flow puts the engineering principles there. Put it back where the source has it")
     folder = base(root, doc) / lang
     _note(folder, {rel(doc): mark})
     if doc in ai_files(flow_files()):
@@ -298,7 +300,11 @@ def main(args):
         if not re.fullmatch(r"[0-9a-f]{12}", mark):
             print(f"not stamped: give the mark todo printed beside {doc} when you read its source")
             return 2
-        stamp(root, doc, lang, mark)
+        try:
+            stamp(root, doc, lang, mark)
+        except ValueError as e:
+            print(f"not stamped: {e}")
+            return 2
         print("stamped" if mark == now else "stamped, and out of date: its source changed while you translated. Compare, bring it up to date, stamp again with mark " + now)
     else:
         print(__doc__)

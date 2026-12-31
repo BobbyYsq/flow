@@ -3,6 +3,7 @@ own, compared with the fingerprints, and only then moved to where it belongs: br
 What comes in is another computer's word: a name that would leave its folder, or a link that points out of it, is never
 made. Nothing that is here already is overwritten: a project of the same name gets another."""
 import contextlib
+import filecmp
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import tarfile
 from pathlib import Path
 
 import ais
+import ais_usage
 import backup
 import codehost
 import flowhome
@@ -198,27 +200,35 @@ def _repath(data, pairs, other, only=b""):
 
 def _merge(name, came, fresh, key):
     """One of flow's settings files: what is new here is added; what is here already stays his, but on a computer with no
-    project yet the old one's word counts."""
+    project yet the old one's word counts. Returns what could not be both: a paid key by a name that another key has here."""
     here = flowhome.HOME / name
     value = store.load(came, None, lost_ok=True)
+    twice = []
     if isinstance(value, dict):
+        value.pop(flowhome.PAST, None)
         def both(now):
             low, high = (now, value) if fresh else (value, now)
             if name == codehost.KEYS.name:
                 return codehost.both(low, high)
             rows = {k: [*{r["id"]: r for r in low[k] + high[k]}.values()] for k in low if isinstance(low[k], list) and isinstance(high.get(k), list)}  # his keys: a list, each with its id
+            twice[:] = [r.get("name") or r["id"] for k in rows if key for r in low[k] if any(h["id"] == r["id"] and h.get("key") != r.get("key") for h in high[k])]
             return {**low, **high, **rows}
         store.change(here, both, {}, lost_ok=not key)
+    return [msg("付费密钥「{name}」（两台电脑上各有一把，只留了一把）", name=n) for n in twice]
 
 
 def _lay_in(came, to, done, change=None):
     """Files from a folder laid aside to where they belong, each only where nothing is there yet; each
-    one laid is added to done. change(bytes): what is written instead, for a .json or .jsonl."""
+    one laid is added to done. change(bytes): what is written instead, for a .json or .jsonl. Returns the names where
+    something else is already: those did not come, and he must be told."""
+    left = []
     for name, path in under(came, "")[1:] if came.is_dir() else [("", came)]:
         at = Path(str(to) + name)
         if path.is_dir():
             continue
         if os.path.lexists(_long(at)):
+            if not (os.path.isfile(_long(at)) and filecmp.cmp(_long(path), _long(at), shallow=False)):
+                left.append(name.lstrip("/") or at.name)
             continue
         os.makedirs(_long(at.parent), exist_ok=True)
         if change and path.suffix in (".json", ".jsonl"):
@@ -229,6 +239,7 @@ def _lay_in(came, to, done, change=None):
             os.utime(_long(path), (when, when))
         shutil.move(_long(path), _long(at))
         done.append(at)
+    return left
 
 
 def place(aside, manifest, missed):
@@ -270,13 +281,13 @@ def _put(aside, manifest, missed, done):
         old_id = p["entry"]["id"]
         sep = "\\" if manifest["nt"] else "/"
         here = [(sep.join((manifest["flow"], flowhome.UPLOADS.name, old_id)), str(flowhome.UPLOADS / pid)), (p["path"], str(at)), (manifest["flow"], str(flowhome.HOME))]
-        ids, unread = {}, list(p["unread"])
+        ids, unread, kept = {}, list(p["unread"]), []
         for tool in tools.ALL.values():
             came, laid = aside / "t" / tool.name / str(n), []
             if came.is_dir() and tool.records is not None:
                 try:
                     new = _apart(came, tool.lands(at))
-                    _lay_in(came, tool.lands(at), laid, change=lambda line, new=new: _renamed(_repath(line, here[1:2], other, b'"cwd":"'), new))
+                    kept += _lay_in(came, tool.lands(at), laid, change=lambda line, new=new: _renamed(_repath(line, here[1:2], other, b'"cwd":"'), new))
                     tool.rename({new.get(i, i): t for i, t in (p["titles"].get(tool.name) or {}).items() if re.fullmatch(r"[\w-]{8,64}", i) and isinstance(t, str)})
                     ids.update(new)
                     done += laid
@@ -288,7 +299,7 @@ def _put(aside, manifest, missed, done):
         for folder, name in ((flowhome.CHATS, pid), (flowhome.UPLOADS, pid), (flowhome.VITALS, pid), (flowhome.REMOVED, at.name)):
             came = aside / "f" / folder.name / str(n)
             if came.is_dir():
-                _lay_in(came, folder / name, done, change=(lambda line: _renamed(_repath(line, here, other), ids)) if folder == flowhome.CHATS else None)
+                kept += _lay_in(came, folder / name, done, change=(lambda line: _renamed(_repath(line, here, other), ids)) if folder == flowhome.CHATS else None)
         if os.name == "nt":
             codehost.git(at, "config", "core.filemode", "false")  # else every program in it counts as changed here
         if p.get("crlf") in ("true", "false", "input"):  # his files' line ends are as that computer kept them
@@ -298,15 +309,15 @@ def _put(aside, manifest, missed, done):
             p["backup"] = True
         _trees(at, p["path"])
         entries.append({**p["entry"], "id": pid, "name": p["entry"].get("name") or at.name, "path": str(at)})
-        said.append({"id": pid, "name": entries[-1]["name"], "path": flowhome.tilde(at), "again": p["again"], "left": p["left"], "trees": p["trees"], "unread": unread, "backup": p.get("backup", False),
-                     "missed": [m.split("/", 2)[2] for m in missed if m.startswith(f"p/{n}/")]})
+        said.append({"id": pid, "name": entries[-1]["name"], "path": flowhome.tilde(at), "again": p["again"], "left": p["left"], "cut": p.get("cut", []), "trees": p["trees"], "unread": unread, "backup": p.get("backup", False),
+                     "missed": [m.split("/", 2)[2] for m in missed if m.startswith(f"p/{n}/")] + kept})
     beside, lost = _his_own(aside, manifest, fresh, done)
     projectlist.change(lambda plist: plist + entries)
     done.clear()  # it is his now: what follows is written anew at every update too, and takes nothing back
     for after in ([projectkeys.write] if manifest["keys"] else []) + [_no_key, translations.render]:  # render: what every AI reads of flow, in the language that came
         with contextlib.suppress(Exception):
             after()
-    return {"projects": said, "missed": [m.partition("/")[2] for m in missed if not m.startswith("p/")] + lost, "beside": beside, "keys": manifest["keys"], "machine": str(manifest.get("machine") or "")[:60]}
+    return {"projects": said, "missed": [m.partition("/")[2] for m in missed if not m.startswith("p/")] + lost, "beside": beside, "keys": manifest["keys"], "loose": manifest.get("loose", False), "machine": str(manifest.get("machine") or "")[:60]}
 
 
 ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -346,7 +357,7 @@ def _trees(at, old):
 def _his_own(aside, manifest, fresh, done):
     """flow's own files and what he told each AI. A rules file that is here and says something else stays; the old one is put beside it. Returns the names of those, and of what
     could not be written here."""
-    beside, lost, merge = [], [], []
+    beside, lost, merge, spent = [], [], [], {}
     for name, how in flowhome.MOVES.items():
         came = aside / "h" / name
         if how not in (flowhome.GOES, flowhome.KEY) or not came.exists():
@@ -354,7 +365,11 @@ def _his_own(aside, manifest, fresh, done):
         if came.suffix == ".json":
             merge.append((name, came, fresh, how == flowhome.KEY))
         else:
-            _lay_in(came, flowhome.HOME / name, done)
+            left = _lay_in(came, flowhome.HOME / name, done)
+            if name == flowhome.USAGE.name:
+                spent = store.load(came / ais_usage.USAGE.name, {}, lost_ok=True) if ais_usage.USAGE.name in left else {}
+            elif name not in (flowhome.WORDS.name, flowhome.TRANSLATIONS.name):  # these are made again here
+                lost += left
     for tool in tools.ALL.values():
         for rule in tool.rules:
             came, at = aside / "m" / rule, Path.home() / rule
@@ -368,11 +383,13 @@ def _his_own(aside, manifest, fresh, done):
                     beside.append(flowhome.tilde(at))
                     _lay_in(came, at, done)
                 else:
-                    _lay_in(came, at, done)
+                    lost += [f"{flowhome.tilde(at)}/{n}" for n in _lay_in(came, at, done)]
             except OSError:
                 lost.append(flowhome.tilde(at))
     for m in merge:  # last: these add to files that are here, and are not taken back
-        _merge(*m)
+        lost += _merge(*m)
+    if spent:
+        ais_usage.taken_in(spent)
     if fresh:
         update.state(**{k: v for k, v in manifest["switches"].items() if k in ("auto", "testers") and isinstance(v, bool)})
     return beside, lost

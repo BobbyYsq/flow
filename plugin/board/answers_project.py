@@ -55,6 +55,8 @@ def add_project(path_text, name_text, kind=""):
         chatproj.create(path)
     kind = projectlist.kind_of(path)
     pid = home_add_project(path, language.language(), kind)
+    if pid:
+        conversation.unsent(pid)  # taken off by a flow from before `remove` did this: its lines still wait there
     return {"id": pid, "kind": kind} if pid else refusal("这个项目已经在看板上了")
 
 
@@ -186,6 +188,7 @@ def remove(h, pid, body):
     """Off the board, no file deleted; what its AI is doing or holds now is stopped first."""
     if conversation.stop(pid) == "not stopped":
         return h.send(200, {"result": "not stopped"})  # still on the board: its AI would run on unseen
+    conversation.unsent(pid)
     remove_project(pid)
     return h.send(200, {"result": "ok"})
 

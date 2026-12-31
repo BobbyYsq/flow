@@ -47,7 +47,7 @@ def main(eid, root, prompt, chosen="", effort=""):
     chosen, effort = ais_models.pick("api:" + eid, chosen, effort if effort in entry.get("efforts", []) else "")
     fill = {"{model}": ais.model_words(entry, chosen), "{effort}": ais.effort_words(entry, effort)}
     cmd = tool.ask_cmd(ais.address(e), [*tool.READ_ONLY, *fill["{model}"], *fill["{effort}"]], prompt)
-    raw, text, sid, used, said, told, over, mem, since, looked = [], "", "", 0, 0, False, None, {}, time.time(), 0
+    raw, text, sid, used, said, told, ended, over, mem, since, looked = [], "", "", 0, 0, False, False, None, {}, time.time(), 0
     ending.by_own_steps(143)  # what was used is counted
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as notes:
         child = subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=notes, encoding="utf-8", errors="replace")
@@ -58,26 +58,28 @@ def main(eid, root, prompt, chosen="", effort=""):
                     ev = json.loads(line)
                 except ValueError:
                     continue
-                for f in tool.read(ev, mem) if isinstance(ev, dict) else ():
+                facts = tool.read(ev, mem) if isinstance(ev, dict) else []
+                told = told or ais_usage.answered(facts)
+                for f in facts:
                     text, sid = f.get("say") or f.get("failed") or text, f.get("sid") or sid
                     said += f.get("used") or 0
-                    told = told or f.get("end") is not None
-                if not said and time.time() - looked < ais_usage.LOOK:
-                    continue
-                more, looked = ais_usage.to_count(tool, sid, 0, said, used, since), time.time()
+                    ended = ended or f.get("end") is not None
+                look = time.time() - looked > ais_usage.LOOK
+                looked = time.time() if look else looked
+                more = ais_usage.to_count(tool, sid, 0, said, used, since, look)
                 if more:
                     used += more
                     ais_usage.add_usage(eid, more)
-                    over = None if told else quota.refuse("api:" + eid)
+                    over = None if ended else quota.refuse("api:" + eid)
                     if over:
                         break  # ended below at once: it spends as long as it lives
             else:
                 child.wait()
         finally:
             _end(child)
-            rest = 0 if told and used else ais_usage.left_over(tool, sid, 0, used, since)
-            ais_usage.add_usage(eid, rest or 0)
-            lost = ais.metered(entry) and (rest is None or told and not used and not rest)
+            rest, lost = ais_usage.at_end(tool, sid, 0, used, since, told)
+            ais_usage.add_usage(eid, rest)
+            lost = lost and ais.metered(entry)
             if lost:
                 print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr, flush=True)
         notes.seek(0)
@@ -120,7 +122,9 @@ def open_chat(eid, sid, chosen="", effort=""):
     counted, over, lost = 0, None, None
     try:
         held = {sid: tool.spent(sid, since)}  # each chat this program was in, and what it held before: he can begin another there (/clear, /new)
-    except NotImplementedError:  # its record cannot be read: he could spend past his limit unseen
+    except NotImplementedError:
+        held = {sid: None}
+    if held[sid] is None:  # its record cannot be read: he could spend past his limit unseen
         print(ais_usage.uncounted(entry["name"])["text"], file=sys.stderr)
         return 4
     ending.by_own_steps(143)  # what was used is counted
@@ -130,8 +134,11 @@ def open_chat(eid, sid, chosen="", effort=""):
         nonlocal counted, lost
         try:
             for s in tool.opened(child.pid, os.getcwd(), since) - set(held):
-                held[s] = 0 if (tool.began(s) or since) >= since - 1 else tool.spent(s, since)
-            now = sum(tool.spent(s, since) - was for s, was in held.items())
+                held[s] = 0 if (tool.began(s) or since) >= since - 1 else tool.spent(s, since) or 0
+            each = {s: tool.spent(s, since) for s in held}
+            if each[sid] is None:
+                raise NotImplementedError
+            now = sum(max(0, (each[s] or 0) - was) for s, was in held.items())  # one just begun has no record until its first word
         except NotImplementedError:
             lost = ais_usage.uncounted(entry["name"])
             return

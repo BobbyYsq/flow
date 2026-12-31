@@ -308,7 +308,7 @@ def _take(m, s):
 
 # ---------- the old computer ----------
 
-def send(pids, keys, code, address=""):
+def send(pids, keys, loose, code, address=""):
     """Look for the new computer (at this address when he typed one), and send it these projects."""
     code = movewire.plain(code)
     if len(code) != 8:
@@ -318,7 +318,7 @@ def send(pids, keys, code, address=""):
         raise Failed(msg("地址照新电脑屏幕上写的填，例如 192.168.1.23。"))
 
     def run(m):
-        manifest, items = moving.pack(pids, keys)
+        manifest, items = moving.pack(pids, keys, loose)
         if not manifest["projects"]:
             raise Failed(msg("勾上要搬的项目。"))
         met, won, no, turn = set(), [], [], threading.Lock()
@@ -401,14 +401,14 @@ def _give(m, s, manifest, items):
 
 def _left(manifest):
     """What the old computer's page says at the end."""
-    return {"projects": [{"name": p["entry"].get("name") or p["entry"]["id"], "left": p["left"], "trees": p["trees"]} for p in manifest["projects"]]}
+    return {"projects": [{"name": p["entry"].get("name") or p["entry"]["id"], "left": p["left"], "cut": p["cut"], "trees": p["trees"]} for p in manifest["projects"]]}
 
 
 # ---------- through a file ----------
 
-def to_file(pids, keys, folder):
+def to_file(pids, keys, loose, folder):
     def run(m):
-        manifest, items = moving.pack(pids, keys)
+        manifest, items = moving.pack(pids, keys, loose)
         if not manifest["projects"]:
             raise Failed(msg("勾上要搬的项目。"))
         m.begun(manifest)
@@ -417,11 +417,15 @@ def to_file(pids, keys, folder):
     _start("file", run)
 
 
-def drop():
-    """The file of the move that ended, deleted: it has no password."""
-    at = (NOW.result or {}).get("file") if NOW and NOW.phase == "done" else ""
-    if at and at.endswith(moving.END):
+def drop(at):
+    """This file of a move, deleted: it has no password. The page says which one: it may have been open since before flow began anew."""
+    if not at.endswith(moving.END):
+        raise Failed(msg("没有删掉：{why}", why=at))
+    try:
         Path(at).expanduser().unlink(missing_ok=True)
+    except OSError as e:
+        raise Failed(msg("没有删掉：{why}", why=e.strerror or str(e))) from e
+    if NOW and (NOW.result or {}).get("file") == at:
         NOW.result = {**NOW.result, "file": ""}
 
 

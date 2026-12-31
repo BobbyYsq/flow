@@ -132,17 +132,22 @@ def _push(folder):
         if public:
             return msg("{u} 是公开的，谁都看得到，所以没有推上去。", u=web)
     if name == "origin":
-        first = re.match(r"ref: refs/heads/(\S+)\tHEAD", git(folder, "ls-remote", "--symref", name, "HEAD")[1])
+        good, said = git(folder, "ls-remote", "--symref", name, "HEAD")
+        first = re.match(r"ref: refs/heads/(\S+)\tHEAD", said)
+        if not good or said and not first:  # which branch may put his product online is not known: nothing goes
+            return _why(said, web)
         if first:
             git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{first[1]}")
     mine = _branches(folder, at)
     if mine[0] in _releases(folder):  # nothing but main yet: kept there under another name
         mine = [f"{mine[0]}:refs/heads/develop"]
     good, said = git(folder, "push", "--no-follow-tags", name, *mine, timeout=900)
-    if good:
-        return None
+    return None if good else _why(said, web)
+
+
+def _why(said, web):
     if re.search(r"Authentication failed|could not read Username|403|401|Permission denied|denied to", said):
-        return {**msg("{h} 不认这把钥匙了（过期或被删了）。到项目设置的「备份」里重新贴一把。", h=urlparse(web).hostname), "refused": True}
+        return msg("{h} 不认这把钥匙了（过期或被删了）。到项目设置的「备份」里重新贴一把。", h=urlparse(web).hostname)
     return msg("没备份成：{why}", why=said[-300:])
 
 
@@ -166,11 +171,10 @@ def to_host(folder, host, key=""):
         return why
     name, at = target(folder)
     if name == NAME and web_of(at).startswith(f"https://{h['host']}/{user}/"):
-        had = codehost.keep(host, user, key)
-        why = push(folder)  # only a new key for the copy he already has
-        if had and (why or {}).get("refused"):  # it signs in but may not write there: the one before stays. Any other reason says nothing of the key
-            codehost.put_back(host, had)
-        return why
+        if codehost.may_write(web_of(at), user, key) is False:  # it signs in but may not write there: the one before stays. Not reached says nothing of the key
+            return msg("这把钥匙不能往备份的地方存，所以没有用它，原来存的没有动。重新做一把：做钥匙的页面上勾好的，别改。")
+        codehost.keep(host, user, key)
+        return push(folder)  # only a new key for the copy he already has
     base = re.sub(r"[^A-Za-z0-9_-]+", "-", Path(folder).name).strip("-_") or "project-" + hashlib.sha1(str(folder).encode()).hexdigest()[:6]
     for n in ("", *(f"-{i}" for i in range(2, 30))):  # a name he already uses there is something else of his: the next one
         code, made = codehost.ask(host, key, h["new"][0], {"name": base + n, **h["new"][1]})

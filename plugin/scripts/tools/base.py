@@ -200,6 +200,11 @@ class Tool:
         """[(file or folder, its name under lands(root))]: a project's chats and what the AI remembers of it."""
         return []
 
+    def closed(self):
+        """There are records of chats here that flow cannot read (the program packed them or put them away), so that nobody can
+        say whose project they are of: carried() leaves them, and he is told."""
+        return False
+
     def lands(self, root):
         """The folder where what carried() names is found by the program, for the project's new place."""
         return self.records
@@ -245,10 +250,11 @@ class Tool:
     def refuse(self):
         """Why a run on his subscription must not start now: a window that has not begun anew is used up to `line`. A msg; None to go (also with no numbers)."""
         said = self.usage() if self.line is not None else {}
-        for key in ("five_hour", "seven_day"):
+        for key, hours in (("five_hour", 5), ("seven_day", 7 * 24)):
             w = said.get(key) or {}
-            if (w.get("resets_at") or 0) > time.time() and (w.get("used") or 0) >= self.line:
-                return self.at_line(key, f"{w['used']:.0f}", time.strftime("%m-%d %H:%M", time.localtime(w["resets_at"])))
+            ends = w.get("resets_at") or (said.get("at") or time.time()) + hours * 3600  # not said: the latest it can be
+            if ends > time.time() and (w.get("used") or 0) >= self.line:
+                return self.at_line(key, f"{w['used']:.0f}", time.strftime("%m-%d %H:%M", time.localtime(ends)))
         return None
 
     def at_line(self, window, p, when):
@@ -256,7 +262,8 @@ class Tool:
         raise NotImplementedError(self.name)
 
     def spent(self, sid, since=0):
-        """Tokens a chat has used so far, its helpers' included, from the program's own records. No default: a paid chat
+        """Tokens a chat has used so far, its helpers' included, from the program's own records; 0 for no chat, None when it
+        has no record of that chat (it cannot be told, which is never "used nothing"). No default: a paid chat
         open in a terminal is held to his daily limit by this number alone, so a tool that cannot count it must say so
         in no_open (then none is opened); one that forgot fails here before it starts, never counts as 0. A paid run that
         ended without saying what it used (stopped, failed) is counted by it too (ais_usage.left_over)."""
@@ -290,6 +297,16 @@ class Tool:
         """The environment names the program reads the key from."""
         return {}
 
+    def paid_names(self):
+        """Every name paid_env sets for some key (one with KEY or TOKEN in it goes anyway: without_keys)."""
+        return set(self.paid_env("https://example.com", "key", "model", 1))
+
+    def own_env(self, env=None):
+        """What its program may see when it runs on his subscription, whoever starts it: this environment without paid keys,
+        without another AI's login, and without what sends a paid chat of it to a key's address (that chat may be starting this)."""
+        gone = self.paid_names()
+        return {k: v for k, v in without_keys(os.environ if env is None else env, self.logins).items() if k not in gone}
+
     def ask_cmd(self, url, words, prompt):
         """The command of one question; words: what keeps it from writing (READ_ONLY) and the chosen model's and effort's, put
         in by the caller (apirun), so a tool cannot forget them."""
@@ -315,8 +332,7 @@ SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN", re.I)
 
 
 def without_keys(env, keep=()):
-    """An environment without his paid keys: no name with KEY, SECRET or TOKEN but those to keep. The one rule; ais.ai_env
-    puts it on what flow starts, a tool on its own program."""
+    """An environment without his paid keys: no name with KEY, SECRET or TOKEN but those to keep. The one rule (own_env, ais.ai_env)."""
     return {k: v for k, v in env.items() if not SECRET_NAME.search(k) or k in keep}
 
 

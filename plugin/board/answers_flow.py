@@ -66,7 +66,8 @@ def remote_step(h, pid, q):
 
 def language_would(h, pid, q):
     """What changing the language would translate."""
-    return h.send(200, chatjobs.language_preview(q.get("lang", [""])[0][:40] or language.language()))
+    only = q.get("only", [""])[0]
+    return h.send(200, chatjobs.language_preview(q.get("lang", [""])[0][:40] or language.language(), only.split(",") if only else None))
 
 
 def page_words(h, pid, q):
@@ -95,7 +96,10 @@ def apikey(h, pid, body):
 
 
 def cap(h, pid, body):
-    """His daily limit for one paid entry, changed on its own (decision 11: he sets it)."""
+    """His daily limit for one paid entry, changed on its own (decision 11: he sets it), or (monthly) his word that the key is his monthly plan's, which has none."""
+    if "monthly" in body:
+        e = ais_keys.set_monthly(str(body.get("id") or ""), body["monthly"] is True)
+        return h.send(200, {"result": "ok", "entry": ais.shown(e)}) if e else h.send(400, refusal("这条 API 密钥已经不在了"))
     cap, why = ais_keys.cap_of(body.get("daily_tokens"))
     if why:
         return h.send(400, refused(why))
@@ -114,7 +118,7 @@ def projectkey(h, pid, body):
     """A paid key he switches on or off for this project's own program (his yes, decision 11). Another one is on under the
     same name: nothing is changed and it is named, until he says this one instead."""
     eid = str(body.get("id") or "")
-    if not any(e["id"] == eid for e in ais.metered_keys()):  # (a plan's key is for coding tools only)
+    if not any(e["id"] == eid for e in ais.program_keys()):
         return h.send(400, refusal("这条 API 密钥已经不在了"))
     other = projectkeys.in_its_place(project(pid) or {}, eid) if body.get("on") and body.get("instead") is not True else None
     if other:
@@ -128,7 +132,7 @@ def account(h, pid, body):
     that login, after his yes (take)."""
     if body.get("do") == "logout" and (ais.entries().get(body.get("ai")) or {}).get("logout") and not body["ai"].startswith("api:"):
         left = conversation.let_go(body["ai"], body.get("take") is True)
-        if left["projects"] or left["others"]:
+        if left["projects"] or left["others"] or left["unread"]:
             return h.send(200, {"said": None, "line": "", "state": ais_setup.state(body["ai"]), "busy": left})
         out = ais_setup.pressed(body)
         if not out["said"]:
@@ -179,7 +183,7 @@ def phone(h, pid, body):
         if end not in phones.ends():
             phones.add(end)
             notices.joined(end)
-        return h.send(200, {"said": None})
+        return h.send(200, {"said": None, "again": end in phones.refused()})
     if do == "try":
         notices.to_try(end)
         return h.send(200, {"said": phones.wake(end)})
@@ -237,13 +241,17 @@ def learn_do(h, pid, body):
 
 def move(h, pid, q):
     """What can be moved to another computer, and where a file of it may go or lies (module moving)."""
-    rows = [{"id": p["id"], "name": p["name"], "gone": not os.path.isdir(p["path"]), "busy": conversation.busy(p["id"])} for p in projects()]
+    rows = []
+    for p in projects():
+        gone = not os.path.isdir(p["path"])
+        loose, saved = (0, True) if gone else moving.unsaved(p)
+        rows.append({"id": p["id"], "name": p["name"], "gone": gone, "busy": conversation.busy(p["id"]), "loose": loose, "saved": saved})
     return h.send(200, {"projects": rows, "places": moving.places(), "files": moving.files(), "windows": os.name == "nt"})
 
 
 def move_do(h, pid, body):
     """One step of a move, on either computer; how far it is: /api/move/state."""
-    do, pids, keys = body.get("do"), [i for i in body.get("projects") or [] if project(i)], body.get("keys") is True
+    do, pids, keys, loose = body.get("do"), [i for i in body.get("projects") or [] if project(i)], body.get("keys") is True, body.get("loose") is True
     try:
         if do in ("send", "file"):
             busy = [project(i)["name"] for i in pids if conversation.busy(i)]
@@ -254,15 +262,15 @@ def move_do(h, pid, body):
         if do == "receive":
             movelink.receive()
         elif do == "send":
-            movelink.send(pids, keys, str(body.get("code") or ""), str(body.get("address") or ""))
+            movelink.send(pids, keys, loose, str(body.get("code") or ""), str(body.get("address") or ""))
         elif do == "file":
-            movelink.to_file(pids, keys, str(body.get("folder") or ""))
+            movelink.to_file(pids, keys, loose, str(body.get("folder") or ""))
         elif do == "open":
             movelink.from_file(str(body.get("path") or ""))
         elif do == "stop":
             movelink.stop()
         elif do == "drop":
-            movelink.drop()
+            movelink.drop(str(body.get("file") or ""))
         else:
             return h.send(400, {"error": "unknown"})
     except moving.Failed as e:

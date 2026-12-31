@@ -25,6 +25,7 @@ import intoais
 import projectlist
 import language
 import store
+import tools
 import translations
 import words
 from msg import msg
@@ -86,7 +87,7 @@ def accounts():
                "ask": {"name": msg(known[k]["known_as"]), "why": msg("要有它的账号，多数要付月费。") if known[k].get("in_china") else msg("要有它的账号，多数要付月费。它不对中国大陆提供服务。")} if known[k].get("known_as") else None} for k in known if k in asked]
     keyed = [{"vendor": v, "name": p["name"], "ask": p.get("ask"), "plan": "plan" in p, "price": msg("用多少付多少"), **(p.get("plan") or p["start"]), "untried": not (p.get("plan") or p["start"]).get("tried"),
               "id": "api:" + saved[v]["id"] if v in saved else "", "answered": v in saved and "api:" + saved[v]["id"] in answered,
-              "key_end": ais.shown(saved[v])["key_end"] if v in saved else ""} for v, p in ais.PRESETS.items() if "plan" in p or "start" in p]
+              "key_end": "", "monthly": True, "daily_tokens": None, **({k: ais.shown(saved[v])[k] for k in ("key_end", "monthly", "daily_tokens")} if v in saved else {}), "unsure": ais.unsure(v)} for v, p in ais.PRESETS.items() if "plan" in p or "start" in p]
     return {"guide": guide(), "logins": logins, "keyed": keyed, "left_out": ais.LEFT_OUT, "near": "key" if chinese else "login",
             "pick": {"id": "deepseek", "why": msg("推荐 DeepSeek：不用按月买，充一点钱就能开始，在国内能直接用。")} if chinese
             else {"id": "claude", "why": msg("推荐 Claude：写程序很强，flow 用得最多的就是它。要付月费。")}}
@@ -178,7 +179,7 @@ def install(ai):
         line = how.get("windows" if WINDOWS else "unix", "")
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", line] if WINDOWS else ["bash", "-o", "pipefail", "-c", line]
         def vendor():
-            r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900, stdin=subprocess.DEVNULL, env={**os.environ, "CODEX_NON_INTERACTIVE": "1"})
+            r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=900, stdin=subprocess.DEVNULL, env={**tools.base.without_keys(os.environ), "CODEX_NON_INTERACTIVE": "1"})
             return (r.stderr or r.stdout).strip()
         ways = [vendor] + ([lambda: _from_mirror(how["mirror"], program(ai))] if how.get("mirror") else [])
         said = ""
@@ -239,7 +240,7 @@ def logout(ai):
     if e.get("paid") or not e.get("logout") or not shutil.which(program(ai)):
         return msg("没有这个 AI。")
     try:
-        r = subprocess.run([shutil.which(program(ai)), *e["logout"][1:]], capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+        r = subprocess.run([shutil.which(program(ai)), *e["logout"][1:]], capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL, env=tools.of(e).own_env())
         said, went = (r.stderr or r.stdout).strip()[-300:], r.returncode == 0
     except (OSError, subprocess.SubprocessError) as err:
         said, went = str(err), False

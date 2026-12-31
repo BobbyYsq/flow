@@ -28,4 +28,4 @@ export const lengthMark=L=>{const change=L?.level==="switch",col=change?"var(--o
 export const status=({who:W,quota:q,L,health:h,work:w})=>{const len=lengthMark(L);
   return who(W)+(q?button("quota",`data-quota="${q.i}"`,tr("额度"),[used(q.pct),q.low&&tr("额度快用完")],{share:q.pct,col:q.low?"var(--orange)":"var(--blue)"}):"")+
   button("length",'data-look="length"',tr("对话长度"),[used(len.share),[len.badge&&tr("压缩过 {n} 次",{n:L.compactions}),L?.level==="switch"&&tr("建议换对话")].filter(Boolean).join(" · ")],len)+
-  (h?button("health",'data-look="health"',tr("项目健康"),[h.says],{segments:h.segments,num:h.red}):"")+(w?button("tasks",'data-look="tasks"',tr("任务进度"),[w.says],w):"")};
+  (h?button("health",'data-look="health"',tr("项目健康"),[h.says,h.due&&tr("该查一次健康了")],{segments:h.segments,num:h.red,badge:h.due?{col:"var(--blue)"}:null}):"")+(w?button("tasks",'data-look="tasks"',tr("任务进度"),[w.says],w):"")};

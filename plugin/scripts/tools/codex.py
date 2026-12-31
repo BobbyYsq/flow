@@ -211,6 +211,9 @@ class Codex(Tool):
     def carried(self, root):
         return [(f, f.relative_to(self.records).as_posix()) for f, _ in self.mine(root)]
 
+    def closed(self):
+        return any(next(self.records.parent.glob(p), None) for p in ("archived_sessions/*", self.records.name + "/*/*/*/*.zst"))
+
     def rename(self, names):
         new = {i: n for i, n in names.items() if i not in self.names()}
         if new:
@@ -264,7 +267,7 @@ class Codex(Tool):
         return msg("Codex 每周额度已用 {p}%，再用可能花你的 credits（那是钱），所以没有开始。{when} 额度恢复；或在项目设置里换别家 AI 接着做。", p=p, when=when)
 
     def spent(self, sid, since=0):
-        """0 for no chat. The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each
+        """0 for no chat, None: no record of it. The chat's session file and those whose parent_thread_id is it, at any depth (a helper writes its own), each
         one's last running total. Helpers' files not changed since `since` are skipped (the same in both readings)."""
         if not sid:
             return 0
@@ -276,6 +279,8 @@ class Codex(Tool):
                 meta = next(json_lines(f), {}).get("payload")
                 if isinstance(meta, dict) and isinstance(meta.get("parent_thread_id"), str):
                     files.append((f, meta.get("id"), meta["parent_thread_id"]))
+        if not any(tid == sid for _, tid, _ in files):
+            return None
         grew = True
         while grew:  # a helper of a helper belongs to the chat too
             grew = False

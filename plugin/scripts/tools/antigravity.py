@@ -62,7 +62,7 @@ class Antigravity(Tool):
         if not os.path.exists(agy):
             return None
         try:
-            r = subprocess.run([agy, "usage", "--json"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+            r = subprocess.run([agy, "usage", "--json"], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL, env=self.own_env())
             data = json.loads(r.stdout)
         except (OSError, ValueError, subprocess.SubprocessError):
             return None

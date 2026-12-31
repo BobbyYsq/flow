@@ -16,18 +16,21 @@ import stat
 import subprocess
 import tarfile
 import time
+import unicodedata
 from pathlib import Path
 
 import ais
 import flowhome
 import movekeys
 import projectlist
+import store
 import tools
 import update
 from msg import msg
 
 KIND, CHUNK = 1, 1 << 20
 AGAIN = {"node_modules": "", ".next": "", "__pycache__": "", ".venv": "pyvenv.cfg", "venv": "pyvenv.cfg"}  # folders a project's own programs fill again; what must lie in it to be one
+LOOSE = (flowhome.UPLOADS, flowhome.REMOVED)  # what he attached in a chat, or deleted on the board: never saved to Git
 LIVE = re.compile(r"\.lock$|^turn\.json|\.tmp$")  # of a chat that runs, on this computer
 
 
@@ -70,64 +73,113 @@ def under(top, name, leave=lambda rel, path: False):
     return out + [(f"{name}/{at.relative_to(top).as_posix()}/…", None) for at in shut]
 
 
-def _project(p, n, keys):
-    """One project: ([(name, path or bytes)], what the manifest says of it)."""
-    root = Path(p["path"]).expanduser().resolve()
-    trees = [Path(w[9:]) for w in _git(root, "worktree", "list", "--porcelain").splitlines() if w.startswith("worktree ")]
-    inside = [t.relative_to(root).as_posix() + "/" for t in trees if t != root and t.is_relative_to(root)]
-    kept = {at + f for at in ["", *inside] for f in _git(root / at, "ls-files", "-z").split("\0") if f}  # what Git has is his project whatever it is called
-    holds = {"/".join(f.split("/")[:i]) for f in kept for i in range(1, f.count("/") + 1)}
-    again, left = [], []
+def _gits(root, rel, path):
+    """What Git keeps in this file of a .git folder (movekeys.gits)."""
+    parts = rel.split("/")
+    return movekeys.gits(root.joinpath(*parts[:parts.index(".git") + 1]), path)
+
+
+def _untouched(root, rel, path):
+    """A file Git puts into every .git (examples of hooks, a description), still as it made it: the page says that they are not listed."""
+    try:
+        made = Path(_git(root, "--exec-path").strip()).parents[1] / "share/git-core/templates" / re.search(r"(hooks/|info/)?[^/]+$", rel)[0]
+        return made.is_file() and made.read_bytes() == path.read_bytes()
+    except (OSError, IndexError):
+        return False
+
+
+def _files(root, name, unsaved):
+    """What of a project's folder goes: (items, what its programs fill again, what was never saved to Git and stays, is anything
+    saved at all). A file nobody saved may hold a password, and no program can tell which: he says whether they go (unsaved)."""
+    saved, holds, again, left = set(), set(), [], []
+    how = {k: _git(root, "config", "--type=bool", k).strip() == "true" for k in ("core.ignorecase", "core.precomposeunicode")}
+
+    def one(n):  # a name as Git compares it on this disk
+        n = unicodedata.normalize("NFC", n) if how["core.precomposeunicode"] else n
+        return n.lower() if how["core.ignorecase"] else n
+
+    def has(at):  # what Git has of this folder: a project, one inside it, or another working copy
+        if at and _git(root / at, "rev-parse", "--show-toplevel").strip() != (root / at).resolve().as_posix():
+            return  # its .git speaks of another folder
+        for f in _git(root / at, "ls-files", "-z").split("\0"):
+            if f:
+                parts = one(at + f).split("/")
+                saved.add("/".join(parts))
+                holds.update("/".join(parts[:i]) for i in range(1, len(parts)))
+    has("")
 
     def leave(rel, path):
-        name = path.name
-        ours = "/.git/" not in f"/{rel}"  # not Git's own files, here or of a project inside this one
-        if name in AGAIN and rel not in holds and ours and path.is_dir() and (not AGAIN[name] or (path / AGAIN[name]).exists()):
+        ours = ".git" not in rel.split("/")  # not Git's own files, here or of a project inside this one
+        folder = path.is_dir() and not path.is_symlink()
+        if path.name == ".DS_Store" and not folder:
+            return True
+        if path.name in AGAIN and one(rel) not in holds and ours and path.is_dir() and (not AGAIN[path.name] or (path / AGAIN[path.name]).exists()):
             again.append(rel)
             return True
-        if not keys and rel not in kept and ours and movekeys.holds(path):
-            left.append(rel)
+        if folder:
+            if ours and (path / ".git").exists():
+                has(rel + "/")
+        elif not unsaved and (one(rel) not in saved if ours else not _gits(root, rel, path)):
+            if ours or not _untouched(root, rel, path):
+                left.append(rel)
             return True
-        return name == ".DS_Store" or not ours and name.endswith(".lock")
-    items = under(root, f"p/{n}", leave)
+        return not folder and not ours and path.name.endswith(".lock")
+    return under(root, name, leave), again, left, bool(saved)
+
+
+def _beside(p, root):
+    """The folders of flow's own home that hold something of this project: (which, where)."""
+    return [(folder, folder / mine) for folder, mine in ((flowhome.CHATS, p["id"]), (flowhome.UPLOADS, p["id"]), (flowhome.VITALS, p["id"]), (flowhome.REMOVED, root.name)) if (folder / mine).is_dir()]
+
+
+def unsaved(p):
+    """(how many files of this project were never saved to Git, was anything ever), for the page where he decides about them."""
+    root = Path(p["path"]).expanduser().resolve()
+    _, _, left, any_saved = _files(root, "", False)
+    return len(left) + sum(path is not None and path.is_file() for folder, at in _beside(p, root) if folder in LOOSE for _, path in under(at, "")), any_saved
+
+
+def _project(p, n, keys, loose):
+    """One project: ([(name, path or bytes)], what the manifest says of it). loose: what was never saved to Git too."""
+    root = Path(p["path"]).expanduser().resolve()
+    trees = [Path(w[9:]) for w in _git(root, "worktree", "list", "--porcelain").splitlines() if w.startswith("worktree ")]
+    items, again, left, _ = _files(root, f"p/{n}", loose)
+    cut = []
     if not keys:  # Git's own settings go, the keys in them do not
         own = len(f"p/{n}/")
         for i, (name, path) in enumerate(items):
-            if path and "/.git/" in name and "/objects/" not in name and (clean := movekeys.git(path)) is not None:
-                items[i] = (name, clean) if clean is not False else None
-                left.append(name[own:])
-        items = [x for x in items if x]
+            if path and "/.git/" in name and path.is_file() and not path.is_symlink() and (kind := _gits(root, name[own:], path)) in ("record", "settings") and (clean := movekeys.git(path, kind == "settings")) is not None:
+                items[i] = (name, clean)
+                cut.append(name[own:])
     titles, unread = {}, []
+    spoke = {n.get("entry") for n in store.load(flowhome.chat_dir(p["id"]) / "chat-notes.json", {}, lost_ok=True).values()} | set((p.get("roles") or {}).values())
+    used = [tools.of(e) for a, e in ais.entries().items() if a in spoke]
     for tool in tools.ALL.values():
         mine = tool.carried(root)
         for path, rel in mine:
             items += under(path, f"t/{tool.name}/{n}/{rel}")
         ids = {s["id"] for _, s in tool.mine(root)}
         titles[tool.name] = {i: t for i, t in tool.names().items() if i in ids}
-        if tool.records is None and any(tools.of(e) is tool for e in _entries(p)):
+        if tool.records is None and tool in used:
             unread.append(tool.name)
-    for folder, mine in ((flowhome.CHATS, p["id"]), (flowhome.UPLOADS, p["id"]), (flowhome.VITALS, p["id"]), (flowhome.REMOVED, root.name)):
-        if (folder / mine).is_dir():
-            for name, path in under(folder / mine, f"f/{folder.name}/{n}", lambda rel, path, folder=folder: folder == flowhome.CHATS and bool(LIVE.search(path.name))):
-                if not keys and folder != flowhome.CHATS and path and movekeys.holds(path):
-                    left.append(path.name)  # a key file he attached in a chat, or deleted on the board
-                else:
-                    items.append((name, path))
+        if tool.closed():
+            unread.append(tool.name + "/closed")
+    for folder, at in _beside(p, root):
+        for name, path in under(at, f"f/{folder.name}/{n}", lambda rel, path, folder=folder: folder == flowhome.CHATS and bool(LIVE.search(path.name))):
+            if not loose and folder in LOOSE and path and path.is_file():
+                left.append(path.name)
+            else:
+                items.append((name, path))
     entry = {k: v for k, v in p.items() if k not in ("web_port", *(() if keys else ("project_keys",)))}  # web_port: handed on by this computer
-    return items, {"entry": entry, "path": str(root), "crlf": _git(root, "config", "core.autocrlf").strip(), "again": again, "left": left, "titles": titles, "unread": unread, "trees": [str(t) for t in trees if not t.is_relative_to(root)]}
+    return items, {"entry": entry, "path": str(root), "crlf": _git(root, "config", "core.autocrlf").strip(), "again": again, "left": left, "cut": cut, "titles": titles, "unread": unread, "trees": [str(t) for t in trees if not t.is_relative_to(root)]}
 
 
-def _entries(p):
-    every = ais.entries()
-    return [every[a] for a in (p.get("roles") or {}).values() if a in every]
-
-
-def pack(pids, keys):
-    """(the manifest, [(name, path or bytes)]) of these projects; keys: his keys too."""
+def pack(pids, keys, loose):
+    """(the manifest, [(name, path or bytes)]) of these projects; keys: his keys too; loose: the files never saved to Git too."""
     items, projects = [], []
     for p in projectlist.projects():
         if p["id"] in pids and Path(p["path"]).expanduser().is_dir():
-            mine, said = _project(p, len(projects), keys)
+            mine, said = _project(p, len(projects), keys, loose)
             items += mine
             projects.append(said)
     for name, how in flowhome.MOVES.items():
@@ -144,7 +196,7 @@ def pack(pids, keys):
         with contextlib.suppress(OSError, AttributeError):  # AttributeError: None
             size += len(at) if isinstance(at, bytes) else st.st_size if stat.S_ISREG((st := at.lstat()).st_mode) else 0
     switches = update.state()
-    return {"flow_move": KIND, "version": update.installed(), "machine": platform.node().split(".")[0], "nt": os.name == "nt", "home": str(Path.home()), "flow": str(flowhome.HOME), "keys": bool(keys),
+    return {"flow_move": KIND, "version": update.installed(), "machine": platform.node().split(".")[0], "nt": os.name == "nt", "home": str(Path.home()), "flow": str(flowhome.HOME), "keys": bool(keys), "loose": bool(loose),
             "projects": projects, "files": len(items), "bytes": size, "switches": {k: switches[k] for k in ("auto", "testers") if k in switches}}, items
 
 

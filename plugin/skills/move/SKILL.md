@@ -13,12 +13,12 @@ The board moves everything itself: the projects with what is not saved yet, the 
    - working copies outside the folder (`git worktree list`): get their work into the project's own folder first;
    - programs and data the project uses that lie elsewhere on this computer (a database, a file named by its full path): search the code for such paths;
    - lines the owner put into an AI's own settings file, or into the shell's (`~/.zshrc`): name the ones they will miss.
-   Commit every project's work (never a file that holds a key).
+   Commit every project's work (never a file that holds a key): what was never saved to Git, pictures attached in chats too, stays behind unless the owner turns on its switch; the page says how many each project has.
 2. **The owner does it on the board**: on the new computer install flow (its README, https://github.com/BobbyYsq/flow) and choose "Yes, move from my old computer" the first time it opens; on the old one, Board settings → Move to another computer → Move to a new computer, tick the projects, type the code. The two cannot reach each other (a guest or company Wi-Fi): the same page types an address, or saves a file for a portable drive. No such page on the old computer: its flow is too old; update it first (Board settings → flow's version).
-   Keys go only when the owner turns that switch on: it is their yes, never turn it on or copy a key for them. A login to an AI account cannot be moved.
+   Keys, and files never saved to Git (a password may be in any of them), go only when the owner turns on the switch of each: that is their yes, never turn one on or copy a key for them. A login to an AI account cannot be moved.
 3. **On the new computer**: the owner signs in to their AI and taps "Go on" beside a project. The first message names what did not come. Then:
    - put back what can be downloaded again (`node_modules`, a virtual environment), with the project's own commands;
-   - a file that held a key and stayed: say where the owner enters it again, never ask for it in the chat;
+   - files never saved to Git that stayed: say which of them the project needs, and whether to copy it over or where to enter the key again; never ask for a key in the chat;
    - run the project, and see that `git status` is what it was;
    - from Windows to a Mac or the other way: look for commands and paths in the project that only the old system knows.
 4. Tell the owner what works, what they must put in again, and 2–5 things to try. Until all of it works the old computer stays as it is, and no project is worked on at both.

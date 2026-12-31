@@ -29,19 +29,18 @@ KEYS = HOME / "apikeys.json"
 APIRUN = flowhome.tilde(flowhome.PLUGIN / "scripts" / "apirun.py")  # what a paid entry's commands run
 
 
-SUB_LOGINS = {x for t in tools.ALL.values() for x in t.logins}  # an AI's own subscription login kept in his environment: never given to a paid run
-
-
 def ai_env(ai, env=None):
     """The settings an AI that flow starts may see (the board's chats, checkers, a paid chat he opens in his terminal):
     everything except names with KEY, SECRET or TOKEN (tools.base.without_keys: paid API keys usually; the same rule Codex applies to its own
-    commands). A subscription AI keeps its own login; a paid entry gets none of his subscription logins and only its own
+    commands). A subscription AI keeps its own login and nobody else's (its tool's own_env); a paid entry gets no login and only its own
     key (paid_env). Keys for a project's own program are never here: the program reads its key file (projectkeys). The one
     place this is decided (decision 11)."""
-    env = tools.base.without_keys(os.environ if env is None else env, SUB_LOGINS)
-    if ai.startswith("api:"):
-        env = paid_env(ai[4:], env) or env  # an entry gone: its run says so (apirun)
-    return env
+    env = os.environ if env is None else env
+    entry = None if ai.startswith("api:") else entries().get(ai)
+    if entry:
+        return tools.of(entry).own_env(env)
+    env = tools.base.without_keys(env)
+    return ai.startswith("api:") and paid_env(ai[4:], env) or env  # an entry gone: its run says so (apirun)
 
 
 def env_name(e):
@@ -110,13 +109,13 @@ PRESETS = {
     "openrouter": {"name": msg("OpenRouter"), "env": "OPENROUTER_API_KEY", "format": "anthropic", "url": "https://openrouter.ai/api", "model": "",
                    "models_url": "https://openrouter.ai/api/v1/models", "models_auth": "bearer", "efforts": []},
     # subscriptions paid by the month, for coding tools only: run by Claude Code with the plan's own key, no daily limit of
-    # flow's. Addresses, models and rules read on the vendors' own pages on 2026-12-15. Kimi's plan is left out: its rules
+    # flow's once it is surely the plan's (unsure). Addresses, models and rules read on the vendors' own pages on 2026-12-15. Kimi's plan is left out: its rules
     # allow only use by a person at the keyboard ("仅限交互式使用"), and flow also works on while he is away; Baidu Qianfan's
     # Token Plan says the same ("仅限在兼容的 AI 编程工具和智能体工具中交互式使用", cloud.baidu.com/doc/qianfan/s/mmt8h5mfp).
     # plan.tried: somebody has used it here with a real key (none yet): the page says so until then.
     "glm-plan": {"name": msg("智谱 GLM 编程套餐"), "format": "anthropic", "url": "https://open.bigmodel.cn/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
                  "ask": {"name": msg("智谱清言（GLM）"), "why": msg("聊天用的智谱清言不能替你写程序。同一家公司另有给写程序用的套餐，要另外买。")},
-                 "plan": {"buy": "https://bigmodel.cn/glm-coding", "key": "https://bigmodel.cn/apikey/coding-plan-per", "price": msg("Lite 档够一个项目用，价格看购买页"), "tip": msg("密钥要在「个人编程套餐」里新建，普通的 API 密钥不能用。")}},
+                 "plan": {"buy": "https://bigmodel.cn/glm-coding", "key": "https://bigmodel.cn/apikey/coding-plan-per", "price": msg("Lite 档够一个项目用，价格看购买页"), "tip": msg("密钥要在「个人编程套餐」里新建，普通的 API 密钥是按量扣钱的。")}},
     "minimax-plan": {"name": msg("MiniMax M Plan"), "format": "anthropic", "url": "https://api.minimax.cn/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
                      "plan": {"buy": "https://code.minimax.cn/about", "key": "https://platform.minimax.cn/subscribe/coding-plan", "price": msg("每月 49 元起；天天用选 119 元那档"), "tip": msg("用「订阅 Key」，普通的 API 密钥不能用。")}},
     "ark-plan": {"name": msg("火山方舟 Coding Plan"), "format": "anthropic", "url": "https://ark.cn-beijing.volces.com/api/coding", "model": "ark-code-latest", "models": ["ark-code-latest"], "efforts": [],
@@ -127,9 +126,9 @@ PRESETS = {
     "tencent-plan": {"name": msg("腾讯云 Token Plan"), "format": "anthropic", "url": "https://tokenhub.tencentmaas.com/plan/anthropic", "model": "tc-code-latest", "models": ["tc-code-latest", "glm-5.4", "deepseek-v4.1-flash-1214", "minimax-m4"], "efforts": [],
                      "plan": {"buy": "https://console.cloud.tencent.com/tokenhub/tokenplan/common", "key": "https://console.cloud.tencent.com/tokenhub/tokenplan/common", "price": msg("每月 39 元起"), "tip": msg("买「通用 Token Plan」，用它专用的密钥，普通的 API 密钥不能用。")}},
     "zai-plan": {"name": msg("智谱国际站 Z.ai 编程套餐"), "format": "anthropic", "url": "https://api.z.ai/api/anthropic", "model": "glm-5.4", "models": ["glm-5.4", "glm-5.3-flash"], "efforts": [], "window": 512000,
-                 "plan": {"abroad": True, "buy": "https://z.ai/subscribe", "key": "https://z.ai/manage-apikey/apikey-list", "price": msg("每月 18 美元起"), "tip": msg("密钥要在「Personal Coding Plan」里新建，普通的 API 密钥不能用。")}},
+                 "plan": {"abroad": True, "buy": "https://z.ai/subscribe", "key": "https://z.ai/manage-apikey/apikey-list", "price": msg("每月 18 美元起"), "tip": msg("密钥要在「Personal Coding Plan」里新建，普通的 API 密钥是按量扣钱的。")}},
     "minimax-intl-plan": {"name": msg("MiniMax 国际站 M Plan"), "format": "anthropic", "url": "https://api.minimax.io/anthropic", "model": "MiniMax-M4", "models": ["MiniMax-M4"], "efforts": [], "window": 524288,
-                          "plan": {"abroad": True, "buy": "https://platform.minimax.io/docs/guides/pricing-token-plan", "key": "https://platform.minimax.io/console/plan", "price": msg("价格看购买页"), "tip": msg("用「M Plan API key」，普通的 API 密钥不能用。")}},
+                          "plan": {"abroad": True, "buy": "https://platform.minimax.io/docs/guides/pricing-token-plan", "key": "https://platform.minimax.io/console/plan", "price": msg("价格看购买页"), "tip": msg("用「M Plan API key」，普通的 API 密钥是按量扣钱的。")}},
     "other": {"name": msg("其他"), "format": "openai", "url": "", "model": "", "models_url": "", "models_auth": "bearer", "efforts": []},
 }
 
@@ -161,7 +160,7 @@ def trying_env():
 
 
 def paid():
-    """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens}]."""
+    """His paid-API entries: [{id, vendor, name, format, url, key, model, daily_tokens, monthly (only on an unsure card: he said so, or not yet)}]."""
     rows, new = paid_of(store.load(KEYS, {})), _TRYING.get()
     return [r for r in rows if r["id"] != new["id"]] + [new] if new else rows
 
@@ -180,8 +179,30 @@ def metered(entry):
     return bool(entry) and bool(entry.get("paid")) and not entry.get("plan")
 
 
+def on_plan_card(e):
+    """Was this saved key pasted on a monthly plan's card?"""
+    return "plan" in PRESETS.get(e.get("vendor") or "", {})
+
+
+def unsure(vendor):
+    """Is this a plan's card at whose address the vendor's keys paid by use work too? Then nothing here can tell which of
+    the two he pasted: a new key counts as paid by use, with a daily limit, until he says it is the plan's (his yes of 2026-12-30)."""
+    url = PRESETS.get(vendor, {}).get("url")
+    return on_plan_card({"vendor": vendor}) and any(p.get("url") == url and "plan" not in p for p in PRESETS.values())
+
+
+def by_month(e):
+    """Is this saved key paid by the month? One pasted before flow asked (no `monthly` on it) goes on as it was: its card tells him."""
+    return on_plan_card(e) and not (unsure(e["vendor"]) and e.get("monthly") is False)
+
+
+def program_keys():
+    """The saved keys a project's own program may be given: never one from a plan's card (a plan is for coding tools only)."""
+    return [e for e in paid() if not on_plan_card(e)]
+
+
 def metered_keys():
-    """The saved keys (paid()) that cost money by use, not a plan's."""
+    """The saved keys (paid()) that cost money by use, or may."""
     known = entries()
     return [e for e in paid() if metered(known.get("api:" + e["id"]))]
 
@@ -198,9 +219,9 @@ def model_of(e):
 
 
 def shown(e):
-    """An entry as the page may see it: the key only by its last four characters."""
+    """An entry as the page may see it: the key only by its last four characters. unsure: he may say whether it is paid by the month (monthly: what counts now)."""
     k = str(e.get("key") or "")
-    return {**{x: e.get(x) for x in ("id", "vendor", "format", "model", "daily_tokens")}, "url": address(e), "name": entry_name(e),
+    return {**{x: e.get(x) for x in ("id", "vendor", "format", "model", "daily_tokens")}, "url": address(e), "name": entry_name(e), "unsure": unsure(e.get("vendor") or ""), "monthly": by_month(e),
             "key_end": k[-4:] if len(k) >= 8 else ""}
 
 
@@ -240,9 +261,8 @@ def entries():
         held(tool, entry_name(e))
         own = next((v for v in out.values() if v["runs_with"] == tool.name and not v.get("paid")), {})  # the same program on his subscription
         vendor, runs = PRESETS.get(e.get("vendor") or "", {}), tool.paid_entry(address(e), own)
-        plan = "plan" in vendor  # a monthly coding plan's key, not one paid by use
         out["api:" + e["id"]] = {
-            "name": entry_name(e) if plan else f"{entry_name(e)} · API", "plan": plan, **runs, "runs_with": tool.name, "model_default": model_of(e),
+            "name": entry_name(e) if on_plan_card(e) else f"{entry_name(e)} · API", "plan": by_month(e), **runs, "runs_with": tool.name, "model_default": model_of(e),
             "effort_arg": own.get("effort_arg", []), "efforts": vendor.get("efforts", []),
             # the effort its program uses by itself, when the vendor takes efforts at all (the Claude API: Claude's)
             "default_effort": own.get("default_effort", "") if vendor.get("efforts") else "",
@@ -330,12 +350,10 @@ def effort_words(entry, effort):
 
 
 def paid_env(eid, env):
-    """The environment for a run of paid entry eid (env: what ai_env let through): without his subscription logins,
-    plus his key for its program. None if the entry is gone."""
+    """The environment for a run of paid entry eid (env: what ai_env let through): with his key for its program and nothing
+    another key's chat was given (it may be starting this one). None if the entry is gone."""
     e = next((r for r in paid() if r["id"] == eid), None)
     if not e:
         return None
-    env = {k: v for k, v in env.items() if k not in SUB_LOGINS}
-    key, vendor = str(e.get("key") or ""), PRESETS.get(e.get("vendor") or "", {})
-    env.update(tools.speaking(e["format"]).paid_env(address(e), key, model_of(e), vendor.get("window", 0)))
-    return env
+    tool, key, vendor = tools.speaking(e["format"]), str(e.get("key") or ""), PRESETS.get(e.get("vendor") or "", {})
+    return {**{k: v for k, v in env.items() if k not in tool.paid_names()}, **tool.paid_env(address(e), key, model_of(e), vendor.get("window", 0))}

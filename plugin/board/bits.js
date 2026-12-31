@@ -6,8 +6,8 @@ import {orig, STATE, tr} from "./words.js";
 const clear=e=>{e.style.translate="";const c=document.querySelector(".composer"),d=c?.getClientRects().length?e.getBoundingClientRect().bottom+8-c.getBoundingClientRect().top:0;if(d>0)e.style.translate=`0 ${-Math.round(d)}px`};
 export function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clear(e);clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
 /* yes/no drawn like an iOS alert (the browser's own box shows the board's address on top); resolves true on the right button */
-export function ask(text,ok,danger){return new Promise(res=>{const bg=document.createElement("div");bg.className="alert-bg";
-  bg.innerHTML=`<div class="alert" role="alertdialog"><div class="am">${esc(text)}</div><div class="ab"><button data-a="0">${tr("取消")}</button><button data-a="1" class="${danger?"red":"bold"}">${esc(ok||tr("好"))}</button></div></div>`;
+export function ask(text,ok,danger,no){return new Promise(res=>{const bg=document.createElement("div");bg.className="alert-bg";
+  bg.innerHTML=`<div class="alert" role="alertdialog"><div class="am">${esc(text)}</div><div class="ab"><button data-a="0">${esc(no||tr("取消"))}</button><button data-a="1" class="${danger?"red":"bold"}">${esc(ok||tr("好"))}</button></div></div>`;
   document.body.append(bg);requestAnimationFrame(()=>bg.classList.add("show"));
   bg.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest("[data-a]");if(!b)return;bg.classList.remove("show");setTimeout(()=>bg.remove(),200);res(b.dataset.a==="1")})})}
 export function pill(state,map=STATE){const [t,c]=map[state]||[state||"—","p-gray"];return `<span class="pill ${c}">${esc(t)}</span>`}
@@ -33,8 +33,9 @@ export function parts(segments,size,width,middle){const m=size/2,r=m-width/2,c=2
 const GLYPH={quota:'<path d="M17.2 8.5l-6 8.6h4.3l-.9 6.4 6-8.7h-4.3z" fill="currentColor" stroke="none"/>',
   length:'<path d="M10.2 10.2h11.6a1.8 1.8 0 0 1 1.8 1.8v6a1.8 1.8 0 0 1-1.8 1.8h-6.3l-3.3 2.9v-2.9h-2a1.8 1.8 0 0 1-1.8-1.8v-6a1.8 1.8 0 0 1 1.8-1.8zM12 13.7h8M12 16.5h5"/>',
   health:'<path d="M8.5 16.5h3.5l2-4.5 3.5 9 2-4.5h4"/>',tasks:'<path d="M9.3 11.6l1.4 1.4 2.4-2.7M9.3 18.6l1.4 1.4 2.4-2.7M16 12h6.5M16 19h6.5"/>'};
-/* a small number at a ring's upper right corner, as on an app's icon: how many times; ink: the letters' colour, to be read on col */
-const corner=({n,col,ink})=>{const t=n>99?"99+":String(n),w=6.5+6*t.length;
+/* a small number at a ring's upper right corner, as on an app's icon: how many times; ink: the letters' colour, to be read on col; without a
+   number a dot: there is something for him here */
+const corner=({n,col,ink})=>{if(n==null)return `<g class="corner"><circle cx="28" cy="4" r="5" fill="${col}" stroke="var(--card)" stroke-width="1.5"/></g>`;const t=n>99?"99+":String(n),w=6.5+6*t.length;
   return `<g class="corner"><rect x="${35-w}" y="-3" width="${w}" height="13" rx="6.5" fill="${col}" stroke="var(--card)" stroke-width="1.5"/><text x="${35-w/2}" y="7.1" text-anchor="middle" font-size="10" font-weight="700" fill="${ink}">${t}</text></g>`};
 /* one such ring: how much of it is full (share, null: nothing to say) in its colour, or cut into parts; num: a number that matters more than the
    picture; badge: a number beside it (corner), which leaves the ring itself as it is.

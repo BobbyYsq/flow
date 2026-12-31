@@ -17,14 +17,21 @@ from health import reason  # a word the board shows him translated
 
 TODO, CHANGING, DONE, NEW, BROKEN, UNREAD = reason("还没动"), reason("在改"), reason("改完"), reason("新建"), reason("有问题"), reason("读不到")  # how far each module got: the page shows them translated
 
+PLAN = ("planning", "awaiting-approval", "queued")  # nothing of it is built yet: what a commit with its plan also holds is another's work
+
 
 def began(root, tid):
-    """Where a task's work begins: (has it a branch, the commit that added its task file or ""). Everything counted
+    """Where a task's work begins: (has it a branch, the commit after which its work comes: the one that added its task file, or the one before that when the file came with work; "": not known). Everything counted
     for a task starts here."""
     if not git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{tid}"):
         return False, ""
     added = git(root, "log", tid, "--diff-filter=A", "--format=%H", "--", f"flow/tasks/{tid}.md").split()
-    return True, added[-1] if added else ""
+    if not added:
+        return True, ""
+    first = added[-1]
+    if header(git(root, "show", f"{first}:./flow/tasks/{tid}.md"), ("state",)).get("state") not in PLAN:  # written down only once work was under way, or over: what the same commit did is the task's too
+        first = git(root, "rev-parse", "--verify", "--quiet", f"{first}^").strip() or first
+    return True, first
 
 
 def span(tid, first):

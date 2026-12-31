@@ -90,7 +90,7 @@ import conversation  # noqa: E402
 daemon = lambda: subprocess.run([shutil.which("claude"), "daemon", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60).stdout  # noqa: E731
 was, left = daemon(), conversation.let_go("claude", True)
 time.sleep(2)
-ok("signing out ends what runs behind claude's chats", left == {"projects": [], "others": 0} and daemon() != was, (left, was, daemon()))
+ok("signing out ends what runs behind claude's chats", left == {"projects": [], "others": 0, "unread": False} and "not running" in daemon(), (left, was, daemon()))
 if sys.platform != "darwin":  # there its login is in the keychain
     kept = Path.home() / ".claude" / ".credentials.json"
     kept.write_text(json.dumps({"claudeAiOauth": {"accessToken": "made-up", "refreshToken": "made-up", "expiresAt": int(time.time() * 1000) + 3600_000, "scopes": ["user:inference", "user:profile"], "subscriptionType": "max"}}))

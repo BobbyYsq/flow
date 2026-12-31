@@ -84,6 +84,10 @@ def put(text_of):
                 shutil.copy2(dest, orig)
             text = text_of(rel, orig)
             want = text if text is not None else orig.read_text(encoding="utf-8")
+            if text is not None and doc != RULES and HERE.search(orig.read_text(encoding="utf-8")) and not HERE.search(text):
+                text = None  # translated without the line the principles go in: they would be gone from the skill without a word
+                want = orig.read_text(encoding="utf-8")
+                print(f"{copy / rel}: in English, its translation lacks the line <!-- principles -->", file=sys.stderr)
             n += text is not None
             if doc == RULES:
                 list_ = principles(want)

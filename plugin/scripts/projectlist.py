@@ -89,10 +89,18 @@ def kind_of(folder):
     return "chat" if all((Path(folder) / CHAT_DOCS[k]).is_file() for k in ("about", "instructions")) and not (Path(folder) / "flow" / "decisions.md").is_file() else ""
 
 
+def same_folder(a, b):
+    """One folder, however it is written: through a link, or in other letters on a disk that takes Shop and shop for one."""
+    a, b = Path(a).expanduser(), Path(b).expanduser()
+    try:
+        return a.samefile(b)
+    except OSError:  # one of them is not there now
+        return a.resolve() == b.resolve()
+
+
 def project_at(folder):
-    """The board's project whose folder is this one (paths compared resolved), or None."""
-    here = Path(folder).expanduser().resolve()
-    return next((p for p in projects() if p.get("path") and Path(p["path"]).expanduser().resolve() == here), None)
+    """The board's project whose folder is this one (same_folder), or None."""
+    return next((p for p in projects() if p.get("path") and same_folder(p["path"], folder)), None)
 
 
 ROLES = ("developer", "checker")

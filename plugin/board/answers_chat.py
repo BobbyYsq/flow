@@ -47,7 +47,7 @@ def chat(h, pid, q):
         entries, earlier = last_part(entries, int(asked("last")), min(needed) - 6)
     return h.send(200, {"entries": entries, "earlier": earlier, "next": nxt, "reset": reset, "running": conversation.busy(pid, rows), "took": took,
                            "open": conversation.held(pid, rows), "left": conversation.left(pid, rows), "handover": bool(session(pid).get("handover_wanted")), "ai": conv["ai"],
-                           "queue": [{"id": conversation.qid(q), "text": q.get("text", ""), "files": q.get("files") or []} for q in session(pid).get("queue") or []],
+                           "queue": conversation.queue_shown(pid),
                            "with": now_with})
 
 

@@ -64,6 +64,8 @@ def clean(everything, left, desktop):
     home = HOME.resolve()
     if home == Path.home().resolve() or home in Path.home().resolve().parents:
         return "flow's folder: left alone, it is the home folder"
+    if not everything and flowhome.NOW.is_dir():  # an update was broken off: what it had saved first may be the only good copy of his settings
+        flowhome.aside(flowhome.NOW)
     keep = [] if everything else set(flowhome.ours()) - set(flowhome.program())
     gone = [p for p in _goes() if p not in keep]
     note = words.word("flow 没删干净") + ".txt"

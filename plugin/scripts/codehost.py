@@ -125,26 +125,25 @@ def both(low, high):
 
 
 def keep(host, who, key):
-    """This account and its key are the ones in use from now on; another account's stays beside it. Given back: how it was (put_back)."""
-    at = HOSTS[host]["host"]
-    had = store.load(KEYS, {}).get(at)
-    store.change(KEYS, lambda keys: both(keys, {at: {"user": who, "key": key}}), {})
-    return had
-
-
-def put_back(host, had):
-    store.change(KEYS, lambda keys: {**keys, HOSTS[host]["host"]: had}, {})
+    """This account and its key are the ones in use from now on; another account's stays beside it. Only once it is known to do
+    what it is for: the one it takes the place of is gone."""
+    store.change(KEYS, lambda keys: both(keys, {HOSTS[host]["host"]: {"user": who, "key": key}}), {})
 
 
 def may_write(at, who, key):
-    """Does the website let this key send into the project at this web address? Only asked, nothing is sent."""
+    """Does the website let this key send into the project at this web address? Only asked, nothing is sent. None: it could not be
+    asked. A key never goes over a connection that is not encrypted: there it may not."""
+    if not at.startswith("https://"):
+        return False
     req = urllib.request.Request(at + ".git/info/refs?service=git-receive-pack", headers={"User-Agent": "git/2.0 flow"})
     req.add_unredirected_header("Authorization", "Basic " + base64.b64encode(f"{who}:{key}".encode()).decode())  # to this address alone
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.status == 200
+    except urllib.error.HTTPError as e:
+        return False if e.code in (401, 403, 404) else None
     except (OSError, ValueError):
-        return False
+        return None
 
 
 def about():
@@ -212,11 +211,39 @@ def fetch(at, into):
     if not ok:
         return msg("下载到一半断了：{why}", why=said[-200:])
     if mine and (may_write(at, *his) or not git(into, "ls-remote", at + ".git", keys=False)[0]):  # his key does something here: so whoever works in it (an AI, he himself) can fetch and send with his key too; the key itself is not written there
-        scheme = f"credential.https://{u.netloc}"
-        git(into, "config", scheme + ".username", his[0])  # this account's, whichever is in use later
-        git(into, "config", scheme + ".helper", "")
-        git(into, "config", "--add", scheme + ".helper", flowhome.git_line("scripts/codehost.py", "credential"))
+        _signs_in(into, f"credential.https://{u.netloc}", his[0])
     return None
+
+
+OURS, LEFT = flowhome.git_line("scripts/codehost.py", "credential"), "flow.signedin"  # LEFT: in a project's own Git settings, what enter_projects puts back
+
+
+def _signs_in(folder, scheme, who):
+    """In this project Git asks flow for the key of this website, and nobody else: this account's, whichever is in use later."""
+    git(folder, "config", scheme + ".username", who, keys=False)
+    git(folder, "config", "--replace-all", scheme + ".helper", "", keys=False)
+    git(folder, "config", "--add", scheme + ".helper", OURS, keys=False)
+
+
+def leave_projects(folders):
+    """flow is taken off: in these projects Git asks his own login again (with flow gone nobody would answer, and nobody else is asked)."""
+    for folder in folders:
+        for line in git(folder, "config", "--local", "--get-regexp", r"^credential\..*\.helper$", keys=False)[1].splitlines():
+            name, _, value = line.partition(" ")
+            if value == OURS:
+                scheme = name.removesuffix(".helper")
+                git(folder, "config", LEFT, f"{scheme} {git(folder, 'config', '--local', scheme + '.username', keys=False)[1]}")
+                for each in ("helper", "username"):
+                    git(folder, "config", "--unset-all", f"{scheme}.{each}", keys=False)
+
+
+def enter_projects(folders):
+    """flow is here again: those it had left ask it as before."""
+    for folder in folders:
+        scheme, _, who = git(folder, "config", "--local", LEFT, keys=False)[1].partition(" ")
+        if scheme.startswith("credential.") and who:
+            _signs_in(folder, scheme, who)
+            git(folder, "config", "--unset", LEFT, keys=False)
 
 
 def main(args):

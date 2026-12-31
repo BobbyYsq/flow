@@ -216,7 +216,10 @@ def first(root):
     the overview and the status card say the same."""
     kept = _kept(root)
     h = kept.get("h") or {}
-    return health_verdict.verdict(root, None if not h or h.get("cannot") else numbers({**h, "classes": _classes(root, kept)}))
+    if not h or h.get("cannot"):
+        return health_verdict.verdict(root)
+    h = {**h, "classes": _classes(root, kept)}
+    return health_verdict.verdict(root, numbers(h), sum(bool(x["unjudged"]) for x in [*h["modules"].values(), *h["classes"].values()]))
 
 
 def board(root, stamp="", rules="", explain=""):

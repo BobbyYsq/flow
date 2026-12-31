@@ -124,12 +124,14 @@ setInterval(()=>{const t=document.getElementById("took");if(t)t.textContent=took
 function heartbeat(){clearTimeout(beat);beat=setTimeout(()=>{tick();heartbeat()},document.hidden?8000:(S.running?1000:2000))}
 /* only what the board answers, or does not, is about the connection (cut); a mistake in drawing is the page's own and
    goes on to feedback.js, which writes it down: it is never told as "the board cannot be reached" */
+/* what he has written on a page that is open and not saved: flow's new page waits until he has saved or closed it (what he writes in the chat is kept: draft) */
+const halfWritten=()=>[...document.querySelectorAll(".sheet textarea,.sheet input")].some(x=>x.type==="checkbox"||x.type==="radio"?false:x.value!==x.defaultValue);
 async function tick(){
   if(S.ticking)return;S.ticking=true;/* one tick at a time; reads give up after 15 s, so it always ends */
   /* the project list on screen: anything new in any of them is asked for; the practice project is on no list, so it is named */
   try{const pid=S.pid,was=S.online+S.trouble;let r;
     try{r=await api(`/api/version?${new URLSearchParams({...(pid&&(!shows("home")||S.proj?.kind==="practice")?{p:pid}:{}),...asking()})}`)}catch(e){cut(e);if(was!==S.online+S.trouble)render();return}
-    notice(r.told);if(r.page&&S.page&&r.page!==S.page)return location.reload();S.page=r.page;
+    notice(r.told);if(!S.page)S.page=r.page;else if(r.page&&r.page!==S.page&&!halfWritten())return location.reload();
     /* a version counts as seen only once everything of it was read. The first answer counts too: something may have changed between the page's own load and now */
     if(r.v!==S.ver){if(!await refresh())return;S.ver=r.v}
     if(!S.online){S.online=true;render()}

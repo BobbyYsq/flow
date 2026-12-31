@@ -4,14 +4,14 @@
 import {$, api, esc, S} from "./core.js";
 import {said, tr} from "./words.js";
 import {ask, step, toast} from "./bits.js";
-import {dropKey} from "./paid.js";
+import {bindMonthly, dropKey, monthly, openCap, sayMonthly} from "./paid.js";
 import {capRule} from "./quota.js";
 import {backTo, SH, sheet} from "./sheet.js";
 
 /* signed out, and he counts on it: it worked here, or a project uses it. The one test, for the line in the settings and for its own page */
 export const lost=a=>a.out&&(a.worked||(S.home?.projects||[]).some(p=>!p.gone&&Object.values(p.roles||{}).includes(a.id)));
 const pillOf=a=>a.answered?["p-green",tr("能用")]:a.state==="in"?["p-blue",tr("已登录")]:a.state==="login"?["p-orange",tr("要登录")]:a.id&&a.key_end?["p-orange",tr("要试一句")]:["p-gray",a.state==="install"?tr("没装"):tr("没填")];
-export const row=(a,i,kind)=>{const [c,w]=pillOf(a);return `<button class="row" data-acc="${kind}:${i}"><div class="main"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.line)}${a.untried&&!a.answered?" · "+tr("还没用真账号试过"):""}</div></div><span class="pill ${c}">${w}</span><span class="chev">›</span></button>`};
+export const row=(a,i,kind)=>{const [c,w]=pillOf(a);return `<button class="row" data-acc="${kind}:${i}"><div class="main"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.line)}${a.id&&a.unsure&&!a.monthly?" · "+tr("每天上限 {c} 字",{c:Number(a.daily_tokens||0).toLocaleString()}):""}${a.untried&&!a.answered?" · "+tr("还没用真账号试过"):""}</div></div><span class="pill ${c}">${w}</span><span class="chev">›</span></button>`};
 /* nobody has used this one with a real account yet: he is told, and that his word about it helps */
 export const untried=a=>a.untried&&!a.answered?`<div class="explain">${tr("这一家是照官方说明接的，还没有人用真账号试过。不成的话，在看板设置里点「告诉作者哪里不对」说一声。")}</div>`:"";
 export const link=(u,t,main)=>`<a class="btn${main?"":" plain"}" style="text-align:center;text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
@@ -42,14 +42,15 @@ export function openKey(a,back){
   let at=a.key_end||a.whole?steps.length-1:Math.min(+localStorage.getItem(S0)||0,steps.length-1),bad="";
   const move=n=>{at=n;bad="";localStorage.setItem(S0,n);draw()};
   const paste=()=>`<div class="group" style="margin-top:12px"><div class="row"><input class="field" id="pkey" type="password" autocomplete="off" placeholder="${a.key_end?tr("已经有一把 …{k}，留空就用它",{k:esc(a.key_end)}):a.whole?tr("粘贴"):tr("把复制的那一长串字粘贴在这里")}"></div></div>${bad?`<div class="explain" id="kbad" style="color:var(--red);overflow-wrap:anywhere">${esc(bad)}</div>`:""}<button class="btn" id="pgo">${tr("试一句，看它真的回答")}</button>
-    <div class="explain">${tr("密钥只存在这台电脑上，只有你能读。")} ${a.plan?tr("套餐只能你本人用。用完了会自己停，不会多扣钱。"):tr("试一句会用掉很少一点钱。每天的上限没改过的话是 {n} 个 token（大约是字数），在「看全部 AI 和密钥」里能改。",{n:S.home?.new_cap?.toLocaleString()})+" "+capRule()}</div>`;
+    <div class="explain">${tr("密钥只存在这台电脑上，只有你能读。")} ${a.plan?a.unsure&&!a.id?tr("套餐只能你本人用，用完了会自己停。用多少付多少的密钥贴在这里也能用，会按量扣钱，flow 分不出来：所以新贴的先设每天 {n} 字的上限，你说了是包月的再去掉。",{n:S.home?.new_cap?.toLocaleString()}):a.unsure?tr("套餐只能你本人用。"):tr("套餐只能你本人用。用完了会自己停，不会多扣钱。"):tr("试一句会用掉很少一点钱。每天的上限没改过的话是 {n} 个 token（大约是字数），在「看全部 AI 和密钥」里能改。",{n:S.home?.new_cap?.toLocaleString()})+" "+capRule()}</div>`;
   const whole=()=>`<div class="explain" style="margin-top:0">${esc(a.line)}${tr("。由 Claude Code 这个程序来跑，没装的话会自动装。")}</div>${untried(a)}
     <div class="explain">${tr("1. 还没买的先买：")}</div>${link(a.buy,tr("打开购买页"))}<div class="explain">2. ${esc(said(a.tip))}</div>${link(a.key,tr("打开密钥页"))}<div class="explain">${tr("3. 贴在这里：")}</div>${paste()}`;
-  const body=()=>{const s=steps[at],del=a.id?`<button class="btn danger" id="pdel">${tr("删掉这把密钥")}</button>`:"";return a.whole?whole()+del:whyLine(a)+untried(a)+`<div class="group">${steps.map((x,i)=>step(i,at,x.t)).join("")}</div>`+
+  const body=()=>{const s=steps[at],del=a.id?monthly(a)+(a.unsure&&!a.monthly?`<button class="btn plain" id="pcapgo">${tr("改上限")}</button>`:"")+`<button class="btn danger" id="pdel">${tr("删掉这把密钥")}</button>`:"";return a.whole?whole()+del:whyLine(a)+untried(a)+`<div class="group">${steps.map((x,i)=>step(i,at,x.t)).join("")}</div>`+
     (s.paste?paste():`<div class="explain say">${esc(s.s)}${s.tip?" "+esc(s.tip):""}</div>${link(s.u,s.b,true)}<button class="btn plain" id="knext">${tr("做好了，下一步")}</button>`)+
     (at?`<button class="btn plain" id="kback">${tr("回上一步")}</button>`:"")+del};
   const page=sheet(a.title,body(),el=>bind(el));const draw=()=>sheet(a.title,body(),bind,{over:page}),leave=ai=>backTo(SH.stack.findIndex(x=>x.el===page),()=>back(ai));
-  function bind(el){const next=$("#knext",el),prev=$("#kback",el),go=$("#pgo",el),del=$("#pdel",el);
+  function bind(el){const next=$("#knext",el),prev=$("#kback",el),go=$("#pgo",el),del=$("#pdel",el),cap=$("#pcapgo",el);
+    bindMonthly(el,a.id?.slice(4),e=>{a.monthly=e.monthly;a.daily_tokens=e.daily_tokens;draw();back()});if(cap)cap.onclick=()=>openCap(a.id.slice(4));
     if(next)next.onclick=()=>move(at+1);if(prev)prev.onclick=()=>move(at-1);
     if(go)go.onclick=async()=>{const key=$("#pkey",el).value.trim(),tell=t=>{bad=t;draw();const f=$("#pkey",page);if(f)f.value=key};
       if(!key&&!a.id)return tell(tr("先把密钥贴进来。"));
@@ -57,6 +58,8 @@ export function openKey(a,back){
       el.querySelectorAll("button:not([data-close]):not([data-back])").forEach(b=>b.disabled=true);$("#kbad",el)?.remove();go.innerHTML=waiting(tr("正在试。第一次要先装一个程序，可能要几分钟"),Date.now());
       try{const r=await api("/api/account",key?{do:"key",vendor:a.vendor,key}:{ai:a.id,do:"try"});
         if(key&&r.ai&&!a.id)a.id=r.ai;
-        if(r.said)return tell(said(r.said));
-        localStorage.removeItem(S0);toast(tr("能用了"));leave(a.id)}catch(e){tell(e.message)}};
+        if(r.said){back();return tell(said(r.said))}
+        localStorage.removeItem(S0);
+        if(key&&a.unsure&&await ask(tr("能用了。这把密钥是包月套餐的，还是用多少付多少的？flow 分不出来，所以先设了每天 {n} 字的上限。",{n:Number(a.daily_tokens||S.home?.new_cap||0).toLocaleString()}),tr("是包月的"),false,tr("先留着上限")))await sayMonthly(a.id.slice(4),true);
+        toast(tr("能用了"));leave(a.id)}catch(e){back();tell(e.message)}};
     if(del)del.onclick=async()=>{if(await dropKey(a.id.slice(4)))leave()}}}

@@ -9,12 +9,17 @@ import {capRule, loadUsage} from "./quota.js";
 /* a saved key deleted, wherever he does it: his yes, then everything the page shows of it read again. True when it is gone */
 export async function dropKey(id){if(!await ask(tr("删除这条 API 密钥？保存的密钥也一起删掉。"),tr("删除"),true))return false;
   try{await api("/api/apikey",{delete:id});await loadHome();loadUsage();return true}catch(err){toast(err.message);return false}}
+/* a plan's card where nobody but him can tell what he pasted (ais.unsure): his switch, the same on the key's own page and beside its limit */
+export const monthly=e=>e.unsure?`<div class="group" style="margin-top:12px"><label class="row"><div class="main"><div class="t">${tr("这是包月的")}</div><div class="s wrap">${e.monthly?tr("没有每天上限。它要是用多少付多少的，关掉这个，就有上限了。"):tr("flow 分不出这把是包月的，还是用多少付多少的，所以先设了每天上限：{c} 字。确定是包月的，打开它，上限就没了。",{c:Number(e.daily_tokens||0).toLocaleString()})}</div></div><input type="checkbox" class="sw" id="bymonth"${e.monthly?" checked":""}></label></div>`:"";
+export const sayMonthly=async(id,on)=>{const r=await api("/api/cap",{id,monthly:on});await loadHome();loadUsage();return r.entry};
+export function bindMonthly(el,id,then){const b=$("#bymonth",el);if(b)b.onchange=async()=>{b.disabled=true;try{then(await sayMonthly(id,b.checked))}catch(e){b.checked=!b.checked;b.disabled=false;toast(e.message)}}}
 /* his daily limit for one paid entry: one sheet, reached from the API key list, a paid quota ring and a refusal in the chat */
 export const openCap=id=>whenRead(loadHome,()=>cap(id));  /* read fresh: the project page has no home data, and today's use moves */
 function cap(id){const e=(S.home?.paid||[]).find(x=>x.id===id);if(!e)return toast(tr("这条 API 密钥已经不在了"));
-  sheet(tr("{n} 的每天上限",{n:e.name}),`<div class="sec">${esc(e.name)}</div><div class="group"><div class="row"><div class="main"><div class="t">${tr("今天用了 {u} 字，上限 {c}",{u:e.used_today,c:e.daily_tokens||tr("没设")})}</div>${e.turns?`<div class="s">${tr("按这台电脑最近的用量，这个上限每天大约够 {n} 句话",{n:e.turns})}</div>`:""}</div></div></div>
-    <div class="sec">${tr("每天最多用多少字（token）")}</div><div class="group"><div class="row"><input class="field" id="capv" type="number" min="1" inputmode="numeric" value="${esc(e.daily_tokens||"")}" autocomplete="off"></div></div>
+  sheet(tr("每天上限"),`<div class="sec">${esc(e.name)}</div><div class="group"><div class="row"><div class="main"><div class="t">${tr("今天用了 {u} 字，上限 {c}",{u:Number(e.used_today||0).toLocaleString(),c:e.daily_tokens?Number(e.daily_tokens).toLocaleString():tr("没设")})}</div>${e.turns?`<div class="s">${tr("按这台电脑最近的用量，这个上限每天大约够 {n} 句话",{n:e.turns})}</div>`:""}</div></div></div>
+    <div class="sec">${tr("每天最多用多少字（token）")}</div><div class="group"><div class="row"><input class="field" id="capv" type="number" min="1" inputmode="numeric" value="${esc(e.daily_tokens||"")}" autocomplete="off"></div></div>${monthly(e)}
     <div class="explain">${tr("单位是字（token）：AI 新读的、写的都算；它重复读的缓存不算（价钱约百分之一）。存了马上生效：用量低于新上限就能接着用。花了多少钱以这家网站上的账单为准。")}</div><button class="btn" id="capsave">${tr("保存")}</button><button class="btn plain" id="capdel" style="color:var(--red)">${tr("删除这条 API 密钥")}</button>`,sh=>{
+    bindMonthly(sh,id,()=>{closeSheet();toast(tr("记下了：包月的，没有每天上限"))});
     $("#capdel",sh).onclick=async()=>{if(await dropKey(id))closeSheet()};
     $("#capsave",sh).onclick=async()=>{try{await api("/api/cap",{id,daily_tokens:$("#capv",sh).value});await loadHome();loadUsage();closeSheet();toast(tr("上限改好了"))}catch(err){toast(err.message)}}})}
 /* back: what to do on the page he came from once it is saved; this puts that page before him, however many it opened itself (from) */

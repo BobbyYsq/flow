@@ -115,6 +115,12 @@ def _faulty(p, why):
     return {**ROW, "id": p.stem, "title": p.stem, "state": UNREADABLE, "line": why, "mtime": p.stat().st_mtime, "steps": [], "recent": []}
 
 
+def _odd(h, lang):
+    """Why the `state:` a header gives is none a task can be in; "" when it is one."""
+    state = h.get("state", "")
+    return "" if state in STATES and state != UNREADABLE else words.word("这个任务文件的 state 写成了「{state}」，没有这种状态：让 AI 改正", lang, state=state)
+
+
 def chat_id(value):
     """The chat a header's `chat:` names, without the name written after it (「<id> 名字」 or 「<id>（名字）」); "-" when none."""
     return (re.split(r"[\s（(]", (value or "").strip(), maxsplit=1)[0]) or "-"  # not shown to him
@@ -148,6 +154,8 @@ def tasks(root, lang=None, own=None):
             if any(k in h for k in ("line", "step", "needs-him")):  # a task whose state was left out; a note kept beside the tasks has no header at all
                 out.append(_faulty(p, words.word("这个任务文件缺了 state: 那一行，不知道它做到哪了：让 AI 补上", lang)))
             continue
+        if _odd(h, lang):
+            h.update(state=UNREADABLE, line=_odd(h, lang))
         own_parts = parts(text, original)
         live = is_open(h.get("state", ""))
         out.append({**ROW, "id": p.stem, "title": h.get("_title") or p.stem, "state": h.get("state", ""),
@@ -181,8 +189,8 @@ def count(v):
     return int(m.group(1)) if m else 0
 
 
-PARTS = {"asked": ("他要的", "What he wants"), "plan": ("方案", "Plan"), "design": ("设计", "Design"), "summary": ("总结", "Summary"),  # not shown to him: a task file's sections (templates/task.md)
-         "progress": ("进度", "Progress"), "handback": ("交付", "Handback")}  # not shown to him: as a task written in Chinese or English names them
+PARTS = {"asked": ("他要的", "What he wants", "What the owner asked for"), "plan": ("方案", "Plan"), "design": ("设计", "Design"), "summary": ("总结", "Summary"),  # not shown to him: a task file's sections (templates/task.md)
+         "progress": ("进度", "Progress"), "handback": ("交付", "Handback", "Hand-back")}  # not shown to him: as a task written in Chinese or English names them, in any letters; RULES.md teaches the last English ones
 
 
 TRY = ("怎么试", "How to try")  # not shown to him: the first part of 交付 (skill done), what he does to accept the work
@@ -205,11 +213,11 @@ def parts(text, original=None):
     sec, names = sections(text), list(sections(original if original is not None else text))
     if len(names) != len(sec):  # a translation not whole: by what its sections are called
         names = list(sec)
-    key = {name: k for k, all_ in PARTS.items() for name in all_}
-    out = {key[n]: body for n, body in zip(names, sec.values()) if n in key}
+    key = {name.lower(): k for k, all_ in PARTS.items() for name in all_}
+    out = {key[n.lower()]: body for n, body in zip(names, sec.values()) if n.lower() in key}
     if out.get("handback"):
         own = sections(original) if original is not None else sec
-        how, rest = tried(out["handback"], next((own[n] for n in PARTS["handback"] if n in own), ""))
+        how, rest = tried(out["handback"], next((body for n, body in own.items() if key.get(n.lower()) == "handback"), ""))
         out.update({"try": how, "handback": rest} if how else {})
     return out
 
@@ -250,6 +258,8 @@ def task(root, tid, lang=None, own=None):
         return None
     text, src, original = _record(root, p, kept, lang, own)
     h = header(text, HEADER_KEYS)
+    if "state" in h and _odd(h, lang):
+        h.update(state=UNREADABLE, line=_odd(h, lang))
     return {"id": tid, "open": is_open(h.get("state")), "header": h, "sections": parts(text, original), "src": src,
             **step(h.get("step")), "checks": count(h.get("checks")), "looks": count(h.get("looks"))}
 

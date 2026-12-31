@@ -102,7 +102,7 @@ def summary(p, rows):
             "web": {"port": p["web_port"], "url": remote.web(p["web_port"])} if p.get("web_port") else None,
             # his paid keys as this project's settings list them: env = the name its program reads it by from key_file
             "keys": [{"id": e["id"], "name": ais.entry_name(e), "env": ais.env_name(e)}
-                     for e in ais.metered_keys()],
+                     for e in ais.program_keys()],
             "key_file": flowhome.tilde(projectkeys.file_of(p["id"])),
             "flow": (Path(p["path"]) / "flow").is_dir(), "gone": not Path(p["path"]).is_dir(), "language": langs(p)[1],
             "release": flowfiles.release(p["path"]),
@@ -282,7 +282,7 @@ def page_marks(p, rows):
     return [taskwork.version(p["path"]), *_when(flowhome.chat_dir(p["id"]) / "chat-notes.json", steps.USED),  # names, hidden ones; the skills opened
             str(log_len(p["id"])), str(f.stat().st_size) if f else "",
             "r" if conversation.busy(p["id"], rows) else (conversation.held(p["id"], rows) or "-")[0],
-            str(len(sess.get("queue") or [])), str(sess.get("translating") or "")]
+            str([(q["id"], q["lost"]) for q in conversation.queue_shown(p["id"])]), str(sess.get("translating") or "")]
 
 
 def project_marks(p):
