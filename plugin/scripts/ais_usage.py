@@ -84,9 +84,14 @@ def to_count(tool, sid, before, said, used, since, look):
 
 def at_end(tool, sid, before, used, since, told):
     """(what a run that is over used and nobody counted yet, whether nothing at all could be told: then he is told so, uncounted).
-    told: its output said it is over."""
+    told: its output said it is over, and it answered (answered): one its vendor refused used nothing, and why it did is what he needs."""
     rest = left_over(tool, sid, before, used, since)
     return rest or 0, not rest and not used and (rest is None or bool(told))
+
+
+def answered(facts):
+    """Do these words of a run's output say that it is over, with an answer (at_end: told)?"""
+    return any(f.get("end") is not None for f in facts) and not any("failed" in f for f in facts)
 
 
 def before(tool, sid, since):

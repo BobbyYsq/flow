@@ -236,9 +236,9 @@ def tail(pid):
                 except ValueError:
                     continue
                 facts = tool.read(ev, mem) if isinstance(ev, dict) else []
+                turn["told"] = turn["told"] or ais_usage.answered(facts)
                 for x in facts:
                     turn["sid"], turn["said"] = x.get("sid") or turn["sid"], turn["said"] + (x.get("used") or 0)
-                    turn["told"] = turn["told"] or x.get("end") is not None
                 ended = apply(pid, turn["ai"], facts) or ended
             more = 0
             if turn["ai"].startswith("api:") and (turn["said"] or time.time() - looked > ais_usage.LOOK):  # as it goes: his limit knows the turn's use before it ends
