@@ -35,19 +35,14 @@ if(c?c==="zh":/^zh/i.test((navigator.languages||[])[0]||navigator.language||""))
 <a class="open" id="open" href="#map" aria-controls="menu"><span></span><span></span><b>Menu</b></a>
 </div></header>
 <main id="main">
-<div class="hero"><div class="text"><p class="kind">How we test it</p><h1>We put it to the test. Here is how it did</h1><p class="lead">In one line: flow's written instructions have not yet made the AI better at finding faults or at getting a single task right. What it gives you is something else: a plan first, a memory, and a way back.</p></div></div>
+<div class="hero"><div class="text"><p class="kind">How we test it</p><h1>We put it to the test. Here is how it did</h1><p class="lead">In one line: there is no evidence yet that flow makes the AI better at finding faults or at getting a single task right. What it gives you is something else: a plan first, a memory, and a way back.</p></div></div>
 <section style="padding-top:0"><div class="text prose">
-<h2>First test: the manual for checking code</h2>
-<p>We took 60 cases where something had really gone wrong. The same AI looked twice with our manual, and twice with only “see if anything is wrong”. That makes 120 tries each; below is how often it found the fault.</p>
-<div class="scroll"><table><tr><th></th><th>With the manual</th><th>Just asking</th></tr>
-<tr><td>Checking a whole module</td><td>91/120</td><td>87/120</td></tr></table></div>
-<p>91 against 87 may be chance: we cannot say it is better. This is a rewritten version; earlier ones did worse than just asking, and are no longer used.</p>
-<h2>Second test: the 5 skills used most</h2>
+<h2>The 5 skills used most</h2>
 <p>Skills are pages of working steps for the AI. Of 51 questions made from real events, it got 39 right with the skills and 39 with one sentence instead. No difference to be seen.</p>
 <p>Afterwards we revised 6 skills. Five had questions to retake: four were no worse than before and went in, one was worse and did not.</p>
 <h2>What these tests do not show</h2>
 <ul><li>Every question was a new, short chat. Forgetting in long chats, going on after a break, handing over: the things flow is mainly for were not tested.</li>
-<li>Most questions come from flow itself. Other projects may differ.</li><li>We ran the tests ourselves; no third party did. The same company's AI wrote, answered and mostly judged them; the judge did not know which answers had the manual.</li></ul>
+<li>Most questions come from flow itself. Other projects may differ.</li><li>We ran the tests ourselves; no third party did. The same company's AI wrote, answered and mostly judged them; the judge did not know which answers had the skills.</li></ul>
 <h2>What we check every time</h2>
 <ul><li>Before a version is published it is installed, used and removed on Mac, Windows and Linux, mostly on fresh machines.</li><li>When screens change, an AI that took no part uses them like a person. When money, keys or deleting are involved, another one reads the code.</li><li>flow is itself built with flow, every day.</li></ul>
 </div></section>
